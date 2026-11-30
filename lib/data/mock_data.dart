@@ -80,15 +80,16 @@ const obSteps = [
 ];
 
 /* ===== AI 코치 ===== */
+/// [answer]의 '{헬스장}' 자리는 코치 화면이 현재 시각·위치로 계산한 안내로 바꾼다 (gym_pick.dart).
 class CoachQuestion {
   final String key, question, answer;
   const CoachQuestion(this.key, this.question, this.answer);
 }
 
 const coachQ = [
-  CoachQuestion('today', '오늘 뭐 운동할까?', '이번 주 근육 밸런스를 보니 하체가 4세트로 부족해요. 오늘은 하체 집중을 추천해요 — 스쿼트 4×8, 레그프레스 4×12, 루마니안 데드리프트 3×10. 마침 스틸핏 강남이 지금 37명으로 한산하니 바로 가기 좋아요 💪'),
+  CoachQuestion('today', '오늘 뭐 운동할까?', '이번 주 근육 밸런스를 보니 하체가 4세트로 부족해요. 오늘은 하체 집중을 추천해요 — 스쿼트 4×8, 레그프레스 4×12, 루마니안 데드리프트 3×10. 💪 {헬스장}'),
   CoachQuestion('legs', '하체 어떻게 채워?', '주간 권장 대비 절반 수준이에요. 이번 주에 하체 세션을 한 번 더 넣어 12~16세트로 올려보세요. 스쿼트·레그프레스·레그컬 위주면 충분해요.'),
-  CoachQuestion('gym', '지금 헬스장 가도 돼?', '가까운 스틸핏 강남이 37명 · 1인당 4.1평으로 여유예요. 한산한 곳을 선호하시니 지금이 딱이에요. 대기 없이 스쿼트랙 바로 쓸 수 있어요.'),
+  CoachQuestion('gym', '지금 헬스장 가도 돼?', '{헬스장} 실시간 인원은 알 수 없으니 붐비는 시간은 헬스장에 확인해 주세요.'),
   CoachQuestion('protein', '단백질 얼마나 먹어?', '체중 72.3kg 기준 근성장엔 하루 약 116~145g(1.6~2.0g/kg)을 권장해요. 오늘 칼로리 기록엔 아직 여유가 있으니 저녁에 닭가슴살이나 프로틴으로 채워주세요.'),
   CoachQuestion('pr', '1RM 더 올리려면?', '데드리프트 185kg로 최근 신기록을 세웠어요 🎉. 다음 4주는 90%(약 166kg) 3×3 위주로 신경계 자극을 늘리고, 주간 볼륨을 5%씩 점진적으로 올려보세요.'),
 ];
@@ -262,15 +263,15 @@ const news = [
   NewsItem('영양', '🥗', '"고단백 다이어트, 근손실 줄이며 감량"', '체중 감량기에 단백질을 넉넉히 먹으면 근육 손실을 줄일 수 있다는 점이 재확인됐어요.'),
 ];
 
-/* ===== 헬스장 혼잡도 ===== */
+/* ===== 헬스장 ===== */
 class Gym {
   final String name;
-  final int now, area;
+  final int area; // 면적(평)
   final LatLng pos;
   final double rating;
   final String hours, perk; // 운영 시간, 대표 편의 (목록 태그)
   final String chain; // 체인(프랜차이즈) 이름. 단독 헬스장은 ''
-  const Gym(this.name, this.now, this.area, this.pos, {required this.rating, required this.hours, required this.perk, this.chain = ''});
+  const Gym(this.name, this.area, this.pos, {required this.rating, required this.hours, required this.perk, this.chain = ''});
 }
 
 // 헬스장 목록 [gyms]는 data/gyms.csv 에서 만든 gym_data.dart 에 있다 (목업: 강남 일대 가상 위치).

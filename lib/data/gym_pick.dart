@@ -71,6 +71,24 @@ List<GymPick> pickGyms(
   return list;
 }
 
+/// AI 코치 답변에서 [visitAdvice]로 바꿔 넣을 자리
+const visitAdviceSlot = '{헬스장}';
+
+/// "지금 어느 헬스장에 가면 좋은지" 한두 문장. [picks]는 거리순 [pickGyms] 결과.
+String visitAdvice(List<GymPick> picks, {required LatLng here, required bool real}) {
+  if (picks.isEmpty) return '조건에 맞는 헬스장을 찾지 못했어요.';
+  final p = picks.first;
+  final where = real ? '내 위치 기준으로' : '강남역 기준으로';
+  final name = '${p.gym.name}(${distanceLabel(here, p.gym.pos)})';
+  final info = '운영 시간은 ${p.gym.hours}, 등록된 기구는 ${p.gear.length}종이에요.';
+  return switch (p.status) {
+    OpenStatus.open => '$where 지금 영업 중인 가장 가까운 곳은 $name이에요. $info',
+    OpenStatus.closingSoon => '$where 지금 갈 수 있는 가장 가까운 곳은 $name이에요. 곧 마감하니 서두르세요. $info',
+    OpenStatus.closed => '지금은 모두 영업이 끝났어요. $where 가장 가까운 곳은 $name이에요. $info',
+    OpenStatus.unknown => '$where 가장 가까운 곳은 $name이에요. 영업 중인지는 확인이 필요해요. $info',
+  };
+}
+
 /// 보유 기구 종류 이름 (GearCategory 순서)
 List<String> gearCategoryLabels(List<GearModel> gear) => [
       for (final c in GearCategory.values)
