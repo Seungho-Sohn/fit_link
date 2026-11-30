@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/equipment.dart';
 import '../services/gear_cloud.dart';
 import '../data/mock_data.dart';
+import '../data/routine.dart';
 import '../data/workout.dart';
 import '../theme.dart';
 import 'persistence.dart';
@@ -28,14 +29,26 @@ class AppState extends ChangeNotifier {
 
   /* ---------- 온보딩 · 프로필 ---------- */
   bool onboarded = false;
-  String goal = '근육량 증가';
+  String goal = goalNames[0];
+  int? freq, interest; // 온보딩 2·3단계 보기 번호(0~2). 답하지 않았으면 null
 
-  void finishOnboard(int? goalIdx) {
-    const g = ['근육량 증가', '체지방 감량', '체형 유지'];
-    if (goalIdx != null) goal = g[goalIdx];
+  void finishOnboard(int? goalIdx, {int? freq, int? interest}) {
+    _applyProfile(goalIdx, freq, interest);
     onboarded = true;
     page = AppPage.home;
     notifyListeners();
+  }
+
+  /// 홈 맞춤 루틴의 "설정 바꾸기". 넘긴 값만 바꾼다.
+  void setProfile({int? goalIdx, int? freq, int? interest}) {
+    _applyProfile(goalIdx, freq, interest);
+    notifyListeners();
+  }
+
+  void _applyProfile(int? goalIdx, int? freq, int? interest) {
+    if (goalIdx != null) goal = goalNames[goalIdx];
+    this.freq = freq ?? this.freq;
+    this.interest = interest ?? this.interest;
   }
 
   /* ---------- 화면 전환 ---------- */
@@ -445,6 +458,8 @@ class AppState extends ChangeNotifier {
         'schema': _schema,
         'onboarded': onboarded,
         'goal': goal,
+        'freq': freq,
+        'interest': interest,
         'posts': [for (final p in myPosts) p.toJson()],
         'comments': {for (final e in myComments.entries) e.key: [for (final c in e.value) c.toJson()]},
         'likes': likeOverrides,
@@ -482,6 +497,9 @@ class AppState extends ChangeNotifier {
       });
     final uploaded = j['uploadedLocal'] as bool? ?? false;
     final chains = [for (final c in j['myChains'] as List? ?? const []) if (gymChains.contains(c)) c as String]; // 데이터에서 사라진 체인은 버림
+    // 온보딩 2·3단계 답: 2.1.0 이하 저장본에는 없다
+    int? option(Object? v) => v is int && v >= 0 && v <= 2 ? v : null;
+    final savedFreq = option(j['freq']), savedInterest = option(j['interest']);
     // 물 섭취·운동 기록: 2.0.2 이하 저장본에는 없다
     final water = {
       for (final e in (j['water'] as Map? ?? const {}).entries)
@@ -497,6 +515,8 @@ class AppState extends ChangeNotifier {
 
     onboarded = j['onboarded'] as bool;
     goal = j['goal'] as String;
+    freq = savedFreq;
+    interest = savedInterest;
     myPosts
       ..clear()
       ..addAll(posts);

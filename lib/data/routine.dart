@@ -1,0 +1,169 @@
+// 온보딩 답(목표 · 빈도 · 관심 운동)으로 만드는 홈 맞춤 루틴 (F-HOME-11, F-APP-1.2/1.3).
+// AI가 아니라 정해진 규칙이다. 분할은 온보딩 미리보기(obSteps)의 약속을 따른다.
+import 'equipment.dart';
+import 'mock_data.dart';
+
+const goalNames = ['근육량 증가', '체지방 감량', '체형 유지'];
+const defaultFreq = 1, defaultInterest = 0; // 답하지 않았을 때: 주 3–4회 · 웨이트
+
+enum BodyPart {
+  chest('가슴'),
+  back('등'),
+  legs('하체'),
+  shoulders('어깨'),
+  biceps('이두'),
+  triceps('삼두'),
+  cardio('유산소');
+
+  const BodyPart(this.label);
+  final String label;
+}
+
+/// 루틴의 운동 하나. [exerciseId]가 있으면 기구 데이터(exercises)와 연결된다.
+class RoutineMove {
+  final String name, detail;
+  final BodyPart part;
+  final String? exerciseId;
+  const RoutineMove(this.name, this.detail, this.part, {this.exerciseId});
+}
+
+class RoutineDay {
+  final String title;
+  final List<RoutineMove> moves;
+  final int minutes;
+  const RoutineDay(this.title, this.moves, this.minutes);
+
+  /// 헬스장 기구가 필요한 운동
+  List<Exercise> get machines => [
+        for (final m in moves)
+          if (m.exerciseId case final id?) exercises.firstWhere((e) => e.id == id),
+      ];
+}
+
+class RoutinePlan {
+  final String split; // '밀기·당기기·하체 3분할'
+  final List<RoutineDay> days;
+  const RoutinePlan(this.split, this.days);
+
+  /// 날짜에 따라 순서대로 돌아가는 날의 번호
+  int dayIndex(DateTime date) => DateTime.utc(date.year, date.month, date.day).difference(DateTime.utc(2026)).inDays % days.length;
+}
+
+typedef _Pick = ({String name, String? id});
+
+const _weight = <BodyPart, List<_Pick>>{
+  BodyPart.chest: [(name: '머신 체스트 프레스', id: 'chest-press'), (name: '덤벨 플라이', id: null), (name: '인클라인 덤벨 프레스', id: null)],
+  BodyPart.back: [(name: '랫풀다운', id: 'lat-pulldown'), (name: '시티드 로우', id: 'seated-row'), (name: '덤벨 풀오버', id: null)],
+  BodyPart.legs: [(name: '레그 프레스', id: 'leg-press'), (name: '고블릿 스쿼트', id: null), (name: '덤벨 런지', id: null)],
+  BodyPart.shoulders: [(name: '덤벨 숄더 프레스', id: null), (name: '사이드 래터럴 레이즈', id: null), (name: '리어 델트 레이즈', id: null)],
+  BodyPart.biceps: [(name: '덤벨 컬', id: null), (name: '해머 컬', id: null)],
+  BodyPart.triceps: [(name: '덤벨 킥백', id: null), (name: '오버헤드 익스텐션', id: null)],
+};
+
+const _home = <BodyPart, List<_Pick>>{
+  BodyPart.chest: [(name: '푸시업', id: null), (name: '인클라인 푸시업', id: null), (name: '와이드 푸시업', id: null)],
+  BodyPart.back: [(name: '슈퍼맨', id: null), (name: '리버스 스노 엔젤', id: null), (name: '타월 로우', id: null)],
+  BodyPart.legs: [(name: '맨몸 스쿼트', id: null), (name: '런지', id: null), (name: '글루트 브리지', id: null)],
+  BodyPart.shoulders: [(name: '파이크 푸시업', id: null), (name: '플랭크 숄더 탭', id: null), (name: '암 서클', id: null)],
+  BodyPart.biceps: [(name: '타월 컬', id: null), (name: '도어 프레임 로우', id: null)],
+  BodyPart.triceps: [(name: '다이아몬드 푸시업', id: null), (name: '의자 딥스', id: null)],
+};
+
+typedef _Split = ({String name, List<({String title, Map<BodyPart, int> parts})> days});
+
+const _full = (
+  name: '전신(무분할)',
+  days: [(title: '전신', parts: {BodyPart.legs: 1, BodyPart.chest: 1, BodyPart.back: 1, BodyPart.shoulders: 1})],
+);
+const _upperLower = (
+  name: '상·하체 2분할',
+  days: [
+    (title: '상체', parts: {BodyPart.chest: 1, BodyPart.back: 1, BodyPart.shoulders: 1, BodyPart.biceps: 1}),
+    (title: '하체', parts: {BodyPart.legs: 3}),
+  ],
+);
+const _ppl = (
+  name: '밀기·당기기·하체 3분할',
+  days: [
+    (title: '밀기(가슴·어깨·삼두)', parts: {BodyPart.chest: 2, BodyPart.shoulders: 1, BodyPart.triceps: 1}),
+    (title: '당기기(등·이두)', parts: {BodyPart.back: 3, BodyPart.biceps: 1}),
+    (title: '하체', parts: {BodyPart.legs: 3}),
+  ],
+);
+const _five = (
+  name: '5분할',
+  days: [
+    (title: '가슴', parts: {BodyPart.chest: 3}),
+    (title: '등', parts: {BodyPart.back: 3}),
+    (title: '하체', parts: {BodyPart.legs: 3}),
+    (title: '어깨', parts: {BodyPart.shoulders: 3}),
+    (title: '팔', parts: {BodyPart.biceps: 2, BodyPart.triceps: 2}),
+  ],
+);
+
+const _minutesPerSet = 3; // 세트 + 휴식
+
+/// [goal]은 [goalNames] 중 하나, [freq]·[interest]는 온보딩 2·3단계 보기 번호(0~2). null이면 기본값.
+RoutinePlan buildRoutine({required String goal, int? freq, int? interest}) {
+  final f = freq ?? defaultFreq;
+  return (interest ?? defaultInterest) == 2 ? _cardioPlan(goal, f) : _strengthPlan(goal, f, home: interest == 1);
+}
+
+RoutinePlan _strengthPlan(String goal, int freq, {required bool home}) {
+  final _Split split = switch (freq) {
+    0 => _full,
+    2 => _five,
+    _ => goal == goalNames[2] ? _upperLower : _ppl, // 체형 유지는 상·하체 2분할
+  };
+  final (sets, reps) = switch (goal) {
+    '체지방 감량' => (3, 15),
+    '체형 유지' => (3, 12),
+    _ => (freq == 0 ? 3 : 4, 10),
+  };
+  final pool = home ? _home : _weight;
+  final days = [
+    for (final d in split.days)
+      () {
+        final moves = [
+          for (final e in d.parts.entries)
+            for (final p in pool[e.key]!.take(e.value)) RoutineMove(p.name, '$sets세트 × $reps회', e.key, exerciseId: p.id),
+        ];
+        var minutes = moves.length * sets * _minutesPerSet;
+        if (goal == goalNames[1]) {
+          moves.add(RoutineMove(home ? '제자리 걷기·뛰기' : '빠르게 걷기', '15분', BodyPart.cardio));
+          minutes += 15;
+        }
+        return RoutineDay(d.title, moves, minutes);
+      }(),
+  ];
+  return RoutinePlan(split.name, days);
+}
+
+RoutinePlan _cardioPlan(String goal, int freq) {
+  const all = [
+    (title: '편안한 달리기', main: '편안하게 달리기', minutes: 20),
+    (title: '인터벌', main: '1분 빠르게 · 2분 걷기 반복', minutes: 18),
+    (title: '장거리', main: '천천히 오래 달리기', minutes: 40),
+    (title: '템포', main: '조금 숨찬 속도로 달리기', minutes: 20),
+    (title: '회복 걷기', main: '가볍게 걷기', minutes: 30),
+  ];
+  final use = switch (freq) { 0 => all.take(1), 2 => all, _ => all.take(3) };
+  final extra = goal == goalNames[1] ? 10 : 0; // 감량: 본운동 10분 더
+  return RoutinePlan(freq == 0 ? '유산소 기본' : '유산소 ${use.length}가지', [
+    for (final d in use)
+      RoutineDay(
+        d.title,
+        [
+          const RoutineMove('준비 걷기', '5분', BodyPart.cardio),
+          RoutineMove(d.main, '${d.minutes + extra}분', BodyPart.cardio),
+          if (goal == goalNames[0]) const RoutineMove('맨몸 스쿼트', '3세트 × 10회', BodyPart.legs),
+          const RoutineMove('마무리 걷기', '5분', BodyPart.cardio),
+        ],
+        d.minutes + extra + 10 + (goal == goalNames[0] ? 3 * _minutesPerSet : 0),
+      ),
+  ]);
+}
+
+/// '근육량 증가 · 주 3–4회 · 웨이트 트레이닝'
+String routineBasis({required String goal, int? freq, int? interest}) =>
+    [goal, obSteps[1].opts[freq ?? defaultFreq].title, obSteps[2].opts[interest ?? defaultInterest].title].join(' · ');

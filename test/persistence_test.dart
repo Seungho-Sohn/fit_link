@@ -182,6 +182,21 @@ void main() {
     expect(newState(MemoryStore(jsonEncode(j))).myChains, {'스틸핏'});
   });
 
+  test('온보딩 답(빈도·관심)이 남고, 예전·잘못된 값은 미응답으로 읽는다', () {
+    final store = MemoryStore();
+    final a = newState(store);
+    a.finishOnboard(0, freq: 2, interest: 1);
+    a.setProfile(goalIdx: 2);
+    final b = newState(MemoryStore(store.data));
+    expect((b.goal, b.freq, b.interest), ('체형 유지', 2, 1));
+
+    final old = a.toJson()
+      ..remove('freq')
+      ..['interest'] = 9;
+    final c = newState(MemoryStore(jsonEncode(old)));
+    expect((c.onboarded, c.freq, c.interest), (true, null, null));
+  });
+
   group('물 섭취 · 운동 기록 저장', () {
     const ex = 'lat-pulldown';
 
