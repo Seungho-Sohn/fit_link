@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../data/coach_match.dart';
 import '../data/gym_pick.dart';
 import '../data/mock_data.dart';
 import '../services/location.dart';
@@ -69,13 +70,16 @@ class _CoachScreenState extends State<CoachScreen> {
   }
 
   void ask(String k) {
-    if (k == 'report') {
-      add('me', '📊 주간 리포트 보여줘');
+    add('me', k == coachReportKey ? '📊 주간 리포트 보여줘' : coachQ.firstWhere((x) => x.key == k).question);
+    _reply(k);
+  }
+
+  void _reply(String k) {
+    if (k == coachReportKey) {
       Future.delayed(const Duration(milliseconds: 400), () => add('report', ''));
       return;
     }
     final it = coachQ.firstWhere((x) => x.key == k);
-    add('me', it.question);
     Future.delayed(const Duration(milliseconds: 350), () => add('bot', it.answer.replaceAll(visitAdviceSlot, _visitAdvice())));
   }
 
@@ -90,6 +94,10 @@ class _CoachScreenState extends State<CoachScreen> {
     if (v.isEmpty) return;
     input.clear();
     add('me', v);
+    if (coachMatch(v) case final k?) {
+      _reply(k);
+      return;
+    }
     Future.delayed(const Duration(milliseconds: 400),
         () => add('bot', '좋은 질문이에요! 실제 앱에서는 회원님의 운동 기록·눈바디·근육 밸런스를 분석해 맞춤 답변을 드려요. 아래 추천 질문도 눌러보세요 👇'));
   }
@@ -138,7 +146,7 @@ class _CoachScreenState extends State<CoachScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(children: [
             _chip('🎯 실시간 코칭', () => _s.go(AppPage.live), solid: true),
-            _chip('📊 주간 리포트', () => ask('report')),
+            _chip('📊 주간 리포트', () => ask(coachReportKey)),
             for (final q in coachQ) _chip(q.question, () => ask(q.key)),
           ]),
         ),
