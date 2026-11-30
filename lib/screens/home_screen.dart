@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/gym_pick.dart';
+import '../data/routine.dart';
 import '../services/location.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -68,7 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ..._rewardChallenge(),
           _nudge(),
           const NewsSection(),
-          _routineCard(),
+          RoutineCard(loc: loc),
           const WorkoutLogSection(),
           const WeekBars(),
           const ProgressSection(),
@@ -445,6 +446,11 @@ class _HomeScreenState extends State<HomeScreen> {
         TextSpan(text: v, style: F.inter(size: 10, w: FontWeight.w500)),
       ]));
 
+  String _todayRoutine() {
+    final plan = buildRoutine(goal: s.goal, freq: s.freq, interest: s.interest);
+    return plan.days[plan.dayIndex(s.now())].title;
+  }
+
   Widget _nudge() => Container(
         margin: const EdgeInsets.only(top: 16),
         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
@@ -456,52 +462,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('SMART REMINDER', style: F.inter(size: 9, color: C.live, ls: .12, w: FontWeight.w500)),
               const SizedBox(height: 5),
-              Text('저녁 7시, 평소 운동하시던 시간이에요. 오늘의 광배 루틴 어떠세요?', style: F.inter(size: 11.5, w: FontWeight.w300, h: 1.5)),
+              Text('저녁 7시, 평소 운동하시던 시간이에요. 오늘의 ${_todayRoutine()} 루틴 어떠세요?', style: F.inter(size: 11.5, w: FontWeight.w300, h: 1.5)),
             ]),
           ),
         ]),
       );
-
-  Widget _routineCard() {
-    const ex = [
-      (no: '1', name: '랫풀다운', detail: 'Hammer Strength · 4세트 × 12', intensity: '중강도'),
-      (no: '2', name: '시티드 로우', detail: 'Plate-Loaded · 4세트 × 10', intensity: '고강도'),
-      (no: '3', name: '풀오버', detail: '덤벨 · 3세트 × 15', intensity: '저강도'),
-    ];
-    return Container(
-      margin: const EdgeInsets.only(top: 20),
-      decoration: BoxDecoration(border: Border.all(color: C.hairlineSoft)),
-      child: Column(children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 15, 16, 13),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.hairlineSoft))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('AI 적응형 루틴 · 스틸핏 강남', style: F.inter(size: 9, color: C.gold, ls: .14)),
-            const SizedBox(height: 6),
-            Text('오늘의 광배 집중 루틴', style: F.inter(size: 15, w: FontWeight.w500)),
-            const SizedBox(height: 4),
-            Text('인식하신 Hammer Strength 기구로 구성했어요 · 약 45분', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
-          ]),
-        ),
-        for (final e in ex)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(border: e == ex.last ? null : const Border(bottom: BorderSide(color: C.hairlineSoft))),
-            child: Row(children: [
-              SizedBox(width: 20, child: Text(e.no, style: F.serif(size: 14, color: C.gold))),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(e.name, style: F.inter(size: 12.5)),
-                  const SizedBox(height: 2),
-                  Text(e.detail, style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300)),
-                ]),
-              ),
-              Tag(e.intensity, color: C.goldBright, size: 9),
-            ]),
-          ),
-      ]),
-    );
-  }
 }

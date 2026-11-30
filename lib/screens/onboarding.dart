@@ -19,6 +19,8 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
   int idx = 0;
   final List<int?> sel = [null, null, null];
 
+  void _finish() => AppState.I.finishOnboard(sel[0], freq: sel[1], interest: sel[2]);
+
   void next() {
     if (sel[idx] == null) {
       AppState.I.toast('하나를 선택해 주세요');
@@ -27,7 +29,7 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
     if (idx < obSteps.length - 1) {
       setState(() => idx++);
     } else {
-      AppState.I.finishOnboard(sel[0]);
+      _finish();
     }
   }
 
@@ -50,7 +52,7 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
       child: Column(children: [
         Align(
           alignment: Alignment.centerRight,
-          child: TapArea(onTap: () => AppState.I.finishOnboard(sel[0]), label: '온보딩 건너뛰기', minSize: 36, child: Text('건너뛰기', style: F.inter(size: 11, color: C.textFaint))),
+          child: TapArea(onTap: _finish, label: '온보딩 건너뛰기', minSize: 36, child: Text('건너뛰기', style: F.inter(size: 11, color: C.textFaint))),
         ),
         Expanded(
           child: Center(
@@ -80,7 +82,7 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(s.eye.toUpperCase(), style: F.serif(size: 13, color: C.gold, ls: .24, w: FontWeight.w600))),
-          TapArea(onTap: () => AppState.I.finishOnboard(sel[0]), label: '온보딩 건너뛰기', minSize: 36, child: Text('건너뛰기', style: F.inter(size: 11, color: C.textFaint))),
+          TapArea(onTap: _finish, label: '온보딩 건너뛰기', minSize: 36, child: Text('건너뛰기', style: F.inter(size: 11, color: C.textFaint))),
         ]),
         const SizedBox(height: 12),
         Text(s.h, style: F.kr(size: 27, h: 1.3)),
