@@ -97,8 +97,17 @@ void main() {
       final r = importWith();
       expect(r.data!.gyms.firstWhere((g) => g.name == '바디스퀘어 논현').chain, '');
       expect(r.data!.gyms.where((g) => g.chain == '스틸핏').map((g) => g.name), ['스틸핏 강남점', '스틸핏 역삼점']);
-      final e = errorsOf(gyms: '${gymsCols.join(',')}\n이름없는짐,37.5,127.0,100,4.5,,샤워실,10,\n');
+      final e = errorsOf(gyms: '${gymsCols.join(',')}\n이름없는짐,37.5,127.0,100,4.5,,샤워실,\n');
       expect(e, contains(startsWith('gyms.csv 2행: "운영시간"이(가) 비어')));
+    });
+
+    test('예전 열(현재인원)이 남아 있는 파일도 읽는다', () {
+      final r = importWith();
+      final old = [
+        [...gymsCols, '현재인원(데모)'].join(','),
+        for (final g in r.data!.gyms) '${g.name},${g.lat},${g.lng},${g.area},${g.rating},${g.hours},${g.perk},${g.chain},37',
+      ].join('\n');
+      expect(importWith(gyms: old).errors, isEmpty);
     });
 
     test('운동: 중복·잘못된 id, 모르는 기구 종류, 빈 칸, 여러 종류는 / 로', () {
@@ -129,7 +138,7 @@ void main() {
     final d = r.data!;
     final tricky = (
       catalog: d.catalog,
-      gyms: [(name: "O'Neil \$gym \\ 1", lat: 37.5, lng: 127.0, area: 10, rating: 4.0, hours: '24시간', perk: 'x', now: 1, chain: "O'Chain")],
+      gyms: [(name: "O'Neil \$gym \\ 1", lat: 37.5, lng: 127.0, area: 10, rating: 4.0, hours: '24시간', perk: 'x', chain: "O'Chain")],
       gymGear: {"O'Neil \$gym \\ 1": ['hs-pl-pulldown']},
       exercises: d.exercises,
     );

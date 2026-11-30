@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../data/gym_pick.dart';
 import '../data/mock_data.dart';
+import '../services/location.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -30,7 +32,9 @@ void coachAsk(String q, String a) {
 }
 
 class CoachScreen extends StatefulWidget {
-  const CoachScreen({super.key});
+  /// 헬스장 거리 기준 위치 (테스트에서 바꿔 끼움). 권한을 새로 묻지 않는다.
+  final Future<MyLocation> Function() locate;
+  const CoachScreen({super.key, this.locate = locationIfAllowed});
   @override
   State<CoachScreen> createState() => _CoachScreenState();
 }
@@ -38,10 +42,12 @@ class CoachScreen extends StatefulWidget {
 class _CoachScreenState extends State<CoachScreen> {
   final input = TextEditingController();
   final scroll = ScrollController();
+  MyLocation loc = (pos: gangnamStation, real: false);
 
   @override
   void initState() {
     super.initState();
+    widget.locate().then((l) => loc = l); // 다음 답변부터 쓰므로 다시 그릴 필요 없음
     _toBottom();
   }
 
@@ -70,8 +76,14 @@ class _CoachScreenState extends State<CoachScreen> {
     }
     final it = coachQ.firstWhere((x) => x.key == k);
     add('me', it.question);
-    Future.delayed(const Duration(milliseconds: 350), () => add('bot', it.answer));
+    Future.delayed(const Duration(milliseconds: 350), () => add('bot', it.answer.replaceAll(visitAdviceSlot, _visitAdvice())));
   }
+
+  String _visitAdvice() => visitAdvice(
+        pickGyms(GymSort.near, here: loc.pos, at: _s.now(), from: _s.gymsForMe, gear: _s.gymGearNow),
+        here: loc.pos,
+        real: loc.real,
+      );
 
   void send() {
     final v = input.text.trim();
@@ -79,7 +91,7 @@ class _CoachScreenState extends State<CoachScreen> {
     input.clear();
     add('me', v);
     Future.delayed(const Duration(milliseconds: 400),
-        () => add('bot', '좋은 질문이에요! 실제 앱에서는 회원님의 운동 기록·눈바디·근육 밸런스·헬스장 혼잡도를 분석해 맞춤 답변을 드려요. 아래 추천 질문도 눌러보세요 👇'));
+        () => add('bot', '좋은 질문이에요! 실제 앱에서는 회원님의 운동 기록·눈바디·근육 밸런스를 분석해 맞춤 답변을 드려요. 아래 추천 질문도 눌러보세요 👇'));
   }
 
   @override

@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'package:fit_link/data/gym_pick.dart';
 import 'package:fit_link/data/mock_data.dart';
+import 'package:fit_link/screens/coach_screen.dart';
 import 'package:fit_link/screens/home_screen.dart';
 import 'package:fit_link/services/location.dart';
 import 'package:fit_link/state/app_state.dart';
@@ -49,7 +50,7 @@ void main() {
 
   group('추천 순서', () {
     const here = LatLng(37.5, 127.0);
-    Gym gym(String n, double lat, String hours) => Gym(n, 0, 100, LatLng(lat, 127.0), rating: 4, hours: hours, perk: '');
+    Gym gym(String n, double lat, String hours) => Gym(n, 100, LatLng(lat, 127.0), rating: 4, hours: hours, perk: '');
     final from = [gym('먼 24시간', 37.53, '24시간'), gym('가까운 주간', 37.501, '06:00–22:00'), gym('중간', 37.51, '24시간')];
     final gear = {'먼 24시간': ['hs-pl-pulldown', 'hs-pl-low-row'], '가까운 주간': ['hs-pl-pulldown'], '중간': <String>[]};
     List<String> names(GymSort s, DateTime t) => [for (final p in pickGyms(s, here: here, at: t, from: from, gear: gear)) p.gym.name];
@@ -62,6 +63,47 @@ void main() {
     test('영업이 끝난 곳은 가까워도 뒤로 간다', () {
       expect(names(GymSort.near, at(23)), ['중간', '먼 24시간', '가까운 주간']);
       expect(names(GymSort.gear, at(23)), ['먼 24시간', '중간', '가까운 주간']);
+    });
+  });
+
+  group('AI 코치 헬스장 답변', () {
+    String advice(DateTime t, {bool real = false}) => visitAdvice(pickGyms(GymSort.near, here: gangnamStation, at: t), here: gangnamStation, real: real);
+
+    test('지금 갈 수 있는 가장 가까운 곳과 운영 시간을 알려 준다', () {
+      expect(advice(at(12)), '강남역 기준으로 지금 영업 중인 가장 가까운 곳은 스틸핏 강남점(290m · 도보 4분)이에요. 운영 시간은 06:00–24:00, 등록된 기구는 5종이에요.');
+      expect(advice(at(12), real: true), startsWith('내 위치 기준으로'));
+      expect(advice(at(23, 30)), contains('곧 마감하니'));
+      expect(advice(at(3)), contains('코어짐24 역삼'));
+    });
+
+    test('모두 영업 종료이거나 갈 곳이 없을 때', () {
+      final closed = [for (final p in pickGyms(GymSort.near, here: gangnamStation, at: at(3))) if (p.status == OpenStatus.closed) p];
+      expect(visitAdvice(closed, here: gangnamStation, real: false), contains('모두 영업이 끝났어요'));
+      expect(visitAdvice(const [], here: gangnamStation, real: false), contains('찾지 못했어요'));
+    });
+
+    test('답변에 인원·혼잡도를 말하지 않는다', () {
+      for (final q in coachQ) {
+        expect(q.answer, isNot(matches(RegExp(r'\d+명|한산|혼잡|1인당'))), reason: q.key);
+      }
+    });
+
+    testWidgets('"지금 헬스장 가도 돼?"를 누르면 계산한 답이 나온다', (t) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      AppState.I.now = () => at(12);
+      addTearDown(() => AppState.I.now = DateTime.now);
+      t.view.physicalSize = const Size(430 * 3, 1600 * 3);
+      t.view.devicePixelRatio = 3;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(home: Scaffold(body: CoachScreen(locate: () async => (pos: gangnamStation, real: false)))));
+      await t.pump();
+      final chip = find.text('지금 헬스장 가도 돼?');
+      await t.ensureVisible(chip);
+      await t.tap(chip);
+      await t.pump(const Duration(milliseconds: 500));
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining('스틸핏 강남점(290m'), findsOneWidget);
+      expect(find.textContaining(visitAdviceSlot), findsNothing);
     });
   });
 
