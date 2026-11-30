@@ -1,0 +1,36 @@
+/// 운동 기록 한 세트. [kg]·[reps]가 0이면 아직 입력하지 않은 값.
+class SetLog {
+  final double kg;
+  final int reps;
+  final bool done;
+  const SetLog(this.kg, this.reps, {this.done = false});
+
+  /// 입력칸의 글자에서 만든다. 숫자가 아니거나 범위를 벗어나면 0(미입력)으로 둔다.
+  factory SetLog.parse(String kg, String reps, {bool done = false}) {
+    final k = double.tryParse(kg.trim()) ?? 0;
+    final r = int.tryParse(reps.trim()) ?? 0;
+    final log = SetLog(k > 0 && k <= maxKg ? k : 0, r > 0 && r <= maxReps ? r : 0);
+    return SetLog(log.kg, log.reps, done: done && log.valid);
+  }
+
+  factory SetLog.fromJson(Map<String, dynamic> j) =>
+      SetLog.parse('${j['kg'] as num}', '${j['reps'] as int}', done: j['done'] as bool);
+
+  static const maxKg = 999.0, maxReps = 999;
+
+  bool get valid => kg > 0 && reps > 0;
+  String get kgText => kg == 0 ? '' : kgLabel(kg);
+  String get repsText => reps == 0 ? '' : '$reps';
+  String get label => '${kgLabel(kg)}kg × $reps';
+
+  Map<String, Object?> toJson() => {'kg': kg, 'reps': reps, 'done': done};
+}
+
+/// 60.0 → "60", 62.5 → "62.5"
+String kgLabel(double kg) => kg % 1 == 0 ? '${kg.toInt()}' : '$kg';
+
+/// 날짜별 기록의 키 (기기 시간 기준, 예: 2026-11-30)
+String dayKey(DateTime t) => '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+final _dayPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+bool isDayKey(Object? k) => k is String && _dayPattern.hasMatch(k);
