@@ -1,26 +1,33 @@
 import 'package:flutter/material.dart';
-import '../data/mock_data.dart';
+import '../data/gym_pick.dart';
 import '../services/location.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'home/sections.dart';
 
-
-/// 헬스장 추천 기준: 한산한 곳 / 북적이는 곳
-enum _CrowdPref { quiet, busy }
-
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  /// 거리 기준 위치 (테스트에서 바꿔 끼움). 권한을 새로 묻지 않는다.
+  final Future<MyLocation> Function() locate;
+  const HomeScreen({super.key, this.locate = locationIfAllowed});
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  _CrowdPref pref = _CrowdPref.quiet;
+  GymSort sort = GymSort.near;
+  MyLocation loc = (pos: gangnamStation, real: false);
   final Set<int> mateSent = {};
 
   AppState get s => AppState.I;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.locate().then((l) {
+      if (mounted) setState(() => loc = l);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _heroScan(),
           _coachLaunch(),
           _quickRow(),
-          ..._gymCrowd(),
+          ..._gymPicks(),
           ..._mates(),
           ..._rewardChallenge(),
           _nudge(),
@@ -208,28 +215,33 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /* ----- 오늘 가볼만한 헬스장 (면적 대비 밀집도) ----- */
-  List<Widget> _gymCrowd() {
-    final list = [...gyms]..sort((a, b) => pref == _CrowdPref.quiet ? b.spp.compareTo(a.spp) : a.spp.compareTo(b.spp));
-    final reason = pref == _CrowdPref.quiet ? '지금 가장 여유로워요 · 1인당 공간 넉넉' : '지금 가장 붐벼요 · 활기·자극 최고';
+  /* ----- 오늘 가볼만한 헬스장 (영업 시간 · 거리 · 보유 기구) ----- */
+  List<Widget> _gymPicks() {
+    final list = pickGyms(sort, here: loc.pos, at: s.now(), from: s.gymsForMe, gear: s.gymGearNow);
 
-    Widget prefBtn(_CrowdPref key, String e, String l, String d) {
-      final on = pref == key;
+    Widget sortBtn(GymSort key, String e, String l, String d) {
+      final on = sort == key;
       return Expanded(
-        child: GestureDetector(
-          onTap: () => setState(() => pref = key),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            margin: EdgeInsets.only(right: key == _CrowdPref.quiet ? 8 : 0),
-            padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
-            decoration: BoxDecoration(border: Border.all(color: on ? C.gold : C.hairlineSoft), gradient: on ? softGold(.14) : null),
-            child: Column(children: [
-              Text(e, style: const TextStyle(fontSize: 16)),
-              const SizedBox(height: 4),
-              Text(l, style: F.inter(size: 11, w: FontWeight.w500, color: on ? C.ivory : C.textDim)),
-              const SizedBox(height: 2),
-              Text(d, style: F.inter(size: 8.5, color: on ? C.goldBright : C.textFaint)),
-            ]),
+        child: Padding(
+          padding: EdgeInsets.only(right: key == GymSort.near ? 8 : 0),
+          child: TapArea(
+            onTap: () => setState(() => sort = key),
+            label: '$l, $d',
+            selected: on,
+            minSize: 0,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+              decoration: BoxDecoration(border: Border.all(color: on ? C.gold : C.hairlineSoft), gradient: on ? softGold(.14) : null),
+              child: Column(children: [
+                Text(e, style: const TextStyle(fontSize: 16)),
+                const SizedBox(height: 4),
+                Text(l, textAlign: TextAlign.center, style: F.inter(size: 11, w: FontWeight.w500, color: on ? C.ivory : C.textDim)),
+                const SizedBox(height: 2),
+                Text(d, textAlign: TextAlign.center, style: F.inter(size: 8.5, color: on ? C.goldBright : C.textFaint)),
+              ]),
+            ),
           ),
         ),
       );
@@ -239,65 +251,82 @@ class _HomeScreenState extends State<HomeScreen> {
       Padding(
         padding: const EdgeInsets.only(top: 24, bottom: 6),
         child: Row(children: [
-          const LiveDot(size: 6),
-          const SizedBox(width: 7),
           Expanded(child: Text('오늘 가볼만한 헬스장', style: F.inter(size: 12, w: FontWeight.w500))),
-          Text('방금 업데이트', style: F.inter(size: 9.5, color: C.textFaint)),
+          Text(loc.real ? '내 위치 기준' : '강남역 기준', style: F.inter(size: 9.5, color: C.textFaint)),
         ]),
       ),
       Text.rich(TextSpan(style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300), children: const [
-        TextSpan(text: '단순 인원이 아니라 '),
-        TextSpan(text: '면적(평수) 대비 밀집도', style: TextStyle(color: C.goldBright, fontWeight: FontWeight.w500)),
-        TextSpan(text: '로 계산했어요. 원하는 분위기를 골라보세요.'),
+        TextSpan(text: '지금 '),
+        TextSpan(text: '영업 중인 곳', style: TextStyle(color: C.goldBright, fontWeight: FontWeight.w500)),
+        TextSpan(text: '부터 거리와 보유 기구로 골랐어요.'),
       ])),
+      if (s.myChains.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('내 이용권 · ${s.myChains.join(' · ')} 지점만', style: F.inter(size: 10.5, color: C.goldBright)),
+        ),
       const SizedBox(height: 11),
-      Row(children: [prefBtn(_CrowdPref.quiet, '🧘', '한산한 곳', '여유롭게 · 대기 없이'), prefBtn(_CrowdPref.busy, '🔥', '북적이는 곳', '활기차게 · 자극 받으며')]),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        sortBtn(GymSort.near, '📍', '가까운 곳', '거리순'),
+        sortBtn(GymSort.gear, '🏋️', '기구가 많은 곳', '등록된 기구순'),
+      ]),
       const SizedBox(height: 14),
-      for (int i = 0; i < list.length; i++) _gymCard(list[i], i == 0, reason),
+      for (int i = 0; i < list.length; i++) _gymCard(list[i], i == 0),
     ];
   }
 
-  Widget _gymCard(Gym g, bool pick, String reason) {
-    final spp = g.spp;
-    final (label, col) = spp >= 3.0 ? ('여유', C.cLow) : (spp >= 1.5 ? ('보통', C.cMid) : ('혼잡', C.cHigh));
+  String _pickReason(GymPick p) {
+    final what = sort == GymSort.near ? '가장 가까워요' : '등록된 기구가 ${p.gear.length}종으로 많아요';
+    return switch (p.status) {
+      OpenStatus.open => '지금 영업 중 · $what',
+      OpenStatus.closingSoon => '곧 마감 · $what',
+      OpenStatus.closed => '지금은 모두 영업 종료 · $what',
+      OpenStatus.unknown => what,
+    };
+  }
+
+  Widget _gymCard(GymPick p, bool pick) {
+    final g = p.gym;
+    final col = switch (p.status) {
+      OpenStatus.open => C.cLow,
+      OpenStatus.closingSoon => C.cMid,
+      OpenStatus.closed => C.cHigh,
+      OpenStatus.unknown => C.textDim,
+    };
     return Box(
       onTap: () => s.go(AppPage.gear),
       margin: const EdgeInsets.only(bottom: 10),
       border: pick ? C.gold : C.hairlineSoft,
       gradient: pick ? softGold(.10) : null,
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
-      child: Column(children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Text(g.name, style: F.inter(size: 14, w: FontWeight.w500)),
+                Flexible(child: Text(g.name, style: F.inter(size: 14, w: FontWeight.w500))),
                 if (pick) ...[
                   const SizedBox(width: 7),
                   Container(color: C.gold, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), child: Text('PICK', style: F.inter(size: 8, w: FontWeight.w700, color: C.ink, ls: .1))),
                 ],
               ]),
               const SizedBox(height: 4),
-              Text('${distanceLabel(gangnamStation, g.pos)} · ${g.area}평', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
-              if (pick) Padding(padding: const EdgeInsets.only(top: 7), child: Text(reason, style: F.inter(size: 10, color: C.goldBright))),
+              Text('${distanceLabel(loc.pos, g.pos)} · ${g.area}평', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
+              if (pick) Padding(padding: const EdgeInsets.only(top: 7), child: Text(_pickReason(p), style: F.inter(size: 10, color: C.goldBright))),
             ]),
           ),
+          const SizedBox(width: 10),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text.rich(TextSpan(children: [
-              TextSpan(text: '${g.now}', style: F.serif(size: 30, w: FontWeight.w600, color: col)),
-              TextSpan(text: '명', style: F.inter(size: 11, color: C.textDim)),
-            ])),
-            const SizedBox(height: 4),
-            Tag(label, color: col, border: col.op(.45), size: 9),
+            Tag(p.status.label, color: col, border: col.op(.45), size: 9),
+            const SizedBox(height: 6),
+            Text(g.hours, style: F.inter(size: 9.5, color: C.textDim)),
           ]),
         ]),
-        const SizedBox(height: 13),
-        Bar(g.dens / 100, gradient: LinearGradient(colors: [col.op(.5), col])),
-        const SizedBox(height: 7),
-        Row(children: [
-          Expanded(child: Text('${g.area}평 · 1인당 ${spp.toStringAsFixed(1)}평', style: F.inter(size: 9.5, color: C.textFaint))),
-          Text('밀집도 ${g.dens}%', style: F.inter(size: 9.5, color: col, w: FontWeight.w500)),
-        ]),
+        const SizedBox(height: 11),
+        Text(
+          p.gear.isEmpty ? '등록된 기구 정보가 없어요' : '기구 ${p.gear.length}종 · ${gearCategoryLabels(p.gear).join(' · ')}',
+          style: F.inter(size: 9.5, color: C.textFaint),
+        ),
       ]),
     );
   }

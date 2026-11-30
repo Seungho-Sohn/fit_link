@@ -11,6 +11,17 @@ typedef MyLocation = ({LatLng pos, bool real});
 Future<MyLocation> currentLocation({Duration timeout = const Duration(seconds: 8), Duration overall = const Duration(seconds: 15)}) =>
     _locate(timeout).timeout(overall, onTimeout: () => (pos: gangnamStation, real: false));
 
+/// 위치 권한을 이미 허용했을 때만 현재 위치를 쓰고, 묻지는 않는다 (홈처럼 사용자가 위치를 요청하지 않은 화면).
+Future<MyLocation> locationIfAllowed() async {
+  try {
+    final perm = await Geolocator.checkPermission();
+    if (perm != LocationPermission.always && perm != LocationPermission.whileInUse) return (pos: gangnamStation, real: false);
+  } catch (_) {
+    return (pos: gangnamStation, real: false);
+  }
+  return currentLocation();
+}
+
 Future<MyLocation> _locate(Duration timeout) async {
   try {
     if (!await Geolocator.isLocationServiceEnabled()) return (pos: gangnamStation, real: false);

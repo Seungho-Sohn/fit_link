@@ -87,7 +87,7 @@ lib/
 │  └─ gym_map.dart           OpenStreetMap 지도 + 헬스장 핀
 └─ screens/
    ├─ onboarding.dart        3단계 온보딩
-   ├─ home_screen.dart       홈 상단(목표·시그니처 스캔·혼잡도·메이트·챌린지·루틴)
+   ├─ home_screen.dart       홈 상단(목표·시그니처 스캔·헬스장 추천·메이트·챌린지·루틴)
    ├─ home/                  홈 하단 섹션(뉴스·운동기록·PR·눈바디·1RM·PT예약·머슬맵·프로그램·워치)
    ├─ coach_screen.dart      AI 코치 채팅 + 실시간 코칭
    ├─ inbody_screen.dart     인바디 리포트
