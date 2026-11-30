@@ -11,7 +11,7 @@ class CalorieScreen extends StatefulWidget {
 
 class _CalorieScreenState extends State<CalorieScreen> {
   int step = 1;
-  int water = 5;
+  int get water => s.waterToday;
   AppState get s => AppState.I;
 
   void go(int n) => setState(() => step = n);
@@ -221,7 +221,10 @@ class _CalorieScreenState extends State<CalorieScreen> {
               for (int i = 0; i < 8; i++)
                 Expanded(
                   child: TapArea(
-                    onTap: () => setState(() => water = (water == i + 1) ? i : i + 1),
+                    onTap: () {
+                      s.setWater(water == i + 1 ? i : i + 1);
+                      setState(() {});
+                    },
                     label: '물 ${i + 1}컵째',
                     selected: i < water,
                     minSize: 0,

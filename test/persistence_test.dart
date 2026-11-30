@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:fit_link/data/equipment.dart';
 import 'package:fit_link/data/mock_data.dart';
+import 'package:fit_link/data/workout.dart';
 import 'package:fit_link/state/app_state.dart';
 import 'package:fit_link/state/persistence.dart';
 
@@ -179,6 +180,70 @@ void main() {
 
     final j = a.toJson()..['myChains'] = ['스틸핏', '없어진 체인'];
     expect(newState(MemoryStore(jsonEncode(j))).myChains, {'스틸핏'});
+  });
+
+  group('물 섭취 · 운동 기록 저장', () {
+    const ex = 'lat-pulldown';
+
+    test('다음 실행에도 남는다', () {
+      final store = MemoryStore();
+      final a = newState(store);
+      a.setWater(3);
+      a.saveSets(ex, dayKey(clock), const [SetLog(62.5, 10, done: true), SetLog(60, 12)]);
+      final b = newState(MemoryStore(store.data));
+      expect(b.waterToday, 3);
+      expect([for (final s in b.setsOn(ex, dayKey(clock))!) (s.kg, s.reps, s.done)], [(62.5, 10, true), (60.0, 12, false)]);
+      expect(b.toJson(), a.toJson());
+    });
+
+    test('날짜가 바뀌면 물은 0컵부터, 운동은 지난 기록이 된다', () {
+      final s = newState(MemoryStore());
+      expect(s.bestBefore(ex, dayKey(clock)), isNull);
+      s.setWater(5);
+      s.saveSets(ex, dayKey(clock), const [SetLog(60, 12, done: true), SetLog(70, 5)]); // 70kg는 완료하지 않음
+      expect(s.bestBefore(ex, dayKey(clock)), isNull); // 오늘 기록은 비교 기준이 아님
+      clock = DateTime(2026, 11, 13, 0, 1);
+      expect(s.waterToday, 0);
+      expect(s.setsOn(ex, dayKey(clock)), isNull);
+      expect(s.previousSets(ex, dayKey(clock)).single.label, '60kg × 12');
+      expect(s.bestBefore(ex, dayKey(clock)), 60);
+
+      s.saveSets(ex, dayKey(clock), const [SetLog(50, 12)]); // 완료한 세트가 없는 날은 건너뜀
+      clock = DateTime(2026, 11, 14, 10);
+      expect(s.previousSets(ex, dayKey(clock)).single.kg, 60);
+    });
+
+    test('잘못된 입력은 미입력으로 보고 완료할 수 없다', () {
+      for (final bad in ['', 'abc', 'NaN', 'Infinity', '1e999', '-5', '1000']) {
+        final s = SetLog.parse(bad, '10', done: true);
+        expect((s.kg, s.done), (0.0, false), reason: bad);
+      }
+      expect(SetLog.parse('62.5', '10', done: true).done, isTrue);
+      expect(SetLog.parse('60', '2.5', done: true).done, isFalse);
+    });
+
+    test('물은 하루 8컵까지, 0컵이면 기록을 남기지 않고, 최근 90일만 둔다', () {
+      final s = newState(MemoryStore());
+      s.setWater(99);
+      expect(s.waterToday, 8);
+      s.setWater(0);
+      expect(s.waterLog, isEmpty);
+      for (int i = 0; i < 100; i++) {
+        clock = DateTime(2026, 1, 1 + i);
+        s.setWater(1);
+      }
+      expect(s.waterLog.length, 90);
+      expect(s.waterToday, 1);
+      expect(s.waterLog.containsKey('2026-01-01'), isFalse);
+    });
+
+    test('2.0.2 이하 저장본(새 항목 없음)도 읽는다', () {
+      final j = (AppState.fresh()..finishOnboard(2)).toJson()
+        ..remove('water')
+        ..remove('workouts');
+      final s = newState(MemoryStore(jsonEncode(j)));
+      expect((s.onboarded, s.waterToday, s.workoutLog.isEmpty), (true, 0, true));
+    });
   });
 
   test('글·댓글 시각 표시', () {

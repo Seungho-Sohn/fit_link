@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../data/workout.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
@@ -8,12 +9,14 @@ AppState get _s => AppState.I;
 
 /* ================= 운동 기록 · 자동 휴식 타이머 ================= */
 class _SetRow {
-  final String prev;
   final TextEditingController kg, reps;
   bool done;
-  _SetRow(this.prev, double k, int r, this.done)
-      : kg = TextEditingController(text: k % 1 == 0 ? k.toInt().toString() : k.toString()),
-        reps = TextEditingController(text: '$r');
+  _SetRow(SetLog s)
+      : kg = TextEditingController(text: s.kgText),
+        reps = TextEditingController(text: s.repsText),
+        done = s.done;
+
+  SetLog get log => SetLog.parse(kg.text, reps.text, done: done);
 }
 
 class WorkoutLogSection extends StatefulWidget {
@@ -23,13 +26,16 @@ class WorkoutLogSection extends StatefulWidget {
 }
 
 class _WorkoutLogSectionState extends State<WorkoutLogSection> {
-  static const prevBest = 62.5;
-  final rows = <_SetRow>[
-    _SetRow('60kg × 12', 60, 12, true),
-    _SetRow('60kg × 12', 60, 11, true),
-    _SetRow('62.5kg × 10', 65, 10, false),
+  static const exercise = 'lat-pulldown'; // data/exercises.csv 의 id
+  static const firstPlan = [SetLog(60, 12), SetLog(60, 12), SetLog(60, 10)]; // 기록이 없을 때 처음 보여 줄 세트
+
+  // 화면을 연 날의 기록에 저장한다 (자정을 넘겨도 같은 운동으로 이어짐)
+  late final String day = dayKey(_s.now());
+  late final List<SetLog> prev = _s.previousSets(exercise, day);
+  late final double? best = _s.bestBefore(exercise, day);
+  late final List<_SetRow> rows = [
+    for (final s in _s.setsOn(exercise, day) ?? [for (final p in prev.isEmpty ? firstPlan : prev) SetLog(p.kg, p.reps)]) _SetRow(s),
   ];
-  final Set<int> prRows = {};
   Timer? timer;
   int restLeft = 0, restTotal = 90;
   bool restOn = false;
@@ -46,18 +52,29 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
 
   void toggle(int i) {
     final r = rows[i];
+    if (!r.done && !r.log.valid) {
+      _s.toast('무게와 횟수를 숫자로 입력해 주세요');
+      return;
+    }
     setState(() => r.done = !r.done);
+    _save();
     if (r.done) {
-      final kg = double.tryParse(r.kg.text) ?? 0;
-      if (kg > prevBest) {
-        _s.toast('🎉 랫풀다운 신기록! ${r.kg.text}kg');
-        setState(() => prRows.add(i));
-      }
+      if (_isPr(r)) _s.toast('🎉 랫풀다운 신기록! ${r.log.kgText}kg');
       startRest(90);
     } else {
       skipRest();
     }
   }
+
+  /// 지난 기록의 최고 무게를 넘겼는지 — 지난 기록이 없으면 비교할 수 없으므로 신기록이 아니다
+  bool _isPr(_SetRow r) => r.done && best != null && r.log.kg > best!;
+
+  void _edited(_SetRow r) {
+    setState(() => r.done = r.log.done); // 값을 지우면 완료도 풀린다
+    _save();
+  }
+
+  void _save() => _s.saveSets(exercise, day, [for (final r in rows) r.log]);
 
   void startRest(int sec) {
     timer?.cancel();
@@ -85,8 +102,9 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
   }
 
   void addSet() {
-    final last = rows.isNotEmpty ? double.tryParse(rows.last.kg.text) ?? 60.0 : 60.0;
-    setState(() => rows.add(_SetRow('–', last, 10, false)));
+    final last = rows.isNotEmpty ? rows.last.log.kg : 60.0;
+    setState(() => rows.add(_SetRow(SetLog(last, 10))));
+    _save();
   }
 
   @override
@@ -99,7 +117,7 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text('랫풀다운 · Hammer Strength', style: F.inter(size: 14, w: FontWeight.w500))),
-            Text('이전 최고 62.5kg', style: F.inter(size: 9.5, color: C.goldBright)),
+            Text(best == null ? '첫 기록' : '이전 최고 ${kgLabel(best!)}kg', style: F.inter(size: 9.5, color: C.goldBright)),
           ]),
           if (restOn)
             Box(
@@ -131,9 +149,9 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
           for (int i = 0; i < rows.length; i++)
             _gridRow([
               Text('${i + 1}', textAlign: TextAlign.center, style: F.serif(size: 14, w: FontWeight.w600, color: rows[i].done ? C.goldBright : C.textDim)),
-              prRows.contains(i) ? Text('PR 갱신', style: F.inter(size: 10, color: C.goldBright)) : Text(rows[i].prev, style: F.inter(size: 10, color: C.textFaint)),
-              _numField(rows[i].kg, rows[i].done),
-              _numField(rows[i].reps, rows[i].done),
+              _isPr(rows[i]) ? Text('PR 갱신', style: F.inter(size: 10, color: C.goldBright)) : Text(i < prev.length ? prev[i].label : '–', style: F.inter(size: 10, color: C.textFaint)),
+              _numField(rows[i], rows[i].kg),
+              _numField(rows[i], rows[i].reps),
               Center(
                 child: GestureDetector(
                   onTap: () => toggle(i),
@@ -180,15 +198,16 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
         ]),
       );
 
-  Widget _numField(TextEditingController c, bool done) => TextField(
+  Widget _numField(_SetRow r, TextEditingController c) => TextField(
         controller: c,
+        onChanged: (_) => _edited(r),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         textAlign: TextAlign.center,
-        style: F.serif(size: 14, w: FontWeight.w600, color: done ? C.textDim : C.ivory),
+        style: F.serif(size: 14, w: FontWeight.w600, color: r.done ? C.textDim : C.ivory),
         decoration: InputDecoration(
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: done ? Colors.transparent : C.hairlineSoft)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: r.done ? Colors.transparent : C.hairlineSoft)),
           focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
         ),
       );

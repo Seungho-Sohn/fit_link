@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/equipment.dart';
 import '../services/gear_cloud.dart';
 import '../data/mock_data.dart';
+import '../data/workout.dart';
 import '../theme.dart';
 import 'persistence.dart';
 import 'routes.dart';
@@ -348,8 +349,68 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /* ---------- 물 섭취 · 운동 기록 (이 기기에만 저장) ---------- */
+  static const waterGoal = 8; // 하루 목표 컵 수
+  static const _maxWaterDays = 90, _maxWorkoutDays = 365; // 저장 용량을 위해 최근 기록만
+
+  final Map<String, int> waterLog = {}; // 날짜 → 컵 수
+  final Map<String, Map<String, List<SetLog>>> workoutLog = {}; // 운동 id(exercises) → 날짜 → 세트
+
+  /// 오늘 마신 컵 수 — 날짜가 바뀌면 0부터
+  int get waterToday => waterLog[dayKey(now())] ?? 0;
+
+  void setWater(int cups) {
+    final day = dayKey(now());
+    if (cups <= 0) {
+      waterLog.remove(day);
+    } else {
+      waterLog[day] = cups.clamp(0, waterGoal);
+    }
+    _keepLatest(waterLog, _maxWaterDays);
+    notifyListeners();
+  }
+
+  List<SetLog>? setsOn(String exercise, String day) => workoutLog[exercise]?[day];
+
+  /// [day]의 세트 전체를 바꿔 저장한다.
+  void saveSets(String exercise, String day, List<SetLog> sets) {
+    final days = workoutLog[exercise] ??= {};
+    days[day] = List.unmodifiable(sets);
+    _keepLatest(days, _maxWorkoutDays);
+    notifyListeners();
+  }
+
+  /// [day]보다 앞선 날 중 가장 최근에 완료한 세트들. 없으면 빈 목록.
+  List<SetLog> previousSets(String exercise, String day) {
+    final days = workoutLog[exercise] ?? const <String, List<SetLog>>{};
+    final before = days.keys.where((d) => d.compareTo(day) < 0).toList()..sort();
+    for (final d in before.reversed) {
+      final done = days[d]!.where((s) => s.done).toList();
+      if (done.isNotEmpty) return done;
+    }
+    return const [];
+  }
+
+  /// [day] 전까지 완료한 세트의 최고 무게. 기록이 없으면 null.
+  double? bestBefore(String exercise, String day) {
+    double? best;
+    for (final e in (workoutLog[exercise] ?? const <String, List<SetLog>>{}).entries) {
+      if (e.key.compareTo(day) >= 0) continue;
+      for (final s in e.value) {
+        if (s.done && (best == null || s.kg > best)) best = s.kg;
+      }
+    }
+    return best;
+  }
+
+  static void _keepLatest(Map<String, Object?> days, int max) {
+    if (days.length <= max) return;
+    final old = days.keys.toList()..sort();
+    old.take(days.length - max).forEach(days.remove);
+  }
+
   /* ---------- 저장 · 복원 ---------- */
-  // 저장 대상: 사용자가 쌓은 데이터(온보딩·커뮤니티 글·운영자 등록·기구 제보). 화면 위치는 저장하지 않는다.
+  // 저장 대상: 사용자가 쌓은 데이터(온보딩·커뮤니티 글·운영자 등록·기구 제보·물 섭취·운동 기록). 화면 위치는 저장하지 않는다.
   // 예전 저장본의 포인트·미션·장바구니·찜 항목은 읽지 않고 버린다 (다음 저장 때 사라짐).
   static const _schema = 1;
   StateStore? _store;
@@ -391,6 +452,11 @@ class AppState extends ChangeNotifier {
         'gearReports': gearReports,
         'uploadedLocal': _uploadedLocal,
         'myChains': myChains.toList(),
+        'water': waterLog,
+        'workouts': {
+          for (final e in workoutLog.entries)
+            e.key: {for (final d in e.value.entries) d.key: [for (final s in d.value) s.toJson()]},
+        },
       };
 
   /// 전부 파싱에 성공한 뒤에만 반영한다 (일부만 복원된 어중간한 상태 방지).
@@ -416,6 +482,18 @@ class AppState extends ChangeNotifier {
       });
     final uploaded = j['uploadedLocal'] as bool? ?? false;
     final chains = [for (final c in j['myChains'] as List? ?? const []) if (gymChains.contains(c)) c as String]; // 데이터에서 사라진 체인은 버림
+    // 물 섭취·운동 기록: 2.0.2 이하 저장본에는 없다
+    final water = {
+      for (final e in (j['water'] as Map? ?? const {}).entries)
+        if (isDayKey(e.key) && (e.value as int) > 0) e.key as String: (e.value as int).clamp(0, waterGoal),
+    };
+    final workouts = {
+      for (final e in (j['workouts'] as Map? ?? const {}).entries)
+        e.key as String: {
+          for (final d in (e.value as Map).entries)
+            if (isDayKey(d.key)) d.key as String: [for (final s in d.value as List) SetLog.fromJson(s as Map<String, dynamic>)],
+        },
+    };
 
     onboarded = j['onboarded'] as bool;
     goal = j['goal'] as String;
@@ -439,5 +517,11 @@ class AppState extends ChangeNotifier {
     myChains
       ..clear()
       ..addAll(chains);
+    waterLog
+      ..clear()
+      ..addAll(water);
+    workoutLog
+      ..clear()
+      ..addAll(workouts);
   }
 }
