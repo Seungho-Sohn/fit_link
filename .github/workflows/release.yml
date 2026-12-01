@@ -62,7 +62,8 @@ jobs:
           } > android/key.properties
 
       - name: APK 빌드
-        run: flutter build apk --release --build-name=${{ steps.ver.outputs.name }} --build-number=${{ steps.ver.outputs.code }}
+        # 휴대폰용(ARM)만: x86_64는 PC 에뮬레이터용이고 네이버 지도 때문에 용량이 크다
+        run: flutter build apk --release --target-platform android-arm,android-arm64 --build-name=${{ steps.ver.outputs.name }} --build-number=${{ steps.ver.outputs.code }}
 
       - name: 정식 키로 서명됐는지 확인
         run: |

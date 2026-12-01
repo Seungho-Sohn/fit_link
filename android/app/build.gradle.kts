@@ -58,6 +58,13 @@ android {
     }
 }
 
+// 릴리스 APK에서 x86_64(PC 에뮬레이터용)를 뺀다 — 네이버 지도 라이브러리가 CPU 종류마다 약 25MB
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.add("lib/x86_64/**")
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

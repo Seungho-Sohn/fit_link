@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../services/naver_map.dart';
 import '../theme.dart';
+import 'gym_map_naver_stub.dart' if (dart.library.io) 'gym_map_naver.dart';
 
 /// 지도 위 헬스장 핀
 typedef GymPin = ({String id, LatLng pos, String label});
 
-/// OpenStreetMap 타일 위에 내 위치와 헬스장 핀을 그리는 지도. API 키가 필요 없다.
+/// 내 위치와 헬스장 핀을 그리는 지도. Android 앱은 네이버 지도, 웹과 네이버 지도를 쓸 수 없을 때는 OpenStreetMap.
 ///
-/// OSM 공개 타일 서버는 개발·소량 사용용이다(타일 사용 정책). 실서비스 트래픽에는
-/// 타일 제공 업체(또는 네이버·구글 등 상용 지도)로 바꿔야 한다 — [tileUrl]만 바꾸면 된다.
+/// OSM 공개 타일 서버는 개발·소량 사용용이다(타일 사용 정책). 웹을 실서비스로 쓰려면
+/// 타일 제공 업체(또는 네이버 웹 지도)로 바꿔야 한다 — [tileUrl]만 바꾸면 된다.
 class GymMap extends StatelessWidget {
   final LatLng me;
   final bool meIsReal;
@@ -37,6 +39,19 @@ class GymMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: naverMapReady,
+      builder: (context, ready, _) => ready && showTiles
+          ? Container(
+              height: height,
+              decoration: BoxDecoration(border: Border.all(color: C.hairlineSoft)),
+              child: NaverGymMap(me: me, meIsReal: meIsReal, pins: pins, selectedId: selectedId, onSelect: onSelect),
+            )
+          : _osm(context),
+    );
+  }
+
+  Widget _osm(BuildContext context) {
     // 핀 = 이름표 + 다이아몬드. 이름표는 글자 배율만큼 커지므로 마커 크기도 맞춰 키운다.
     final ts = MediaQuery.textScalerOf(context);
     final pinH = 28 + ts.scale(16), pinW = ts.scale(150);
@@ -64,13 +79,13 @@ class GymMap extends StatelessWidget {
             MarkerLayer(
               alignment: Alignment.topCenter, // 핀 끝이 좌표를 가리키도록 마커 전체를 좌표 위에
               markers: [
-                Marker(point: me, width: ts.scale(90), height: pinH, child: _Pin(meIsReal ? '내 위치' : '강남역 (기본)', me: true)),
+                Marker(point: me, width: ts.scale(90), height: pinH, child: GymMapPin(meIsReal ? '내 위치' : '강남역 (기본)', me: true)),
                 for (final p in pins)
                   Marker(
                     point: p.pos,
                     width: pinW,
                     height: pinH,
-                    child: GestureDetector(onTap: () => onSelect(p.id), child: _Pin(p.label, selected: p.id == selectedId)),
+                    child: GestureDetector(onTap: () => onSelect(p.id), child: GymMapPin(p.label, selected: p.id == selectedId)),
                   ),
               ],
             ),
@@ -85,10 +100,11 @@ class GymMap extends StatelessWidget {
   }
 }
 
-class _Pin extends StatelessWidget {
+/// 지도 핀: 이름표 + 다이아몬드 (두 지도가 함께 쓴다)
+class GymMapPin extends StatelessWidget {
   final String label;
   final bool me, selected;
-  const _Pin(this.label, {this.me = false, this.selected = false});
+  const GymMapPin(this.label, {super.key, this.me = false, this.selected = false});
 
   @override
   Widget build(BuildContext context) {

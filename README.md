@@ -62,7 +62,7 @@ GitHub에 push하거나 PR을 올리면 GitHub Actions가 `analyze`·`test`·웹
 | 5개 탭(홈·헬스장 찾기·커뮤니티·칼로리·마이), 온보딩, 운영자 전용관(마이 탭) | 프로토타입 화면 이식 완료 |
 | 커뮤니티 글·댓글·좋아요 · 운영자 등록 · 기구 제보 · 운동 기록 · 물 섭취 | 기기에 저장 (`shared_preferences`) |
 | 마켓 · 배달 · 포인트 허브 | 범위 조정(2026-11-21)으로 뺌 — 인지도가 생긴 뒤 다시 추가 (이전 코드: 태그 `archive/store-delivery-points`) |
-| 헬스장 지도 | OpenStreetMap + 현재 위치, 네이버 지도 앱 길찾기 (헬스장 목록은 목업) |
+| 헬스장 지도 | Android 앱은 네이버 지도, 웹은 OpenStreetMap + 현재 위치, 네이버 지도 앱 길찾기 (헬스장 목록은 목업) |
 | 헬스장 찾기: 오늘 할 운동으로 찾기 · 내 이용권(체인) | 고른 운동을 모두 할 수 있는 헬스장을 가까운 순으로, 이용권 체인 지점만 보기 (`data/exercises.csv`, `gyms.csv`의 체인 칸) |
 | 시그니처: 기구 → 같은 기구가 있는 헬스장 | 사진 선택·직접 찾기·후보 확인·매칭 계산은 실제 동작. 인식 후보와 기구·헬스장 데이터는 아직 데모/목업 (`lib/data/equipment.dart`) |
 | 음식 사진 인식, AI 코치 | 목업 결과 (AI 연동 작업본은 로컬 `archive/ai-features` 브랜치 — Anthropic API 키 필요) |
@@ -84,7 +84,7 @@ lib/
 ├─ data/mock_data.dart       목업 데이터와 모델 클래스
 ├─ widgets/
 │  ├─ common.dart            공통 위젯(Box, GoldButton, Ring, FlexGrid, TapArea, showGoldSheet …)
-│  └─ gym_map.dart           OpenStreetMap 지도 + 헬스장 핀
+│  └─ gym_map.dart           헬스장 지도 (Android 네이버 지도 · 웹 OpenStreetMap)
 └─ screens/
    ├─ onboarding.dart        3단계 온보딩
    ├─ home_screen.dart       홈 상단(목표·시그니처 스캔·헬스장 추천·메이트·챌린지·루틴)
@@ -109,7 +109,7 @@ assets/
   - 화면을 추가하면 `routes.dart`의 enum · `locationOf` · `parseLocation`, `router.dart`의 `routePaths`, `main.dart`의 `switch`를 함께 고칩니다. `test/routes_test.dart`가 빠진 곳을 잡아냅니다.
 - **글꼴**은 모두 앱에 들어 있습니다. 새 굵기·글꼴을 쓰려면 `assets/google_fonts/`에 파일부터 추가해야 합니다 (없으면 실행 중 오류).
 - **브랜드 · 앱 아이콘**: 디자인 시안(`assets/brand/짐비아_*.png`)에서 `python tool/brand/make_brand_assets.py`가 앱 아이콘 원본(`assets/icon/`), 웹 공유 이미지(`web/og-image.jpg`), 탭 아이콘, 시작 화면 아이콘, 온보딩 소개 이미지, 밝은·어두운 배경용 로고(`assets/brand/logo_light.png`·`logo_dark.png`)를 만들고, `dart run flutter_launcher_icons`가 각 플랫폼 아이콘을 만듭니다. 실행 뒤 `ios/Runner.xcodeproj/project.pbxproj` 변경과 `web/manifest.json` 끝 줄바꿈은 되돌립니다(도구 버그).
-- **지도 타일**: OpenStreetMap 공개 타일 서버는 소량 사용만 허용합니다. 실서비스 전에는 타일 제공 업체로 바꿔야 합니다 (`GymMap.tileUrl`).
+- **지도**: Android 앱은 네이버 지도(NCP Maps Client ID)를 씁니다. 웹이 쓰는 OpenStreetMap 공개 타일 서버는 소량 사용만 허용하므로 웹 실서비스 전에는 타일 제공 업체로 바꿔야 합니다 (`GymMap.tileUrl`).
 - **접근성 규칙**(버튼 이름, 터치 영역, 글자 대비, 고정 높이 금지)과 저장 구조 등 더 자세한 내용은 [`CLAUDE.md`](CLAUDE.md)에 있습니다.
 
 ## HTML 프로토타입 → Flutter 대응
