@@ -35,7 +35,8 @@ flutter run -d chrome                 # quickest visual check; also windows / em
 
 ## Map & location
 
-- `GymMap` (`lib/widgets/gym_map.dart`) uses `flutter_map` + public OpenStreetMap tiles (no API key; OSM's tile policy only allows light use, so production needs a tile provider — swap `GymMap.tileUrl`). Tiles are dark-inverted via `darkModeTileBuilder`; attribution must stay visible.
+- `GymMap` (`lib/widgets/gym_map.dart`) picks the map: **Naver map on Android** (`NaverGymMap` in `gym_map_naver.dart`, `flutter_naver_map`, navi + night mode) when `naverMapReady` (`lib/services/naver_map.dart`) is true, otherwise OpenStreetMap (web, tests, init/auth failure). The Naver files use conditional imports with `_stub` versions for web. Only the Client ID is in the app (public; NCP console restricts it to package `kr.gymvia.app`) — never add the Client Secret. Don't cover the Naver logo.
+- The OSM fallback uses `flutter_map` + public OpenStreetMap tiles (no API key; OSM's tile policy only allows light use, so a production web needs a tile provider — swap `GymMap.tileUrl`). Tiles are dark-inverted via `darkModeTileBuilder`; attribution must stay visible.
 - `lib/services/location.dart`: `currentLocation()` (geolocator) falls back to `gangnamStation` on any failure/denial, and `distanceLabel()` formats distances. Gym distances are always computed from coordinates on `Gym.pos` (mock gyms sit around Gangnam), never stored as strings.
 - `GearFlow` steps 4–6 use the mock `_matches` list joined to `gyms` by name; it takes `locate` and `mapTiles` params so tests avoid the location plugin and tile network (`test/map_test.dart`). "길찾기" opens Naver Map walking directions via `lib/services/directions.dart` (`nmap://route/walk?dlat&dlng&dname&appname=kr.gymvia.app`, official URL Scheme, no key; app missing → Play Store / App Store; Android mobile web uses an `intent://` URL; desktop web shows a toast because Naver documents no https route URL). The `nmap`/`market` schemes are declared in `AndroidManifest.xml` `<queries>` and iOS `LSApplicationQueriesSchemes`.
 
@@ -49,7 +50,7 @@ flutter run -d chrome                 # quickest visual check; also windows / em
 ## Android release signing
 
 - `android/app/build.gradle.kts` signs release builds with the key from `android/key.properties` (git-ignored; points at a keystore outside the repo) and falls back to the debug key when that file is absent, so PR/CI builds still work.
-- `.github/workflows/release.yml`: pushing a `vX.Y.Z` tag runs tests, writes `key.properties` from repo Secrets, builds the APK with version name `X.Y.Z` and code `X*10000+Y*100+Z`, refuses to publish unless the APK is signed by `CN=FIT LINK` (the release key kept its original name), then attaches `gymvia-X.Y.Z.apk` to a GitHub Release. Never commit keystores, passwords, or `key.properties`.
+- `.github/workflows/release.yml`: pushing a `vX.Y.Z` tag runs tests, writes `key.properties` from repo Secrets, builds the APK with version name `X.Y.Z` and code `X*10000+Y*100+Z`, refuses to publish unless the APK is signed by `CN=FIT LINK` (the release key kept its original name), then attaches `gymvia-X.Y.Z.apk` (ARM only — the Naver map library is ~25 MB per CPU type) to a GitHub Release. Never commit keystores, passwords, or `key.properties`.
 
 ## Project documents (`docs/`)
 

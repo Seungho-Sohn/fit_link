@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'firebase_options.dart';
 import 'services/gear_cloud.dart';
+import 'services/naver_map.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -38,6 +39,7 @@ Future<void> main() async {
   runApp(const FitLinkApp());
   // 서버 연결은 화면을 띄운 뒤 뒤에서 — 오프라인이거나 설정이 없으면 기기 저장만 쓴다
   unawaited(_connectCloud());
+  unawaited(initNaverMap());
 }
 
 /// Firebase 연결 (익명 로그인 → 헬스장 기구 등록·제보 공유)
