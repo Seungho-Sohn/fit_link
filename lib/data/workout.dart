@@ -6,22 +6,23 @@ class SetLog {
   const SetLog(this.kg, this.reps, {this.done = false});
 
   /// 입력칸의 글자에서 만든다. 숫자가 아니거나 범위를 벗어나면 0(미입력)으로 둔다.
-  factory SetLog.parse(String kg, String reps, {bool done = false}) {
+  /// [needKg]가 false면(맨몸 운동) 무게 없이도 완료할 수 있다.
+  factory SetLog.parse(String kg, String reps, {bool done = false, bool needKg = true}) {
     final k = double.tryParse(kg.trim()) ?? 0;
     final r = int.tryParse(reps.trim()) ?? 0;
     final log = SetLog(k > 0 && k <= maxKg ? k : 0, r > 0 && r <= maxReps ? r : 0);
-    return SetLog(log.kg, log.reps, done: done && log.valid);
+    return SetLog(log.kg, log.reps, done: done && log.filled(needKg: needKg));
   }
 
   factory SetLog.fromJson(Map<String, dynamic> j) =>
-      SetLog.parse('${j['kg'] as num}', '${j['reps'] as int}', done: j['done'] as bool);
+      SetLog.parse('${j['kg'] as num}', '${j['reps'] as int}', done: j['done'] as bool, needKg: false);
 
   static const maxKg = 999.0, maxReps = 999;
 
-  bool get valid => kg > 0 && reps > 0;
+  bool filled({bool needKg = true}) => reps > 0 && (kg > 0 || !needKg);
   String get kgText => kg == 0 ? '' : kgLabel(kg);
   String get repsText => reps == 0 ? '' : '$reps';
-  String get label => '${kgLabel(kg)}kg × $reps';
+  String get label => kg == 0 ? '$reps회' : '${kgLabel(kg)}kg × $reps';
 
   Map<String, Object?> toJson() => {'kg': kg, 'reps': reps, 'done': done};
 }

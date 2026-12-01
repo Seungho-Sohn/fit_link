@@ -54,6 +54,28 @@ void main() {
       }
     });
 
+    test('운동 기록 종목: id가 겹치지 않고, 루틴의 근력 운동과 기구 데이터의 운동을 모두 담는다', () {
+      final ids = [for (final e in logExercises) e.id];
+      expect(ids.toSet().length, ids.length);
+      expect({for (final e in logExercises) e.name}.length, ids.length);
+      for (final g in goalNames) {
+        for (int f = 0; f < 3; f++) {
+          for (int i = 0; i < 3; i++) {
+            for (final d in buildRoutine(goal: g, freq: f, interest: i).days) {
+              for (final m in d.moves.where((m) => m.part != BodyPart.cardio)) {
+                expect(isLogExercise(m.id), isTrue, reason: m.name);
+                expect(logExerciseById(m.id!).name, m.name);
+              }
+            }
+          }
+        }
+      }
+      for (final e in exercises.where((e) => e.needs.length == 1)) {
+        expect(logExerciseById(e.id).name, e.name);
+      }
+      expect(isLogExercise('back-pull'), isFalse); // 묶음 운동은 종목이 아니다
+    });
+
     test('주 1–2회는 40분 안팎 (압축 프로그램)', () {
       expect(buildRoutine(goal: goalNames[0], freq: 0, interest: 0).days.single.minutes, inInclusiveRange(30, 45));
     });
