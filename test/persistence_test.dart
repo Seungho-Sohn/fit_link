@@ -211,6 +211,22 @@ void main() {
       expect(b.toJson(), a.toJson());
     });
 
+    test('맨몸 세트(무게 없음)와 고른 종목이 남고, 없는 종목이면 기본값', () {
+      final store = MemoryStore();
+      final a = newState(store);
+      a.saveSets('push-up', dayKey(clock), const [SetLog(0, 15, done: true)]);
+      a.selectLogExercise('push-up');
+      a.selectLogExercise('no-such'); // 모르는 종목은 무시
+      final b = newState(MemoryStore(store.data));
+      expect((b.logExercise, b.doneSets('push-up', dayKey(clock))), ('push-up', 1));
+      clock = DateTime(2026, 11, 13, 9);
+      expect(b.bestRepsBefore('push-up', dayKey(clock)), 15);
+
+      for (final bad in ['gone', null, 3]) {
+        expect(newState(MemoryStore(jsonEncode(a.toJson()..['logExercise'] = bad))).logExercise, 'lat-pulldown', reason: '$bad');
+      }
+    });
+
     test('날짜가 바뀌면 물은 0컵부터, 운동은 지난 기록이 된다', () {
       final s = newState(MemoryStore());
       expect(s.bestBefore(ex, dayKey(clock)), isNull);

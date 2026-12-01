@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:fit_link/data/routine.dart';
 import 'package:fit_link/data/workout.dart';
 import 'package:fit_link/screens/calorie_screen.dart';
 import 'package:fit_link/screens/home/sections.dart';
@@ -18,6 +19,10 @@ void main() {
     s.now = () => clock;
     s.workoutLog.clear();
     s.waterLog.clear();
+    s.logExercise = defaultLogExercise;
+    s.goal = goalNames[0];
+    s.freq = null;
+    s.interest = null;
   });
   tearDown(() => s.now = DateTime.now);
 
@@ -46,7 +51,7 @@ void main() {
     await openLog(t);
     expect(find.text('62.5'), findsOneWidget);
     expect(find.text('✓'), findsNWidgets(2));
-    expect(find.byType(TextField), findsNWidgets(8)); // 4세트 × (무게, 횟수)
+    expect(find.byType(TextField), findsNWidgets(10)); // (목표 4세트 + 추가 1세트) × (무게, 횟수)
     await t.pumpWidget(const SizedBox());
   });
 
@@ -73,6 +78,7 @@ void main() {
 
   testWidgets('무게를 지우면 완료가 풀리고, 빈 칸으로는 체크할 수 없다', (t) async {
     await openLog(t);
+    await t.enterText(find.byType(TextField).at(0), '40');
     await t.tap(find.text('○').first);
     await t.pump();
     expect(find.text('✓'), findsNWidgets(2));
@@ -84,6 +90,82 @@ void main() {
     expect(find.text('✓'), findsOneWidget);
     expect(find.text('무게와 횟수를 숫자로 입력해 주세요'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('종목을 바꾸면 종목마다 따로 저장되고, 마지막 종목으로 다시 열린다', (t) async {
+    await openLog(t);
+    expect(find.text('랫풀다운 · 등'), findsOneWidget);
+    await t.enterText(find.byType(TextField).at(0), '50');
+    await t.tap(find.text('○').first);
+    await t.pump();
+
+    await t.ensureVisible(find.text('＋ 다른 종목'));
+    await t.tap(find.text('＋ 다른 종목'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('레그 프레스'));
+    await t.tap(find.text('레그 프레스'));
+    await t.pumpAndSettle();
+    expect(find.text('레그 프레스 · 하체'), findsOneWidget);
+    expect(find.text('첫 기록'), findsOneWidget);
+    expect(find.text('50'), findsNothing); // 랫풀다운 무게가 섞이지 않는다
+    expect(find.textContaining('휴식'), findsWidgets); // 종목을 바꿔도 휴식 타이머는 이어진다
+    await t.enterText(find.byType(TextField).at(0), '100');
+    await t.tap(find.text('○').first);
+    await t.pump();
+
+    await openLog(t);
+    expect(find.text('레그 프레스 · 하체'), findsOneWidget);
+    expect(find.text('100'), findsOneWidget);
+    expect(find.text('랫풀다운 · 1세트'), findsOneWidget); // 오늘 기록한 종목은 바로 고를 수 있다
+    await t.ensureVisible(find.text('랫풀다운 · 1세트'));
+    await t.tap(find.text('랫풀다운 · 1세트'));
+    await t.pump();
+    expect(find.text('50'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('맨몸 운동은 횟수만 기록하고 횟수로 신기록을 판단한다', (t) async {
+    s.saveSets('push-up', '2026-11-29', const [SetLog(0, 12, done: true)]);
+    s.logExercise = 'push-up';
+    await openLog(t);
+    expect(find.text('KG'), findsNothing);
+    expect(find.text('이전 최고 12회'), findsOneWidget);
+    expect(find.text('12회'), findsOneWidget); // 이전 칸
+    await t.enterText(find.byType(TextField).first, '');
+    await t.tap(find.text('○').first);
+    await t.pump();
+    expect(find.text('횟수를 숫자로 입력해 주세요'), findsOneWidget);
+    await t.enterText(find.byType(TextField).first, '15');
+    await t.tap(find.text('○').first);
+    await t.pump();
+    expect(find.text('PR 갱신'), findsOneWidget);
+    expect(s.setsOn('push-up', '2026-11-30')!.single.done, isTrue);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('글자 150%에서도 넘치지 않고, 누르는 곳에 이름이 있다', (t) async {
+    final handle = t.ensureSemantics();
+    t.view.physicalSize = const Size(390 * 3, 1200 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    for (final id in ['side-raise', 'plank-shoulder-tap']) {
+      s.logExercise = id;
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(MaterialApp(
+        builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: const TextScaler.linear(1.5)), child: child!),
+        home: const Scaffold(body: SingleChildScrollView(child: WorkoutLogSection())),
+      ));
+      await t.pump();
+      expect(t.takeException(), isNull);
+      await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+      await t.ensureVisible(find.text('＋ 다른 종목'));
+      await t.tap(find.text('＋ 다른 종목'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      await t.tap(find.byTooltip('닫기'));
+      await t.pumpAndSettle();
+    }
+    handle.dispose();
   });
 
   testWidgets('물 컵 수가 다시 열어도 남고, 다음 날은 0컵부터', (t) async {

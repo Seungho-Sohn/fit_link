@@ -367,7 +367,8 @@ class AppState extends ChangeNotifier {
   static const _maxWaterDays = 90, _maxWorkoutDays = 365; // 저장 용량을 위해 최근 기록만
 
   final Map<String, int> waterLog = {}; // 날짜 → 컵 수
-  final Map<String, Map<String, List<SetLog>>> workoutLog = {}; // 운동 id(exercises) → 날짜 → 세트
+  final Map<String, Map<String, List<SetLog>>> workoutLog = {}; // 운동 id(logExercises) → 날짜 → 세트
+  String logExercise = defaultLogExercise; // 운동 기록에서 마지막으로 고른 종목
 
   /// 오늘 마신 컵 수 — 날짜가 바뀌면 0부터
   int get waterToday => waterLog[dayKey(now())] ?? 0;
@@ -382,6 +383,15 @@ class AppState extends ChangeNotifier {
     _keepLatest(waterLog, _maxWaterDays);
     notifyListeners();
   }
+
+  void selectLogExercise(String id) {
+    if (!isLogExercise(id) || id == logExercise) return;
+    logExercise = id;
+    notifyListeners();
+  }
+
+  /// [day]에 완료한 세트 수
+  int doneSets(String exercise, String day) => setsOn(exercise, day)?.where((s) => s.done).length ?? 0;
 
   List<SetLog>? setsOn(String exercise, String day) => workoutLog[exercise]?[day];
 
@@ -411,6 +421,18 @@ class AppState extends ChangeNotifier {
       if (e.key.compareTo(day) >= 0) continue;
       for (final s in e.value) {
         if (s.done && (best == null || s.kg > best)) best = s.kg;
+      }
+    }
+    return best;
+  }
+
+  /// [day] 전까지 완료한 세트의 최고 횟수 (맨몸 운동의 기준). 기록이 없으면 null.
+  int? bestRepsBefore(String exercise, String day) {
+    int? best;
+    for (final e in (workoutLog[exercise] ?? const <String, List<SetLog>>{}).entries) {
+      if (e.key.compareTo(day) >= 0) continue;
+      for (final s in e.value) {
+        if (s.done && (best == null || s.reps > best)) best = s.reps;
       }
     }
     return best;
@@ -467,6 +489,7 @@ class AppState extends ChangeNotifier {
         'gearReports': gearReports,
         'uploadedLocal': _uploadedLocal,
         'myChains': myChains.toList(),
+        'logExercise': logExercise,
         'water': waterLog,
         'workouts': {
           for (final e in workoutLog.entries)
@@ -500,6 +523,8 @@ class AppState extends ChangeNotifier {
     // 온보딩 2·3단계 답: 2.1.0 이하 저장본에는 없다
     int? option(Object? v) => v is int && v >= 0 && v <= 2 ? v : null;
     final savedFreq = option(j['freq']), savedInterest = option(j['interest']);
+    // 마지막으로 고른 종목: 2.2.0 이하 저장본에는 없다. 사라진 종목이면 기본값
+    final savedExercise = isLogExercise(j['logExercise']) ? j['logExercise'] as String : defaultLogExercise;
     // 물 섭취·운동 기록: 2.0.2 이하 저장본에는 없다
     final water = {
       for (final e in (j['water'] as Map? ?? const {}).entries)
@@ -516,6 +541,7 @@ class AppState extends ChangeNotifier {
     onboarded = j['onboarded'] as bool;
     goal = j['goal'] as String;
     freq = savedFreq;
+    logExercise = savedExercise;
     interest = savedInterest;
     myPosts
       ..clear()

@@ -70,7 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _nudge(),
           const NewsSection(),
           RoutineCard(loc: loc),
-          const WorkoutLogSection(),
+          WorkoutLogSection(), // const가 아니어야 루틴 설정을 바꿀 때 종목 목록도 다시 그린다
           const WeekBars(),
           const ProgressSection(),
           const BodySection(),

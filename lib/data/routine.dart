@@ -19,12 +19,12 @@ enum BodyPart {
   final String label;
 }
 
-/// 루틴의 운동 하나. [exerciseId]가 있으면 기구 데이터(exercises)와 연결된다.
+/// 루틴의 운동 하나. [id]는 운동 기록([logExercises])의 id이고, 기구 운동이면 기구 데이터(exercises)의 id와 같다.
 class RoutineMove {
   final String name, detail;
   final BodyPart part;
-  final String? exerciseId;
-  const RoutineMove(this.name, this.detail, this.part, {this.exerciseId});
+  final String? id;
+  const RoutineMove(this.name, this.detail, this.part, {this.id});
 }
 
 class RoutineDay {
@@ -35,8 +35,7 @@ class RoutineDay {
 
   /// 헬스장 기구가 필요한 운동
   List<Exercise> get machines => [
-        for (final m in moves)
-          if (m.exerciseId case final id?) exercises.firstWhere((e) => e.id == id),
+        for (final m in moves) ...exercises.where((e) => e.id == m.id),
       ];
 }
 
@@ -49,24 +48,24 @@ class RoutinePlan {
   int dayIndex(DateTime date) => DateTime.utc(date.year, date.month, date.day).difference(DateTime.utc(2026)).inDays % days.length;
 }
 
-typedef _Pick = ({String name, String? id});
+typedef _Pick = ({String name, String id});
 
 const _weight = <BodyPart, List<_Pick>>{
-  BodyPart.chest: [(name: '머신 체스트 프레스', id: 'chest-press'), (name: '덤벨 플라이', id: null), (name: '인클라인 덤벨 프레스', id: null)],
-  BodyPart.back: [(name: '랫풀다운', id: 'lat-pulldown'), (name: '시티드 로우', id: 'seated-row'), (name: '덤벨 풀오버', id: null)],
-  BodyPart.legs: [(name: '레그 프레스', id: 'leg-press'), (name: '고블릿 스쿼트', id: null), (name: '덤벨 런지', id: null)],
-  BodyPart.shoulders: [(name: '덤벨 숄더 프레스', id: null), (name: '사이드 래터럴 레이즈', id: null), (name: '리어 델트 레이즈', id: null)],
-  BodyPart.biceps: [(name: '덤벨 컬', id: null), (name: '해머 컬', id: null)],
-  BodyPart.triceps: [(name: '덤벨 킥백', id: null), (name: '오버헤드 익스텐션', id: null)],
+  BodyPart.chest: [(name: '머신 체스트 프레스', id: 'chest-press'), (name: '덤벨 플라이', id: 'db-fly'), (name: '인클라인 덤벨 프레스', id: 'db-incline-press')],
+  BodyPart.back: [(name: '랫풀다운', id: 'lat-pulldown'), (name: '시티드 로우', id: 'seated-row'), (name: '덤벨 풀오버', id: 'db-pullover')],
+  BodyPart.legs: [(name: '레그 프레스', id: 'leg-press'), (name: '고블릿 스쿼트', id: 'goblet-squat'), (name: '덤벨 런지', id: 'db-lunge')],
+  BodyPart.shoulders: [(name: '덤벨 숄더 프레스', id: 'db-shoulder-press'), (name: '사이드 래터럴 레이즈', id: 'side-raise'), (name: '리어 델트 레이즈', id: 'rear-delt-raise')],
+  BodyPart.biceps: [(name: '덤벨 컬', id: 'db-curl'), (name: '해머 컬', id: 'hammer-curl')],
+  BodyPart.triceps: [(name: '덤벨 킥백', id: 'db-kickback'), (name: '오버헤드 익스텐션', id: 'overhead-extension')],
 };
 
 const _home = <BodyPart, List<_Pick>>{
-  BodyPart.chest: [(name: '푸시업', id: null), (name: '인클라인 푸시업', id: null), (name: '와이드 푸시업', id: null)],
-  BodyPart.back: [(name: '슈퍼맨', id: null), (name: '리버스 스노 엔젤', id: null), (name: '타월 로우', id: null)],
-  BodyPart.legs: [(name: '맨몸 스쿼트', id: null), (name: '런지', id: null), (name: '글루트 브리지', id: null)],
-  BodyPart.shoulders: [(name: '파이크 푸시업', id: null), (name: '플랭크 숄더 탭', id: null), (name: '암 서클', id: null)],
-  BodyPart.biceps: [(name: '타월 컬', id: null), (name: '도어 프레임 로우', id: null)],
-  BodyPart.triceps: [(name: '다이아몬드 푸시업', id: null), (name: '의자 딥스', id: null)],
+  BodyPart.chest: [(name: '푸시업', id: 'push-up'), (name: '인클라인 푸시업', id: 'incline-push-up'), (name: '와이드 푸시업', id: 'wide-push-up')],
+  BodyPart.back: [(name: '슈퍼맨', id: 'superman'), (name: '리버스 스노 엔젤', id: 'reverse-snow-angel'), (name: '타월 로우', id: 'towel-row')],
+  BodyPart.legs: [(name: '맨몸 스쿼트', id: 'bw-squat'), (name: '런지', id: 'bw-lunge'), (name: '글루트 브리지', id: 'glute-bridge')],
+  BodyPart.shoulders: [(name: '파이크 푸시업', id: 'pike-push-up'), (name: '플랭크 숄더 탭', id: 'plank-shoulder-tap'), (name: '암 서클', id: 'arm-circle')],
+  BodyPart.biceps: [(name: '타월 컬', id: 'towel-curl'), (name: '도어 프레임 로우', id: 'door-frame-row')],
+  BodyPart.triceps: [(name: '다이아몬드 푸시업', id: 'diamond-push-up'), (name: '의자 딥스', id: 'chair-dips')],
 };
 
 typedef _Split = ({String name, List<({String title, Map<BodyPart, int> parts})> days});
@@ -109,24 +108,27 @@ RoutinePlan buildRoutine({required String goal, int? freq, int? interest}) {
   return (interest ?? defaultInterest) == 2 ? _cardioPlan(goal, f) : _strengthPlan(goal, f, home: interest == 1);
 }
 
+/// 목표에 따른 근력 운동의 세트 수 · 횟수
+(int sets, int reps) setsAndReps(String goal, int? freq) => switch (goal) {
+      '체지방 감량' => (3, 15),
+      '체형 유지' => (3, 12),
+      _ => ((freq ?? defaultFreq) == 0 ? 3 : 4, 10),
+    };
+
 RoutinePlan _strengthPlan(String goal, int freq, {required bool home}) {
   final _Split split = switch (freq) {
     0 => _full,
     2 => _five,
     _ => goal == goalNames[2] ? _upperLower : _ppl, // 체형 유지는 상·하체 2분할
   };
-  final (sets, reps) = switch (goal) {
-    '체지방 감량' => (3, 15),
-    '체형 유지' => (3, 12),
-    _ => (freq == 0 ? 3 : 4, 10),
-  };
+  final (sets, reps) = setsAndReps(goal, freq);
   final pool = home ? _home : _weight;
   final days = [
     for (final d in split.days)
       () {
         final moves = [
           for (final e in d.parts.entries)
-            for (final p in pool[e.key]!.take(e.value)) RoutineMove(p.name, '$sets세트 × $reps회', e.key, exerciseId: p.id),
+            for (final p in pool[e.key]!.take(e.value)) RoutineMove(p.name, '$sets세트 × $reps회', e.key, id: p.id),
         ];
         var minutes = moves.length * sets * _minutesPerSet;
         if (goal == goalNames[1]) {
@@ -156,7 +158,7 @@ RoutinePlan _cardioPlan(String goal, int freq) {
         [
           const RoutineMove('준비 걷기', '5분', BodyPart.cardio),
           RoutineMove(d.main, '${d.minutes + extra}분', BodyPart.cardio),
-          if (goal == goalNames[0]) const RoutineMove('맨몸 스쿼트', '3세트 × 10회', BodyPart.legs),
+          if (goal == goalNames[0]) const RoutineMove('맨몸 스쿼트', '3세트 × 10회', BodyPart.legs, id: 'bw-squat'),
           const RoutineMove('마무리 걷기', '5분', BodyPart.cardio),
         ],
         d.minutes + extra + 10 + (goal == goalNames[0] ? 3 * _minutesPerSet : 0),
@@ -167,3 +169,34 @@ RoutinePlan _cardioPlan(String goal, int freq) {
 /// '근육량 증가 · 주 3–4회 · 웨이트 트레이닝'
 String routineBasis({required String goal, int? freq, int? interest}) =>
     [goal, obSteps[1].opts[freq ?? defaultFreq].title, obSteps[2].opts[interest ?? defaultInterest].title].join(' · ');
+
+/// 운동 기록에 남길 수 있는 종목. [bodyweight]면 무게 없이 횟수만 기록한다.
+class LogExercise {
+  final String id, name, part;
+  final bool bodyweight;
+  const LogExercise(this.id, this.name, this.part, {this.bodyweight = false});
+}
+
+const defaultLogExercise = 'lat-pulldown';
+
+/// 웨이트(루틴의 운동 + 기구 데이터에 더 있는 운동) → 맨몸 순서
+final List<LogExercise> logExercises = () {
+  final weight = [
+    for (final e in _weight.entries)
+      for (final p in e.value) LogExercise(p.id, p.name, e.key.label),
+  ];
+  final ids = {for (final e in weight) e.id};
+  return [
+    ...weight,
+    // 여러 기구 중 하나로 하는 묶음 운동(등 당기기)은 종목이 아니므로 뺀다
+    for (final e in exercises)
+      if (e.needs.length == 1 && !ids.contains(e.id)) LogExercise(e.id, e.name, e.part),
+    for (final e in _home.entries)
+      for (final p in e.value) LogExercise(p.id, p.name, e.key.label, bodyweight: true),
+  ];
+}();
+
+bool isLogExercise(Object? id) => logExercises.any((e) => e.id == id);
+
+LogExercise logExerciseById(String id) =>
+    logExercises.firstWhere((e) => e.id == id, orElse: () => logExercises.firstWhere((e) => e.id == defaultLogExercise));
