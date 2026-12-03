@@ -409,6 +409,32 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 직접 종목 만들기. 이름이 잘못됐으면 null (안내는 [customNameError]).
+  LogExercise? addCustomExercise(String name, String part, {required bool bodyweight}) {
+    if (customNameError(name) != null || !customParts.contains(part)) return null;
+    var n = now().millisecondsSinceEpoch;
+    while (isLogExercise('custom-$n')) {
+      n++;
+    }
+    final e = LogExercise('custom-$n', name.trim(), part, bodyweight: bodyweight);
+    customLogExercises.add(e);
+    logExercise = e.id;
+    notifyListeners();
+    return e;
+  }
+
+  /// 완료한 기록이 없는 직접 만든 종목만 지운다. 지웠으면 true.
+  bool removeCustomExercise(String id) {
+    if (!customIdPattern.hasMatch(id)) return false;
+    final done = workoutLog[id]?.values.any((sets) => sets.any((s) => s.done)) ?? false;
+    if (done) return false;
+    customLogExercises.removeWhere((e) => e.id == id);
+    workoutLog.remove(id);
+    if (logExercise == id) logExercise = defaultLogExercise;
+    notifyListeners();
+    return true;
+  }
+
   /// [day]에 완료한 세트 수
   int doneSets(String exercise, String day) => setsOn(exercise, day)?.where((s) => s.done).length ?? 0;
 
@@ -511,6 +537,7 @@ class AppState extends ChangeNotifier {
         'uploadedLocal': _uploadedLocal,
         'myChains': myChains.toList(),
         'logExercise': logExercise,
+        'customExercises': [for (final e in customLogExercises) {'id': e.id, 'name': e.name, 'part': e.part, 'bodyweight': e.bodyweight}],
         'water': waterLog,
         'workouts': {
           for (final e in workoutLog.entries)
@@ -546,8 +573,19 @@ class AppState extends ChangeNotifier {
     final savedFreq = option(j['freq']), savedInterest = option(j['interest']);
     // 운동 프로그램: 2.4.1 이하 저장본에는 없다. 모르는 프로그램이나 날짜가 깨졌으면 적용 안 함
     final known = programById(j['program'] as String?) != null && isDayKey(j['programStart']);
+    // 직접 만든 종목: 2.5.0 이하 저장본에는 없다. 형식이 맞는 것만, 이름이 겹치면 앞의 것만
+    final custom = <LogExercise>[];
+    for (final c in j['customExercises'] as List? ?? const []) {
+      final m = c as Map;
+      final id = m['id'], name = m['name'], part = m['part'], bw = m['bodyweight'];
+      if (id is! String || !customIdPattern.hasMatch(id) || name is! String || part is! String || bw is! bool) continue;
+      if (!customParts.contains(part) || name.trim().isEmpty || name.trim().length > customNameMax) continue;
+      if (logExercises.any((e) => e.name == name.trim()) || custom.any((e) => e.id == id || e.name == name.trim())) continue;
+      custom.add(LogExercise(id, name.trim(), part, bodyweight: bw));
+    }
+    bool knownExercise(Object? id) => isLogExercise(id) || custom.any((e) => e.id == id);
     // 마지막으로 고른 종목: 2.2.0 이하 저장본에는 없다. 사라진 종목이면 기본값
-    final savedExercise = isLogExercise(j['logExercise']) ? j['logExercise'] as String : defaultLogExercise;
+    final savedExercise = knownExercise(j['logExercise']) ? j['logExercise'] as String : defaultLogExercise;
     // 물 섭취·운동 기록: 2.0.2 이하 저장본에는 없다
     final water = {
       for (final e in (j['water'] as Map? ?? const {}).entries)
@@ -566,6 +604,9 @@ class AppState extends ChangeNotifier {
     freq = savedFreq;
     program = known ? j['program'] as String : null;
     programStart = known ? j['programStart'] as String : null;
+    customLogExercises
+      ..clear()
+      ..addAll(custom);
     logExercise = savedExercise;
     interest = savedInterest;
     myPosts
