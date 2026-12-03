@@ -14,7 +14,7 @@ typedef PhotoPick = Future<PickedPhoto?> Function(BuildContext context);
 const _maxEdge = 1568.0;
 
 /// 카메라(모바일만) 또는 앨범에서 사진 한 장을 고른다. 취소하면 null.
-Future<PickedPhoto?> pickPhoto(BuildContext context) async {
+Future<PickedPhoto?> pickPhoto(BuildContext context, {double maxEdge = _maxEdge}) async {
   final canUseCamera = !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
   var source = ImageSource.gallery;
   if (canUseCamera) {
@@ -29,7 +29,7 @@ Future<PickedPhoto?> pickPhoto(BuildContext context) async {
     if (picked == null) return null;
     source = picked;
   }
-  final file = await ImagePicker().pickImage(source: source, maxWidth: _maxEdge, maxHeight: _maxEdge, imageQuality: 85);
+  final file = await ImagePicker().pickImage(source: source, maxWidth: maxEdge, maxHeight: maxEdge, imageQuality: 85);
   if (file == null) return null;
   final bytes = await file.readAsBytes();
   final type = imageMediaType(bytes);
