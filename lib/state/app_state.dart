@@ -507,6 +507,26 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// 눈바디 사진 (F-HOME-14): 날짜 → 사진 id. 사진 파일은 기기에만 있다 (services/body_photos.dart).
+  final Map<String, String> bodyPhotos = {};
+  static final bodyPhotoId = RegExp(r'^photo-\d+$');
+
+  /// [day]의 사진을 [id]로 바꾼다. 바뀌기 전 사진 id를 돌려준다 (파일을 지우도록).
+  String? setBodyPhoto(String day, String id) {
+    if (!isDayKey(day) || !bodyPhotoId.hasMatch(id)) return null;
+    final old = bodyPhotos[day];
+    bodyPhotos[day] = id;
+    notifyListeners();
+    return old == id ? null : old;
+  }
+
+  /// 지운 사진 id (없으면 null)
+  String? removeBodyPhoto(String day) {
+    final id = bodyPhotos.remove(day);
+    if (id != null) notifyListeners();
+    return id;
+  }
+
   void removeBody(String day) {
     if (bodyLog.remove(day) != null) notifyListeners();
   }
@@ -568,6 +588,7 @@ class AppState extends ChangeNotifier {
         'customExercises': [for (final e in customLogExercises) {'id': e.id, 'name': e.name, 'part': e.part, 'bodyweight': e.bodyweight, if (e.cardio) 'cardio': true}],
         'water': waterLog,
         'body': {for (final e in bodyLog.entries) e.key: e.value.toJson()},
+        'bodyPhotos': bodyPhotos,
         'workouts': {
           for (final e in workoutLog.entries)
             e.key: {for (final d in e.value.entries) d.key: [for (final s in d.value) s.toJson()]},
@@ -621,6 +642,11 @@ class AppState extends ChangeNotifier {
       for (final e in (j['body'] as Map? ?? const {}).entries)
         if (isDayKey(e.key) && BodyRecord.fromJson(e.value) != null) e.key as String: BodyRecord.fromJson(e.value)!,
     };
+    // 눈바디 사진 id: 2.9.0 이하 저장본에는 없다
+    final photos = <String, String>{
+      for (final e in (j['bodyPhotos'] as Map? ?? const {}).entries)
+        if (isDayKey(e.key) && e.value is String && bodyPhotoId.hasMatch(e.value as String)) e.key as String: e.value as String,
+    };
     final water = {
       for (final e in (j['water'] as Map? ?? const {}).entries)
         if (isDayKey(e.key) && (e.value as int) > 0) e.key as String: (e.value as int).clamp(0, waterGoal),
@@ -672,5 +698,8 @@ class AppState extends ChangeNotifier {
     bodyLog
       ..clear()
       ..addAll(body);
+    bodyPhotos
+      ..clear()
+      ..addAll(photos);
   }
 }
