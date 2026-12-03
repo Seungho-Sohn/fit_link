@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../data/gym_pick.dart';
-import '../data/routine.dart';
 import '../data/workout_stats.dart';
 import '../services/location.dart';
 import '../state/app_state.dart';
@@ -458,7 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ]));
 
   String _todayRoutine() {
-    final plan = buildRoutine(goal: s.goal, freq: s.freq, interest: s.interest);
+    final plan = s.routine;
     return plan.days[plan.dayIndex(s.now())].title;
   }
 

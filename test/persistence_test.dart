@@ -197,6 +197,22 @@ void main() {
     expect((c.onboarded, c.freq, c.interest), (true, null, null));
   });
 
+  test('적용한 프로그램이 남고, 모르는 프로그램이나 깨진 날짜는 적용 안 함', () {
+    final store = MemoryStore();
+    final a = newState(store);
+    a.applyProgram('ppl');
+    a.applyProgram('none'); // 무시
+    final b = newState(MemoryStore(store.data));
+    expect((b.program, b.programStart), ('ppl', '2026-11-12'));
+    expect(b.routine.split, 'PPL 푸시·풀·레그');
+    for (final bad in [{'program': 'gone', 'programStart': '2026-11-12'}, {'program': 'ppl', 'programStart': 'x'}, {'program': 3}]) {
+      final c = newState(MemoryStore(jsonEncode(a.toJson()..addAll(bad))));
+      expect((c.program, c.programStart), (null, null), reason: '$bad');
+    }
+    b.clearProgram();
+    expect(b.toJson()['program'], isNull);
+  });
+
   group('물 섭취 · 운동 기록 저장', () {
     const ex = 'lat-pulldown';
 

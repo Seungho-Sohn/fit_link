@@ -90,6 +90,45 @@ void main() {
     });
   });
 
+  group('운동 프로그램', () {
+    test('프로그램을 적용하면 분할이 프로그램을 따르고, 시작한 날이 1일차', () {
+      final start = DateTime(2026, 12, 3);
+      RoutinePlan plan(String id) => buildRoutine(goal: goalNames[1], freq: 0, interest: 1, program: id, programStart: start);
+      expect(plan('beginner-3').days.map((d) => d.title), ['가슴·삼두', '등·이두', '하체']);
+      expect(plan('bro-5').days.length, 5);
+      expect(plan('ppl').days.length, 3);
+      expect(plan('upper-lower').days.length, 2);
+      expect(plan('beginner-3').dayIndex(start), 0);
+      expect(plan('beginner-3').dayIndex(DateTime(2026, 12, 5, 23)), 2);
+      expect(plan('beginner-3').dayIndex(DateTime(2026, 12, 6)), 0);
+      // 프로그램은 헬스장 웨이트 — 온보딩에서 홈트를 골랐어도 맨몸 운동이 아니다
+      expect(plan('ppl').days.expand((d) => d.moves).where((m) => m.part != BodyPart.cardio).every((m) => !logExerciseById(m.id!).bodyweight), isTrue);
+      expect(buildRoutine(goal: goalNames[0], program: 'gone').split, buildRoutine(goal: goalNames[0]).split); // 모르는 프로그램이면 온보딩 답
+    });
+
+    test('5×5는 바벨 3대 운동 5세트 × 5회, 기록 종목에 있다', () {
+      final p = buildRoutine(goal: goalNames[0], program: '5x5', programStart: DateTime(2026, 12, 3));
+      expect(p.days.map((d) => d.moves.map((m) => m.name).toList()), [
+        ['바벨 스쿼트', '바벨 벤치프레스', '시티드 로우'],
+        ['바벨 스쿼트', '덤벨 숄더 프레스', '데드리프트'],
+      ]);
+      expect(p.days.expand((d) => d.moves).every((m) => m.detail == '5세트 × 5회' && isLogExercise(m.id)), isTrue);
+    });
+
+    test('바벨 종목을 추가해도 기존 루틴은 그대로', () {
+      for (int f = 0; f < 3; f++) {
+        for (final d in buildRoutine(goal: goalNames[0], freq: f, interest: 0).days) {
+          expect(d.moves.map((m) => m.id), isNot(anyElement(isIn(['barbell-squat', 'barbell-bench', 'deadlift']))));
+        }
+      }
+    });
+
+    test('주차 계산', () {
+      final s = DateTime(2026, 12, 3);
+      expect([programWeek(s, s), programWeek(s, DateTime(2026, 12, 9)), programWeek(s, DateTime(2026, 12, 10)), programWeek(s, DateTime(2027, 1, 28))], [1, 1, 2, 9]);
+    });
+  });
+
   group('화면', () {
     final s = AppState.I;
     setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -98,8 +137,10 @@ void main() {
       s.goal = goalNames[0];
       s.freq = null;
       s.interest = null;
+      s.program = s.programStart = null;
     });
     tearDown(() {
+      s.program = s.programStart = null;
       s.now = DateTime.now;
       s.goal = goalNames[0];
       s.freq = null;
@@ -158,6 +199,39 @@ void main() {
       expect(t.takeException(), isNull);
       await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
       handle.dispose();
+    });
+
+    testWidgets('프로그램 적용 → 맞춤 루틴이 바뀌고, 해제하면 돌아온다', (t) async {
+      t.view.physicalSize = const Size(390 * 3, 1800 * 3);
+      t.view.devicePixelRatio = 3;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: s.messengerKey,
+        home: const Scaffold(body: SingleChildScrollView(child: Column(children: [RoutineCard(loc: (pos: gangnamStation, real: false)), ProgramsSection()]))),
+      ));
+      await t.pump();
+      expect(find.textContaining('맞춤 루틴 · 밀기·당기기·하체 3분할'), findsOneWidget);
+      await t.tap(find.text('적용하기').first); // 초보 3분할
+      await t.pump();
+      expect(find.text('프로그램 · 초보 3분할'), findsOneWidget);
+      expect(find.text('오늘의 가슴·삼두 루틴'), findsOneWidget);
+      expect(find.textContaining('1주차 / 8주'), findsOneWidget);
+      expect(find.text('적용 중 · 1주차'), findsOneWidget);
+      expect(s.programStart, '2026-11-30');
+
+      s.now = () => DateTime(2026, 12, 2, 12); // 사흘째
+      await t.pumpWidget(MaterialApp(
+        scaffoldMessengerKey: s.messengerKey,
+        home: const Scaffold(body: SingleChildScrollView(child: Column(children: [RoutineCard(loc: (pos: gangnamStation, real: false)), ProgramsSection()]))),
+      ));
+      await t.pump();
+      expect(find.text('오늘의 하체 루틴'), findsOneWidget);
+
+      await t.tap(find.text('적용 해제'));
+      await t.pump();
+      expect(s.program, isNull);
+      expect(find.textContaining('맞춤 루틴 · 밀기·당기기·하체 3분할'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
     });
 
     testWidgets('온보딩에서 고른 빈도·관심이 저장된다', (t) async {
