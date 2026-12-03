@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/badges.dart';
+import '../services/backup.dart';
 import '../data/workout_stats.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
@@ -88,9 +90,11 @@ class MyScreen extends StatelessWidget {
         const SectHead('개인정보 · 데이터', top: 22),
         menu('개인정보 처리방침', '›', onTap: _openPrivacy),
         menu('내 기구 제보 지우기', _s.myReportCount == 0 ? '없음' : '${_s.myReportCount}건 ›', onTap: () => _confirmDelete(context)),
+        menu('내 기록 백업하기', '파일로 내보내기 ›', onTap: _exportBackup),
+        menu('백업 불러오기', '파일 고르기 ›', onTap: () => _importBackup(context)),
         Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: Text('기구 제보("있어요/없어요")만 익명으로 서버에 저장돼 다른 회원과 공유돼요. 글·댓글·운영자 등록 등 나머지는 이 기기에만 저장돼요.',
+          child: Text('기구 제보("있어요/없어요")만 익명으로 서버에 저장돼 다른 회원과 공유돼요. 운동·인바디 기록, 글·댓글 등 나머지는 이 기기에만 저장돼요. 휴대폰을 바꾸기 전에 "내 기록 백업하기"로 파일을 드라이브 등에 보관하세요 (눈바디 사진은 백업에 들어가지 않아요).',
               style: F.inter(size: 10, color: C.textFaint, h: 1.55)),
         ),
       ],
@@ -99,6 +103,48 @@ class MyScreen extends StatelessWidget {
 
   Future<void> _openPrivacy() async {
     if (!await launchUrl(privacyPolicyUrl, mode: LaunchMode.externalApplication)) _s.toast('페이지를 열지 못했어요');
+  }
+
+  Future<void> _exportBackup() async {
+    try {
+      final ok = await saveBackup(_s.backupFileName(), jsonEncode(_s.backupJson()));
+      if (!ok) _s.toast('공유할 수 있는 앱이 없어요');
+    } catch (_) {
+      _s.toast('백업 파일을 만들지 못했어요');
+    }
+  }
+
+  Future<void> _importBackup(BuildContext context) async {
+    final String? text;
+    try {
+      text = await openBackup();
+    } catch (_) {
+      _s.toast('파일을 읽지 못했어요');
+      return;
+    }
+    if (text == null || !context.mounted) return;
+    final b = _s.readBackup(text);
+    if (b.data == null) {
+      _s.toast(b.error!);
+      return;
+    }
+    showGoldSheet<void>(
+      context,
+      title: '백업 불러오기',
+      body: (ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(b.summary!, style: F.inter(size: 12.5, color: C.goldBright, h: 1.6)),
+        const SizedBox(height: 10),
+        Text('불러오면 지금 이 휴대폰의 운동·인바디·물 기록과 설정, 글이 백업 내용으로 바뀌어요. 눈바디 사진과 기구 제보는 그대로 둬요.',
+            style: F.inter(size: 12, color: C.textDim, h: 1.65)),
+      ]),
+      foot: (ctx, setS) => Column(children: [
+        GoldButton('불러오기', upper: false, onTap: () {
+          Navigator.of(ctx).pop();
+          _s.toast(_s.importBackup(b.data!) ? '백업을 불러왔어요' : '백업 파일이 손상돼 불러오지 못했어요');
+        }),
+        GoldButton('취소', ghost: true, upper: false, margin: const EdgeInsets.only(top: 10), onTap: () => Navigator.of(ctx).pop()),
+      ]),
+    );
   }
 
   void _confirmDelete(BuildContext context) {
