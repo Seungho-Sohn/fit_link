@@ -103,3 +103,90 @@ List<Best> bestRecords(WorkoutLog log, DateTime now) {
   }
   return (days: days.length, sets: sets);
 }
+
+/// 세트를 하나라도 완료한 날이 며칠 이어졌는지. 오늘 아직 안 했으면 어제까지로 센다.
+int streakDays(WorkoutLog log, DateTime now) {
+  final days = <String>{
+    for (final e in log.values)
+      for (final d in e.entries)
+        if (d.value.any((s) => s.done)) d.key,
+  };
+  var day = DateTime(now.year, now.month, now.day);
+  if (!days.contains(dayKey(day))) day = DateTime(day.year, day.month, day.day - 1);
+  var n = 0;
+  while (days.contains(dayKey(day))) {
+    n++;
+    day = DateTime(day.year, day.month, day.day - 1);
+  }
+  return n;
+}
+
+/// 근육 밸런스에 보여 주는 부위 (이두·삼두는 "팔"로 묶는다)
+const balanceParts = ['가슴', '등', '팔', '어깨', '하체'];
+
+/// 부위별 권장 세트 (최근 7일) — 일반적인 근비대 권장량(주 10세트 안팎)
+const weeklySetTarget = 10;
+
+String balancePart(String part) => part == '이두' || part == '삼두' ? '팔' : part;
+
+/// 최근 [days]일(오늘 포함) 동안 부위별 완료 세트 수. 기록에 없는 부위도 0으로 들어간다.
+Map<String, int> partSets(WorkoutLog log, DateTime now, {int days = 7}) {
+  final since = dayKey(DateTime(now.year, now.month, now.day - (days - 1)));
+  final until = dayKey(now);
+  final result = {for (final p in balanceParts) p: 0};
+  for (final e in log.entries) {
+    if (!isLogExercise(e.key)) continue;
+    final part = balancePart(logExerciseById(e.key).part);
+    if (!result.containsKey(part)) continue;
+    for (final d in e.value.entries) {
+      if (d.key.compareTo(since) < 0 || d.key.compareTo(until) > 0) continue;
+      result[part] = result[part]! + d.value.where((s) => s.done).length;
+    }
+  }
+  return result;
+}
+
+enum Balance {
+  enough('충분'),
+  normal('보통'),
+  low('부족');
+
+  const Balance(this.label);
+  final String label;
+}
+
+Balance balanceOf(int sets) => sets >= weeklySetTarget ? Balance.enough : (sets >= weeklySetTarget ~/ 2 ? Balance.normal : Balance.low);
+
+/// 가장 덜 한 부위 (같으면 [balanceParts] 순서). 모든 부위가 충분하면 null.
+String? weakestPart(Map<String, int> sets) {
+  String? weak;
+  for (final p in balanceParts) {
+    if (balanceOf(sets[p] ?? 0) == Balance.enough) continue;
+    if (weak == null || (sets[p] ?? 0) < (sets[weak] ?? 0)) weak = p;
+  }
+  return weak;
+}
+
+/// [part]를 채울 운동 이름 2개 (관심 운동이 홈트면 맨몸 운동)
+List<String> movesFor(String part, {required bool bodyweight}) => [
+      for (final e in logExercises)
+        if (balancePart(e.part) == part && e.bodyweight == bodyweight) e.name,
+    ].take(2).toList();
+
+/// AI 코치 답변에 넣는 근육 밸런스 안내
+String balanceAdvice(WorkoutLog log, DateTime now, {required bool bodyweight}) {
+  final sets = partSets(log, now);
+  if (sets.values.every((n) => n == 0)) return '최근 7일 운동 기록이 없어요. 오늘은 맞춤 루틴부터 시작해 보세요.';
+  final weak = weakestPart(sets);
+  if (weak == null) return '최근 7일 모든 부위를 권장량(주 $weeklySetTarget세트)만큼 채웠어요. 오늘은 맞춤 루틴대로 하거나 쉬어도 좋아요.';
+  return '최근 7일 기록을 보니 $weak 부위가 ${sets[weak]}세트로 가장 적어요(권장 주 $weeklySetTarget세트). 오늘은 ${movesFor(weak, bodyweight: bodyweight).join('·')} 위주로 해 보세요.';
+}
+
+/// AI 코치 "하체 어떻게 채워?"에 넣는 하체 안내
+String legsAdvice(WorkoutLog log, DateTime now, {required bool bodyweight}) {
+  final n = partSets(log, now)['하체']!;
+  final moves = movesFor('하체', bodyweight: bodyweight).join('·');
+  if (n >= weeklySetTarget) return '최근 7일 하체 $n세트로 권장량(주 $weeklySetTarget세트)을 채웠어요. 지금처럼 $moves 위주로 유지하세요.';
+  return '최근 7일 하체 $n세트예요(권장 주 $weeklySetTarget세트). 하체 세션을 한 번 더 넣어 ${weeklySetTarget - n}세트를 채워 보세요. $moves 위주면 충분해요.';
+}
+

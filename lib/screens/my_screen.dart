@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/workout_stats.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -56,7 +57,7 @@ class MyScreen extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('회원님', style: F.inter(size: 14.5, w: FontWeight.w500)),
                 const SizedBox(height: 3),
-                Text('짐비아 회원 · 🔥 12일 연속', style: F.serif(size: 12, w: FontWeight.w400, color: C.textDim)),
+                Text(_streakLine(), style: F.serif(size: 12, w: FontWeight.w400, color: C.textDim)),
               ]),
             ),
           ]),
@@ -109,3 +110,10 @@ class MyScreen extends StatelessWidget {
 
 /// 개인정보 처리방침 (web/privacy.html 을 GitHub Pages로 게시)
 final privacyPolicyUrl = Uri.parse('https://seungho-sohn.github.io/fit_link/privacy.html');
+
+/// "짐비아 회원 · 🔥 N일 연속" — 저장된 운동 기록으로 계산
+String _streakLine() {
+  final n = streakDays(AppState.I.workoutLog, AppState.I.now());
+  return n == 0 ? '짐비아 회원' : '짐비아 회원 · 🔥 $n일 연속';
+}
+
