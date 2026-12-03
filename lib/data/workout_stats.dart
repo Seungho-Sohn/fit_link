@@ -104,19 +104,20 @@ List<Best> bestRecords(WorkoutLog log, DateTime now) {
   return (days: days.length, sets: sets);
 }
 
-/// 세트를 하나라도 완료한 날이 며칠 이어졌는지. 오늘 아직 안 했으면 어제까지로 센다.
-int streakDays(WorkoutLog log, DateTime now) {
-  final days = <String>{
+/// 운동한 주(월~일에 세트를 하나라도 완료)가 몇 주 이어졌는지.
+/// 이번 주에 아직 안 했으면 지난주까지로 센다 — 주가 끝나기 전에는 끊기지 않는다.
+int streakWeeks(WorkoutLog log, DateTime now) {
+  final weeks = <String>{
     for (final e in log.values)
       for (final d in e.entries)
-        if (d.value.any((s) => s.done)) d.key,
+        if (d.value.any((s) => s.done)) dayKey(weekStart(DateTime.parse(d.key))),
   };
-  var day = DateTime(now.year, now.month, now.day);
-  if (!days.contains(dayKey(day))) day = DateTime(day.year, day.month, day.day - 1);
+  var week = weekStart(now);
+  if (!weeks.contains(dayKey(week))) week = DateTime(week.year, week.month, week.day - 7);
   var n = 0;
-  while (days.contains(dayKey(day))) {
+  while (weeks.contains(dayKey(week))) {
     n++;
-    day = DateTime(day.year, day.month, day.day - 1);
+    week = DateTime(week.year, week.month, week.day - 7);
   }
   return n;
 }

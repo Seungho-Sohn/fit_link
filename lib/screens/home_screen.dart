@@ -74,11 +74,11 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
-  /// 운동한 날이 며칠 이어졌는지 (저장된 운동 기록으로 계산)
+  /// 운동한 주가 몇 주 이어졌는지 (저장된 운동 기록으로 계산)
   Widget _streakBadge() {
-    final n = streakDays(s.workoutLog, s.now());
+    final n = streakWeeks(s.workoutLog, s.now());
     return Semantics(
-      label: n == 0 ? '연속 운동 기록 없음' : '$n일 연속 운동',
+      label: n == 0 ? '연속 운동 기록 없음' : '$n주 연속 운동',
       excludeSemantics: true,
       child: Box(
         border: C.goldDim,
@@ -88,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 6),
           Column(children: [
             Text('$n', style: F.gnum(size: 15)),
-            Text('일 연속', style: F.inter(size: 8, color: C.textFaint)),
+            Text('주 연속', style: F.inter(size: 8, color: C.textFaint)),
           ]),
         ]),
       ),

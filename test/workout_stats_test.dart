@@ -62,15 +62,18 @@ void main() {
   });
 
   group('연속 기록 · 근육 밸런스', () {
-    test('연속 일수: 오늘 안 했으면 어제까지, 하루 쉬면 끊김, 완료 안 한 날은 안 셈', () {
-      expect(streakDays(log, now), 2); // 11-30, 12-01
-      expect(streakDays(log, DateTime(2026, 12, 2, 9)), 2); // 오늘 아직 안 함
-      expect(streakDays(log, DateTime(2026, 12, 3, 9)), 0); // 어제 쉼
-      expect(streakDays({'leg-press': {'2026-12-01': [const SetLog(100, 5)]}}, now), 0);
-      expect(streakDays({
-        'leg-press': {'2026-11-30': [ok(100, 5)], '2026-12-01': [ok(100, 5)]},
-        'push-up': {'2026-11-29': [ok(0, 10)]},
-      }, now), 3); // 종목이 달라도 운동한 날이면 이어진다
+    test('연속 주: 한 주에 하루라도 하면 이어지고, 이번 주는 끝날 때까지 안 끊긴다', () {
+      // 11-23 주(월), 11-30 주(월·화)
+      expect(streakWeeks(log, now), 2);
+      expect(streakWeeks(log, DateTime(2026, 12, 6, 23)), 2); // 이번 주 일요일까지
+      expect(streakWeeks(log, DateTime(2026, 12, 13, 9)), 2); // 다음 주에 아직 안 함 → 지난주까지로 셈
+      expect(streakWeeks(log, DateTime(2026, 12, 14, 9)), 0); // 한 주를 통째로 쉼
+      expect(streakWeeks({'leg-press': {'2026-12-01': [const SetLog(100, 5)]}}, now), 0); // 완료 안 함
+      expect(streakWeeks({
+        'leg-press': {'2026-11-16': [ok(100, 5)], '2026-11-29': [ok(100, 5)]}, // 11-29는 일요일 → 11-23 주
+        'push-up': {'2026-12-03': [ok(0, 10)]},
+      }, now), 3); // 종목이 달라도 운동한 주면 이어진다
+      expect(streakWeeks({'leg-press': {'2026-12-28': [ok(100, 5)], '2027-01-04': [ok(100, 5)]}}, DateTime(2027, 1, 5)), 2); // 해를 넘김
     });
 
     test('부위별 세트: 최근 7일, 이두·삼두는 팔, 완료만', () {

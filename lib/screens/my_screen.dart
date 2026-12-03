@@ -111,9 +111,9 @@ class MyScreen extends StatelessWidget {
 /// 개인정보 처리방침 (web/privacy.html 을 GitHub Pages로 게시)
 final privacyPolicyUrl = Uri.parse('https://seungho-sohn.github.io/fit_link/privacy.html');
 
-/// "짐비아 회원 · 🔥 N일 연속" — 저장된 운동 기록으로 계산
+/// "짐비아 회원 · 🔥 N주 연속" — 저장된 운동 기록으로 계산
 String _streakLine() {
-  final n = streakDays(AppState.I.workoutLog, AppState.I.now());
-  return n == 0 ? '짐비아 회원' : '짐비아 회원 · 🔥 $n일 연속';
+  final n = streakWeeks(AppState.I.workoutLog, AppState.I.now());
+  return n == 0 ? '짐비아 회원' : '짐비아 회원 · 🔥 $n주 연속';
 }
 
