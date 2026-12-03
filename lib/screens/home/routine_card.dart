@@ -44,9 +44,21 @@ class _RoutineCardState extends State<RoutineCard> {
                 ]),
                 const SizedBox(height: 18),
               ]);
+          final p = programById(_s.program);
           return SizedBox(
             width: double.infinity,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (p != null) ...[
+                Text('지금은 "${p.name}" 프로그램을 따라요. 빈도·관심 운동은 프로그램을 해제하면 반영돼요.', style: F.inter(size: 10.5, color: C.goldBright, h: 1.5)),
+                const SizedBox(height: 8),
+                LineButton('프로그램 해제', size: 10.5, onTap: () {
+                  _s.clearProgram();
+                  setS(() {});
+                  if (mounted) setState(() => picked = null);
+                  _s.toast('프로그램을 해제했어요 · 온보딩 답으로 루틴을 만들어요');
+                }),
+                const SizedBox(height: 18),
+              ],
               group('목표', goalNames, goalNames.indexOf(_s.goal), (i) => _s.setProfile(goalIdx: i)),
               group('운동 빈도', [for (final o in obSteps[1].opts) o.title], _s.freq, (i) => _s.setProfile(freq: i)),
               group('관심 운동', [for (final o in obSteps[2].opts) o.title], _s.interest, (i) => _s.setProfile(interest: i)),
@@ -55,6 +67,13 @@ class _RoutineCardState extends State<RoutineCard> {
         },
         foot: (ctx, _) => GoldButton('완료', onTap: () => Navigator.pop(ctx)),
       );
+
+  /// '주 3회 · 2주차 / 8주' — 기간을 넘기면 완료 안내
+  String _programLine(Program p) {
+    final w = programWeek(DateTime.parse(_s.programStart!), _s.now());
+    final when = p.weeks == null ? '$w주차' : (w > p.weeks! ? '${p.weeks}주 완료 — 다른 프로그램을 골라 보세요' : '$w주차 / ${p.weeks}주');
+    return '${p.schedule.split(' · ').first} · $when';
+  }
 
   /// 오늘 기구 운동이 모두 되는, 갈 수 있는 가장 가까운 헬스장
   String? _gymLine(RoutineDay day) {
@@ -70,9 +89,13 @@ class _RoutineCardState extends State<RoutineCard> {
     return '기구 운동 ${plan.length}개가 모두 되는 곳: ${near.gym.name}(${distanceLabel(widget.loc.pos, near.gym.pos)})$status';
   }
 
+  // 프로그램 적용·해제는 다른 섹션에서 일어나므로 AppState를 직접 듣는다
   @override
-  Widget build(BuildContext context) {
-    final plan = buildRoutine(goal: _s.goal, freq: _s.freq, interest: _s.interest);
+  Widget build(BuildContext context) => ListenableBuilder(listenable: _s, builder: (context, _) => _build());
+
+  Widget _build() {
+    final plan = _s.routine;
+    final program = programById(_s.program);
     final today = plan.dayIndex(_s.now());
     final i = (picked ?? today).clamp(0, plan.days.length - 1);
     final day = plan.days[i];
@@ -89,13 +112,13 @@ class _RoutineCardState extends State<RoutineCard> {
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.hairlineSoft))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text('맞춤 루틴 · ${plan.split}', style: F.inter(size: 9, color: C.gold, ls: .14))),
+              Expanded(child: Text(program == null ? '맞춤 루틴 · ${plan.split}' : '프로그램 · ${plan.split}', style: F.inter(size: 9, color: C.gold, ls: .14))),
               TapArea(onTap: _edit, label: '루틴 설정 바꾸기', minSize: 36, alignment: Alignment.centerRight, child: Text('설정 바꾸기', style: F.inter(size: 10, color: C.goldBright))),
             ]),
             Text('${i == today ? '오늘의 ' : ''}${day.title} 루틴', style: F.inter(size: 15, w: FontWeight.w500)),
             const SizedBox(height: 4),
-            Text('${routineBasis(goal: _s.goal, freq: _s.freq, interest: _s.interest)} · 약 ${day.minutes}분', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300, h: 1.5)),
-            if (!answered)
+            Text('${program == null ? routineBasis(goal: _s.goal, freq: _s.freq, interest: _s.interest) : _programLine(program)} · 약 ${day.minutes}분', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300, h: 1.5)),
+            if (!answered && program == null)
               Padding(
                 padding: const EdgeInsets.only(top: 5),
                 child: Text('아직 고르지 않은 답은 기본값이에요. "설정 바꾸기"에서 고르면 바로 바뀌어요.', style: F.inter(size: 9.5, color: C.goldBright, h: 1.5)),

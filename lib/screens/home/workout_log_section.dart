@@ -61,7 +61,7 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
 
   /// 바로 고르는 종목: 지금 종목 · 오늘 루틴 · 오늘 이미 기록한 종목
   List<LogExercise> get _quick {
-    final plan = buildRoutine(goal: _s.goal, freq: _s.freq, interest: _s.interest);
+    final plan = _s.routine;
     final ids = <String>{
       _s.logExercise,
       for (final m in plan.days[plan.dayIndex(_s.now())].moves) ?m.id,

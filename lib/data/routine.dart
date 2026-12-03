@@ -42,18 +42,25 @@ class RoutineDay {
 class RoutinePlan {
   final String split; // '밀기·당기기·하체 3분할'
   final List<RoutineDay> days;
-  const RoutinePlan(this.split, this.days);
+
+  /// 프로그램을 시작한 날 — 이날이 1일차. 없으면 달력 날짜로 돈다.
+  final DateTime? start;
+  const RoutinePlan(this.split, this.days, {this.start});
 
   /// 날짜에 따라 순서대로 돌아가는 날의 번호
-  int dayIndex(DateTime date) => DateTime.utc(date.year, date.month, date.day).difference(DateTime.utc(2026)).inDays % days.length;
+  int dayIndex(DateTime date) {
+    final from = start == null ? DateTime.utc(2026) : DateTime.utc(start!.year, start!.month, start!.day);
+    return DateTime.utc(date.year, date.month, date.day).difference(from).inDays % days.length;
+  }
 }
 
 typedef _Pick = ({String name, String id});
 
 const _weight = <BodyPart, List<_Pick>>{
-  BodyPart.chest: [(name: '머신 체스트 프레스', id: 'chest-press'), (name: '덤벨 플라이', id: 'db-fly'), (name: '인클라인 덤벨 프레스', id: 'db-incline-press')],
-  BodyPart.back: [(name: '랫풀다운', id: 'lat-pulldown'), (name: '시티드 로우', id: 'seated-row'), (name: '덤벨 풀오버', id: 'db-pullover')],
-  BodyPart.legs: [(name: '레그 프레스', id: 'leg-press'), (name: '고블릿 스쿼트', id: 'goblet-squat'), (name: '덤벨 런지', id: 'db-lunge')],
+  // 바벨 3종목은 5×5 프로그램용으로 각 부위 맨 뒤에 둔다 — 루틴은 앞에서부터 고르므로 기존 루틴은 그대로
+  BodyPart.chest: [(name: '머신 체스트 프레스', id: 'chest-press'), (name: '덤벨 플라이', id: 'db-fly'), (name: '인클라인 덤벨 프레스', id: 'db-incline-press'), (name: '바벨 벤치프레스', id: 'barbell-bench')],
+  BodyPart.back: [(name: '랫풀다운', id: 'lat-pulldown'), (name: '시티드 로우', id: 'seated-row'), (name: '덤벨 풀오버', id: 'db-pullover'), (name: '데드리프트', id: 'deadlift')],
+  BodyPart.legs: [(name: '레그 프레스', id: 'leg-press'), (name: '고블릿 스쿼트', id: 'goblet-squat'), (name: '덤벨 런지', id: 'db-lunge'), (name: '바벨 스쿼트', id: 'barbell-squat')],
   BodyPart.shoulders: [(name: '덤벨 숄더 프레스', id: 'db-shoulder-press'), (name: '사이드 래터럴 레이즈', id: 'side-raise'), (name: '리어 델트 레이즈', id: 'rear-delt-raise')],
   BodyPart.biceps: [(name: '덤벨 컬', id: 'db-curl'), (name: '해머 컬', id: 'hammer-curl')],
   BodyPart.triceps: [(name: '덤벨 킥백', id: 'db-kickback'), (name: '오버헤드 익스텐션', id: 'overhead-extension')],
@@ -68,7 +75,8 @@ const _home = <BodyPart, List<_Pick>>{
   BodyPart.triceps: [(name: '다이아몬드 푸시업', id: 'diamond-push-up'), (name: '의자 딥스', id: 'chair-dips')],
 };
 
-typedef _Split = ({String name, List<({String title, Map<BodyPart, int> parts})> days});
+/// 분할: 날마다 부위별 운동 수
+typedef RoutineSplit = ({String name, List<({String title, Map<BodyPart, int> parts})> days});
 
 const _full = (
   name: '전신(무분할)',
@@ -102,8 +110,58 @@ const _five = (
 
 const _minutesPerSet = 3; // 세트 + 휴식
 
+/// 홈 "운동 프로그램". 적용하면 맞춤 루틴이 이 분할을 따른다 (F-HOME-18).
+class Program {
+  final String id, level, name, schedule, desc;
+  final int? weeks; // null = 상시
+
+  /// 5×5처럼 종목을 정해 둔 날 (종목 id) — 없으면 [parts]로 부위별 운동을 고른다
+  final List<({String title, List<String> ids})>? fixedDays;
+  final RoutineSplit? parts;
+  const Program(this.id, this.level, this.name, this.schedule, this.desc, {this.weeks, this.fixedDays, this.parts});
+}
+
+const _beginner3 = (
+  name: '초보 3분할',
+  days: [
+    (title: '가슴·삼두', parts: {BodyPart.chest: 2, BodyPart.triceps: 1}),
+    (title: '등·이두', parts: {BodyPart.back: 2, BodyPart.biceps: 1}),
+    (title: '하체', parts: {BodyPart.legs: 3}),
+  ],
+);
+
+const programs = [
+  Program('beginner-3', '초급', '초보 3분할', '주 3회 · 8주', '가슴 · 등 · 하체를 하루씩 나눠 기본기를 잡는 입문 루틴', weeks: 8, parts: _beginner3),
+  Program('bro-5', '중급', '브로스플릿 5분할', '주 5회 · 12주', '가슴·등·어깨·팔·하체를 부위별로 집중 공략하는 볼륨 루틴', weeks: 12, parts: _five),
+  Program('ppl', '중상급', 'PPL 푸시·풀·레그', '주 6회 · 상시', '밀기·당기기·하체를 2사이클 돌려 주간 볼륨을 극대화', parts: _ppl),
+  Program('5x5', '초중급', '5×5 스트렝스', '주 3회 · 상시', '스쿼트·벤치·데드 3대 중량을 5×5로 꾸준히 올리는 근력 프로그램', fixedDays: [
+    (title: 'A', ids: ['barbell-squat', 'barbell-bench', 'seated-row']),
+    (title: 'B', ids: ['barbell-squat', 'db-shoulder-press', 'deadlift']),
+  ]),
+  Program('upper-lower', '초급', '상하체 2분할', '주 4회 · 8주', '상체·하체를 번갈아 균형 있게 키우는 회복 친화 루틴', weeks: 8, parts: _upperLower),
+];
+
+Program? programById(String? id) => programs.where((p) => p.id == id).firstOrNull;
+
+RoutinePlan _programPlan(Program p, String goal, DateTime? start) {
+  if (p.fixedDays case final fixed?) {
+    final all = {for (final l in _weight.entries) for (final x in l.value) x.id: (name: x.name, part: l.key)};
+    return RoutinePlan(p.name, [
+      for (final d in fixed)
+        RoutineDay(d.title, [for (final id in d.ids) RoutineMove(all[id]!.name, '5세트 × 5회', all[id]!.part, id: id)], d.ids.length * 5 * _minutesPerSet),
+    ], start: start);
+  }
+  final plan = _strengthPlan(goal, 1, home: false, split: p.parts);
+  return RoutinePlan(p.name, plan.days, start: start);
+}
+
+/// 프로그램을 시작한 뒤 몇 주차인지 (1부터)
+int programWeek(DateTime start, DateTime now) => DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(start.year, start.month, start.day)).inDays ~/ 7 + 1;
+
 /// [goal]은 [goalNames] 중 하나, [freq]·[interest]는 온보딩 2·3단계 보기 번호(0~2). null이면 기본값.
-RoutinePlan buildRoutine({required String goal, int? freq, int? interest}) {
+/// [program]을 적용했으면 온보딩 답 대신 그 프로그램을 따른다 (항상 헬스장 웨이트).
+RoutinePlan buildRoutine({required String goal, int? freq, int? interest, String? program, DateTime? programStart}) {
+  if (programById(program) case final p?) return _programPlan(p, goal, programStart);
   final f = freq ?? defaultFreq;
   return (interest ?? defaultInterest) == 2 ? _cardioPlan(goal, f) : _strengthPlan(goal, f, home: interest == 1);
 }
@@ -115,8 +173,8 @@ RoutinePlan buildRoutine({required String goal, int? freq, int? interest}) {
       _ => ((freq ?? defaultFreq) == 0 ? 3 : 4, 10),
     };
 
-RoutinePlan _strengthPlan(String goal, int freq, {required bool home}) {
-  final _Split split = switch (freq) {
+RoutinePlan _strengthPlan(String goal, int freq, {required bool home, RoutineSplit? split}) {
+  split ??= switch (freq) {
     0 => _full,
     2 => _five,
     _ => goal == goalNames[2] ? _upperLower : _ppl, // 체형 유지는 상·하체 2분할

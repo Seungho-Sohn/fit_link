@@ -39,6 +39,25 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 적용한 운동 프로그램(F-HOME-18)과 시작한 날. 없으면 온보딩 답으로 루틴을 만든다.
+  String? program, programStart;
+
+  void applyProgram(String id) {
+    if (programById(id) == null) return;
+    program = id;
+    programStart = dayKey(now());
+    notifyListeners();
+  }
+
+  void clearProgram() {
+    program = programStart = null;
+    notifyListeners();
+  }
+
+  /// 지금 홈 맞춤 루틴 (프로그램 또는 온보딩 답)
+  RoutinePlan get routine =>
+      buildRoutine(goal: goal, freq: freq, interest: interest, program: program, programStart: programStart == null ? null : DateTime.parse(programStart!));
+
   /// 홈 맞춤 루틴의 "설정 바꾸기". 넘긴 값만 바꾼다.
   void setProfile({int? goalIdx, int? freq, int? interest}) {
     _applyProfile(goalIdx, freq, interest);
@@ -481,6 +500,8 @@ class AppState extends ChangeNotifier {
         'onboarded': onboarded,
         'goal': goal,
         'freq': freq,
+        'program': program,
+        'programStart': programStart,
         'interest': interest,
         'posts': [for (final p in myPosts) p.toJson()],
         'comments': {for (final e in myComments.entries) e.key: [for (final c in e.value) c.toJson()]},
@@ -523,6 +544,8 @@ class AppState extends ChangeNotifier {
     // 온보딩 2·3단계 답: 2.1.0 이하 저장본에는 없다
     int? option(Object? v) => v is int && v >= 0 && v <= 2 ? v : null;
     final savedFreq = option(j['freq']), savedInterest = option(j['interest']);
+    // 운동 프로그램: 2.4.1 이하 저장본에는 없다. 모르는 프로그램이나 날짜가 깨졌으면 적용 안 함
+    final known = programById(j['program'] as String?) != null && isDayKey(j['programStart']);
     // 마지막으로 고른 종목: 2.2.0 이하 저장본에는 없다. 사라진 종목이면 기본값
     final savedExercise = isLogExercise(j['logExercise']) ? j['logExercise'] as String : defaultLogExercise;
     // 물 섭취·운동 기록: 2.0.2 이하 저장본에는 없다
@@ -541,6 +564,8 @@ class AppState extends ChangeNotifier {
     onboarded = j['onboarded'] as bool;
     goal = j['goal'] as String;
     freq = savedFreq;
+    program = known ? j['program'] as String : null;
+    programStart = known ? j['programStart'] as String : null;
     logExercise = savedExercise;
     interest = savedInterest;
     myPosts
