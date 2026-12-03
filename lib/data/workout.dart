@@ -27,6 +27,9 @@ class SetLog {
   Map<String, Object?> toJson() => {'kg': kg, 'reps': reps, 'done': done};
 }
 
+/// 유산소 한 번: "30분 · 5km" (거리를 안 적었으면 "30분")
+String cardioLabel(SetLog s) => s.kg == 0 ? '${s.reps}분' : '${s.reps}분 · ${kgLabel(s.kg)}km';
+
 /// 60.0 → "60", 62.5 → "62.5"
 String kgLabel(double kg) => kg % 1 == 0 ? '${kg.toInt()}' : '$kg';
 

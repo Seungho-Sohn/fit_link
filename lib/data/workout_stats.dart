@@ -4,7 +4,7 @@ import 'workout.dart';
 
 typedef WorkoutLog = Map<String, Map<String, List<SetLog>>>; // 종목 id → 날짜 → 세트
 
-/// 하루의 합계. [volume]은 무게 × 횟수의 합(kg) — 맨몸 세트는 0
+/// 하루의 합계. [volume]은 무게 × 횟수의 합(kg) — 맨몸 세트와 유산소는 0, 유산소 한 번은 1세트로 센다
 typedef DayTotal = ({int sets, double volume});
 
 /// [t]가 속한 주의 월요일 (자정)
@@ -14,14 +14,45 @@ DayTotal dayTotal(WorkoutLog log, DateTime date) {
   final key = dayKey(date);
   var sets = 0;
   var volume = 0.0;
-  for (final days in log.values) {
-    for (final s in days[key] ?? const <SetLog>[]) {
+  for (final e in log.entries) {
+    final cardio = isCardio(e.key);
+    for (final s in e.value[key] ?? const <SetLog>[]) {
       if (!s.done) continue;
       sets++;
-      volume += s.kg * s.reps;
+      if (!cardio) volume += s.kg * s.reps;
     }
   }
   return (sets: sets, volume: volume);
+}
+
+bool isCardio(String id) => isLogExercise(id) && logExerciseById(id).cardio;
+
+/// [from]부터 [days]일 동안 완료한 유산소의 시간(분)과 거리(km)
+({int minutes, double km}) cardioTotals(WorkoutLog log, DateTime from, {int days = 7}) {
+  final keys = {for (int i = 0; i < days; i++) dayKey(DateTime(from.year, from.month, from.day + i))};
+  var minutes = 0;
+  var km = 0.0;
+  for (final e in log.entries) {
+    if (!isCardio(e.key)) continue;
+    for (final d in e.value.entries) {
+      if (!keys.contains(d.key)) continue;
+      for (final s in d.value) {
+        if (!s.done) continue;
+        minutes += s.reps;
+        km += s.kg;
+      }
+    }
+  }
+  return (minutes: minutes, km: km);
+}
+
+/// 이번 주(월요일부터) 유산소 합계
+({int minutes, double km}) cardioWeek(WorkoutLog log, DateTime now) => cardioTotals(log, weekStart(now));
+
+/// "120분 · 15.5km" (거리가 없으면 "120분")
+String cardioTotalLabel(({int minutes, double km}) t) {
+  final km = (t.km * 10).round() / 10;
+  return km == 0 ? '${t.minutes}분' : '${t.minutes}분 · ${kgLabel(km)}km';
 }
 
 /// [monday]부터 [days]일 동안의 하루 합계
@@ -56,6 +87,7 @@ List<Best> bestRecords(WorkoutLog log, DateTime now) {
   for (final e in log.entries) {
     if (!isLogExercise(e.key)) continue;
     final ex = logExerciseById(e.key);
+    if (ex.cardio) continue; // 유산소는 최고 기록 대신 이번 주 합계로 본다
     double? best, before;
     String? bestDay, lastDay;
     for (final day in e.value.keys.toList()..sort()) {
