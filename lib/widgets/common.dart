@@ -145,7 +145,10 @@ class SectHead extends StatelessWidget {
       padding: EdgeInsets.only(top: top, bottom: 12),
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Expanded(child: Text(title, style: F.inter(size: 12.5, w: FontWeight.w500, ls: .04))),
-        if (more != null) GestureDetector(onTap: onMore, child: Text(more!, style: F.inter(size: 10, color: C.gold, ls: .06))),
+        if (more != null)
+          onMore == null
+              ? Text(more!, style: F.inter(size: 10, color: C.gold, ls: .06))
+              : TapArea(onTap: onMore, label: more, minSize: 36, alignment: Alignment.centerRight, child: Text(more!, style: F.inter(size: 10, color: C.gold, ls: .06))),
       ]),
     );
   }

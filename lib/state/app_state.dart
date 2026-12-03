@@ -54,6 +54,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 적용한 프로그램이 정한 기간(예: 8주)을 다 지났는지 — 배지용
+  bool get programFinished {
+    final p = programById(program);
+    if (p == null || p.weeks == null || programStart == null) return false;
+    return programWeek(DateTime.parse(programStart!), now()) > p.weeks!;
+  }
+
   /// 지금 홈 맞춤 루틴 (프로그램 또는 온보딩 답)
   RoutinePlan get routine =>
       buildRoutine(goal: goal, freq: freq, interest: interest, program: program, programStart: programStart == null ? null : DateTime.parse(programStart!));

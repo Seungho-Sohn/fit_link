@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/badges.dart';
 import '../data/workout_stats.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
@@ -24,7 +25,10 @@ class MyScreen extends StatelessWidget {
           ),
         );
     Widget badge(String ic, String l, bool earned) => Expanded(
-          child: Column(children: [
+          child: Semantics(
+            label: '$l 배지, ${earned ? '획득' : '아직 못 얻음'}',
+            excludeSemantics: true,
+            child: Column(children: [
             Opacity(
               opacity: earned ? 1 : .32,
               child: Container(
@@ -36,9 +40,17 @@ class MyScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Text(l, style: F.inter(size: 8.5, color: earned ? C.textDim : C.textFaint, h: 1.3)),
+            Text(l, textAlign: TextAlign.center, style: F.inter(size: 8.5, color: earned ? C.textDim : C.textFaint, h: 1.3)),
           ]),
+          ),
         );
+    final all = badges(_s.workoutLog, _s.now(), programDone: _s.programFinished);
+    final got = all.where((b) => b.earned).length;
+    // 얻은 배지 먼저, 그다음 가장 가까운 배지
+    final shown = [...all]..sort((a, b) {
+        if (a.earned != b.earned) return a.earned ? -1 : 1;
+        return (b.value / b.goal).compareTo(a.value / a.goal);
+      });
     return ScreenFrame(
       header: const StepTitle(eyebrow: 'My', title: '마이페이지'),
       children: [
@@ -62,8 +74,8 @@ class MyScreen extends StatelessWidget {
             ),
           ]),
         ),
-        const SectHead('내 배지', more: '전체 8개', top: 18),
-        Row(children: [badge('🥇', '첫 운동', true), badge('🔥', '7일 연속', true), badge('💪', '챌린지 완주', true), badge('🏆', '랭킹 TOP3', false)]),
+        SectHead('내 배지 · $got / ${all.length}', more: '전체 보기 ›', top: 18, onMore: () => _allBadges(context, all)),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final b in shown.take(4)) badge(b.icon, b.name, b.earned)]),
         const SizedBox(height: 6),
         menu('참여 중 챌린지', '2개 진행중'),
         menu('찜한 헬스장', '스틸핏 강남 외 2'),
@@ -116,4 +128,33 @@ String _streakLine() {
   final n = streakWeeks(AppState.I.workoutLog, AppState.I.now());
   return n == 0 ? '짐비아 회원' : '짐비아 회원 · 🔥 $n주 연속';
 }
+
+/// 배지 8개와 얻는 조건 · 진행
+void _allBadges(BuildContext context, List<MyBadge> all) => showGoldSheet<void>(
+      context,
+      title: '내 배지',
+      body: (ctx, _) => Column(children: [
+        for (final b in all)
+          Semantics(
+            label: '${b.name}, ${b.rule}, ${b.earned ? '획득' : '${b.value} / ${b.goal}'}',
+            excludeSemantics: true,
+            child: Divided(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              child: Row(children: [
+                Opacity(opacity: b.earned ? 1 : .35, child: Text(b.icon, style: const TextStyle(fontSize: 22))),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(b.name, style: F.inter(size: 13, w: FontWeight.w500, color: b.earned ? C.ivory : C.textDim)),
+                    const SizedBox(height: 2),
+                    Text(b.rule, style: F.inter(size: 10, color: C.textFaint)),
+                  ]),
+                ),
+                const SizedBox(width: 8),
+                Text(b.earned ? '획득' : '${b.value > b.goal ? b.goal : b.value} / ${b.goal}', style: F.inter(size: 11, color: b.earned ? C.goldBright : C.textDim)),
+              ]),
+            ),
+          ),
+      ]),
+    );
 
