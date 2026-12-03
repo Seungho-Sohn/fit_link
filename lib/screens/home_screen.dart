@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/gym_pick.dart';
 import '../data/routine.dart';
+import '../data/workout_stats.dart';
 import '../services/location.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -44,18 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Text('회원님', style: F.serif(size: 23)),
             ]),
           ),
-          Box(
-            border: C.goldDim,
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-            child: Row(children: [
-              const Text('🔥', style: TextStyle(fontSize: 14)),
-              const SizedBox(width: 6),
-              Column(children: [
-                Text('12', style: F.gnum(size: 15)),
-                Text('일 연속', style: F.inter(size: 8, color: C.textFaint)),
-              ]),
-            ]),
-          ),
+          _streakBadge(),
         ]),
       ),
       Expanded(
@@ -82,6 +72,27 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
       ),
     ]);
+  }
+
+  /// 운동한 날이 며칠 이어졌는지 (저장된 운동 기록으로 계산)
+  Widget _streakBadge() {
+    final n = streakDays(s.workoutLog, s.now());
+    return Semantics(
+      label: n == 0 ? '연속 운동 기록 없음' : '$n일 연속 운동',
+      excludeSemantics: true,
+      child: Box(
+        border: C.goldDim,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        child: Row(children: [
+          Text(n == 0 ? '🌱' : '🔥', style: const TextStyle(fontSize: 14)),
+          const SizedBox(width: 6),
+          Column(children: [
+            Text('$n', style: F.gnum(size: 15)),
+            Text('일 연속', style: F.inter(size: 8, color: C.textFaint)),
+          ]),
+        ]),
+      ),
+    );
   }
 
   Widget _goalCard() => Box(

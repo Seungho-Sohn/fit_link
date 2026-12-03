@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/coach_match.dart';
 import '../data/gym_pick.dart';
 import '../data/mock_data.dart';
+import '../data/workout_stats.dart';
 import '../services/location.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -12,9 +13,14 @@ import '../widgets/common.dart';
 AppState get _s => AppState.I;
 
 /// 대화 내역은 화면을 나갔다 와도 유지 (HTML도 DOM에 남아 있음)
-final List<_Msg> _coachLog = [
-  _Msg('bot', '안녕하세요 회원님 👋 12일 연속 달성 중이에요! 운동 기록·눈바디·근육 밸런스를 모두 보고 있으니, 오늘 뭘 하면 좋을지 편하게 물어보세요.'),
-];
+/// 첫 인사는 코치 화면을 처음 열 때 운동 기록으로 만든다
+final List<_Msg> _coachLog = [_Msg('bot', _greeting())];
+
+String _greeting() {
+  final n = streakDays(_s.workoutLog, _s.now());
+  final hello = n == 0 ? '안녕하세요 회원님 👋' : '안녕하세요 회원님 👋 $n일 연속 운동 중이에요!';
+  return '$hello 운동 기록·근육 밸런스를 보고 있으니, 오늘 뭘 하면 좋을지 편하게 물어보세요.';
+}
 
 class _Msg {
   final String who; // bot | me | report
@@ -80,7 +86,15 @@ class _CoachScreenState extends State<CoachScreen> {
       return;
     }
     final it = coachQ.firstWhere((x) => x.key == k);
-    Future.delayed(const Duration(milliseconds: 350), () => add('bot', it.answer.replaceAll(visitAdviceSlot, _visitAdvice())));
+    Future.delayed(const Duration(milliseconds: 350), () => add('bot', _fill(it.answer)));
+  }
+
+  String _fill(String answer) {
+    final home = _s.interest == 1, log = _s.workoutLog, now = _s.now();
+    return answer
+        .replaceAll(visitAdviceSlot, _visitAdvice())
+        .replaceAll('{밸런스}', balanceAdvice(log, now, bodyweight: home))
+        .replaceAll('{하체}', legsAdvice(log, now, bodyweight: home));
   }
 
   String _visitAdvice() => visitAdvice(

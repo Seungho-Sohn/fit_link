@@ -61,6 +61,42 @@ void main() {
     });
   });
 
+  group('연속 기록 · 근육 밸런스', () {
+    test('연속 일수: 오늘 안 했으면 어제까지, 하루 쉬면 끊김, 완료 안 한 날은 안 셈', () {
+      expect(streakDays(log, now), 2); // 11-30, 12-01
+      expect(streakDays(log, DateTime(2026, 12, 2, 9)), 2); // 오늘 아직 안 함
+      expect(streakDays(log, DateTime(2026, 12, 3, 9)), 0); // 어제 쉼
+      expect(streakDays({'leg-press': {'2026-12-01': [const SetLog(100, 5)]}}, now), 0);
+      expect(streakDays({
+        'leg-press': {'2026-11-30': [ok(100, 5)], '2026-12-01': [ok(100, 5)]},
+        'push-up': {'2026-11-29': [ok(0, 10)]},
+      }, now), 3); // 종목이 달라도 운동한 날이면 이어진다
+    });
+
+    test('부위별 세트: 최근 7일, 이두·삼두는 팔, 완료만', () {
+      final sets = partSets({
+        'lat-pulldown': {'2026-11-25': [ok(50, 10)], '2026-11-24': [ok(50, 10)]}, // 11-24는 7일 밖
+        'db-curl': {'2026-12-01': [ok(10, 10), ok(10, 10)]},
+        'db-kickback': {'2026-12-01': [ok(8, 12), const SetLog(8, 12)]},
+        'push-up': {'2026-11-30': List.filled(12, ok(0, 10))},
+        'gone': {'2026-12-01': [ok(10, 10)]},
+      }, now);
+      expect(sets, {'가슴': 12, '등': 1, '팔': 3, '어깨': 0, '하체': 0});
+      expect([for (final p in balanceParts) balanceOf(sets[p]!)], [Balance.enough, Balance.low, Balance.low, Balance.low, Balance.low]);
+      expect(weakestPart(sets), '어깨'); // 0세트 중 먼저 나오는 부위
+      expect(weakestPart({for (final p in balanceParts) p: 10}), isNull);
+    });
+
+    test('코치 안내 문장은 기록으로 만든다', () {
+      expect(balanceAdvice(const {}, now, bodyweight: false), contains('기록이 없어요'));
+      expect(balanceAdvice(log, now, bodyweight: false), contains('팔 부위가 0세트로 가장 적어요'));
+      expect(balanceAdvice(log, now, bodyweight: false), contains('덤벨 컬·해머 컬'));
+      expect(balanceAdvice(log, now, bodyweight: true), contains('타월 컬·도어 프레임 로우'));
+      expect(legsAdvice(log, now, bodyweight: false), startsWith('최근 7일 하체 0세트예요'));
+      expect(legsAdvice({'leg-press': {'2026-12-01': List.filled(10, ok(100, 10))}}, now, bodyweight: false), contains('채웠어요'));
+    });
+  });
+
   group('화면', () {
     final s = AppState.I;
     setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -82,7 +118,7 @@ void main() {
       await t.pumpWidget(MaterialApp(
         scaffoldMessengerKey: s.messengerKey,
         builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)), child: child!),
-        home: const Scaffold(body: SingleChildScrollView(child: Column(children: [WorkoutLogSection(), WeekBars(), ProgressSection()]))),
+        home: const Scaffold(body: SingleChildScrollView(child: Column(children: [WorkoutLogSection(), WeekBars(), ProgressSection(), MuscleMap()]))),
       ));
       await t.pump();
     }
@@ -92,7 +128,9 @@ void main() {
       expect(find.text('0 / 7일'), findsOneWidget);
       expect(find.textContaining('이번 주 기록이 아직 없어요'), findsOneWidget);
       expect(find.textContaining('최고 기록이 여기에 보여요'), findsOneWidget);
-      for (final fake in ['12,450', '데드리프트', '상위 12%', '3대 합계']) {
+      expect(find.textContaining('부위별 균형을 보여 드려요', findRichText: true), findsOneWidget);
+      expect(find.text('0세트'), findsNWidgets(5));
+      for (final fake in ['12,450', '데드리프트', '상위 12%', '3대 합계', '16세트', '복근']) {
         expect(find.textContaining(fake, findRichText: true), findsNothing, reason: fake);
       }
     });
@@ -106,6 +144,7 @@ void main() {
       expect(find.textContaining('500 kg', findRichText: true), findsOneWidget); // 50kg × 10회
       expect(find.textContaining('1 일 · 1 세트', findRichText: true), findsOneWidget);
       expect(find.bySemanticsLabel('화요일 1세트'), findsOneWidget);
+      expect(find.bySemanticsLabel('등 1세트, 부족'), findsOneWidget); // 랫풀다운 → 등
       await t.pumpWidget(const SizedBox());
     });
 
