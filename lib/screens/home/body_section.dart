@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../data/body.dart';
+import '../../data/workout.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
@@ -10,6 +12,10 @@ class BodySection extends StatelessWidget {
   const BodySection({super.key});
   @override
   Widget build(BuildContext context) {
+    final h = bodyHistory(_s.bodyLog);
+    final first = h.isEmpty ? null : h.first, last = h.length < 2 ? null : h.last;
+    String when(MapEntry<String, BodyRecord>? e, String k) => e == null ? '$k · 기록 없음' : '$k · ${dayLabel(e.key)}';
+    String kg(MapEntry<String, BodyRecord>? e) => e == null ? '—' : kgLabel(e.value.weight);
     Widget shot(bool after) => Expanded(
           child: Container(
             margin: EdgeInsets.only(right: after ? 0 : 10),
@@ -19,9 +25,9 @@ class BodySection extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                 decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.hairlineSoft))),
                 child: Row(children: [
-                  Expanded(child: Text(after ? '오늘 · 8월 10일' : '시작 · 5월 18일', style: F.inter(size: 9.5, color: C.textDim))),
+                  Expanded(child: Text(after ? when(last, '최근') : when(first, '시작'), style: F.inter(size: 9.5, color: C.textDim))),
                   Text.rich(TextSpan(children: [
-                    TextSpan(text: after ? '72.3' : '76.5', style: F.serif(size: 13, w: FontWeight.w600, color: after ? C.goldBright : C.ivory)),
+                    TextSpan(text: after ? kg(last) : kg(first), style: F.serif(size: 13, w: FontWeight.w600, color: after ? C.goldBright : C.ivory)),
                     TextSpan(text: ' kg', style: F.inter(size: 9, color: C.textFaint)),
                   ])),
                 ]),
@@ -45,6 +51,9 @@ class BodySection extends StatelessWidget {
             ]),
           ),
         );
+    final now = (last ?? first)?.value;
+    String v(double? x) => x == null ? '—' : kgLabel(x);
+    String d(double? x, String u) => last == null ? (first == null ? '기록 없음' : '첫 기록') : x == null ? '—' : changeLabel(x, unit: u);
     Widget bm(String k, String v, String u, String d) => Expanded(
           child: Box(
             margin: const EdgeInsets.symmetric(horizontal: 4.5),
@@ -62,7 +71,11 @@ class BodySection extends StatelessWidget {
       const ProgHead('🪞 눈바디 · 바디 변화', 'Body Progress', '같은 각도로 찍은 사진과 체성분으로 몸의 변화를 눈으로 확인해요.'),
       Row(children: [shot(false), shot(true)]),
       const SizedBox(height: 10),
-      Row(children: [bm('체중', '72.3', 'kg', '▼ 4.2'), bm('체지방률', '14.2', '%', '▼ 3.1%p'), bm('골격근량', '34.6', 'kg', '▲ 1.8')]),
+      Row(children: [
+        bm('체중', v(now?.weight), 'kg', d(bodyChange(first?.value.weight, last?.value.weight), '')),
+        bm('체지방률', v(now?.fatPct), '%', d(bodyChange(first?.value.fatPct, last?.value.fatPct), '%p')),
+        bm('골격근량', v(now?.muscle), 'kg', d(bodyChange(first?.value.muscle, last?.value.muscle), '')),
+      ]),
       const SizedBox(height: 11),
       Text.rich(TextSpan(style: F.inter(size: 10, color: C.textDim, w: FontWeight.w300), children: [
         const TextSpan(text: '🤖 '),
@@ -76,7 +89,7 @@ class BodySection extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(border: Border.all(color: C.hairline)),
           child: Row(children: [
-            Expanded(child: Text('📋 인바디 상세 리포트 보기 · 체성분·부위별 근육·기초대사량', style: F.inter(size: 10.5, color: C.goldBright))),
+            Expanded(child: Text(h.isEmpty ? '📋 인바디 리포트 · 체중·골격근량·체지방률 입력하기' : '📋 인바디 리포트 보기 · 변화·기록·기초대사량', style: F.inter(size: 10.5, color: C.goldBright))),
             Text('›', style: F.inter(size: 12, color: C.goldBright)),
           ]),
         ),
