@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../data/body.dart';
 import '../data/equipment.dart';
 import '../services/gear_cloud.dart';
 import '../data/mock_data.dart';
@@ -390,7 +391,7 @@ class AppState extends ChangeNotifier {
 
   /* ---------- 물 섭취 · 운동 기록 (이 기기에만 저장) ---------- */
   static const waterGoal = 8; // 하루 목표 컵 수
-  static const _maxWaterDays = 90, _maxWorkoutDays = 365; // 저장 용량을 위해 최근 기록만
+  static const _maxWaterDays = 90, _maxWorkoutDays = 365, _maxBodyDays = 400; // 저장 용량을 위해 최근 기록만
 
   final Map<String, int> waterLog = {}; // 날짜 → 컵 수
   final Map<String, Map<String, List<SetLog>>> workoutLog = {}; // 운동 id(logExercises) → 날짜 → 세트
@@ -492,6 +493,24 @@ class AppState extends ChangeNotifier {
     return best;
   }
 
+  /// 인바디 직접 입력 (F-INB-1): 날짜 → 체성분 기록. 같은 날 다시 적으면 바꾼다.
+  final BodyLog bodyLog = {};
+
+  BodyRecord? get latestBody => bodyLog.isEmpty ? null : bodyHistory(bodyLog).last.value;
+
+  /// 저장했으면 true (미래 날짜·범위 밖 값은 거절)
+  bool saveBody(String day, BodyRecord r) {
+    if (!isDayKey(day) || day.compareTo(dayKey(now())) > 0 || bodyError(r) != null) return false;
+    bodyLog[day] = r;
+    _keepLatest(bodyLog, _maxBodyDays);
+    notifyListeners();
+    return true;
+  }
+
+  void removeBody(String day) {
+    if (bodyLog.remove(day) != null) notifyListeners();
+  }
+
   static void _keepLatest(Map<String, Object?> days, int max) {
     if (days.length <= max) return;
     final old = days.keys.toList()..sort();
@@ -548,6 +567,7 @@ class AppState extends ChangeNotifier {
         'logExercise': logExercise,
         'customExercises': [for (final e in customLogExercises) {'id': e.id, 'name': e.name, 'part': e.part, 'bodyweight': e.bodyweight, if (e.cardio) 'cardio': true}],
         'water': waterLog,
+        'body': {for (final e in bodyLog.entries) e.key: e.value.toJson()},
         'workouts': {
           for (final e in workoutLog.entries)
             e.key: {for (final d in e.value.entries) d.key: [for (final s in d.value) s.toJson()]},
@@ -596,6 +616,11 @@ class AppState extends ChangeNotifier {
     // 마지막으로 고른 종목: 2.2.0 이하 저장본에는 없다. 사라진 종목이면 기본값
     final savedExercise = knownExercise(j['logExercise']) ? j['logExercise'] as String : defaultLogExercise;
     // 물 섭취·운동 기록: 2.0.2 이하 저장본에는 없다
+    // 인바디 기록: 2.8.0 이하 저장본에는 없다. 날짜·값이 맞는 것만
+    final body = <String, BodyRecord>{
+      for (final e in (j['body'] as Map? ?? const {}).entries)
+        if (isDayKey(e.key) && BodyRecord.fromJson(e.value) != null) e.key as String: BodyRecord.fromJson(e.value)!,
+    };
     final water = {
       for (final e in (j['water'] as Map? ?? const {}).entries)
         if (isDayKey(e.key) && (e.value as int) > 0) e.key as String: (e.value as int).clamp(0, waterGoal),
@@ -644,5 +669,8 @@ class AppState extends ChangeNotifier {
     workoutLog
       ..clear()
       ..addAll(workouts);
+    bodyLog
+      ..clear()
+      ..addAll(body);
   }
 }

@@ -1,180 +1,226 @@
 import 'package:flutter/material.dart';
+import '../data/body.dart';
+import '../data/workout.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'coach_screen.dart';
 
+AppState get _s => AppState.I;
+
+/* ================= 인바디 리포트 — 직접 입력한 체성분과 변화 (F-INB-1) ================= */
 class InbodyScreen extends StatelessWidget {
   const InbodyScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final s = AppState.I;
+    final h = bodyHistory(_s.bodyLog);
+    final last = h.isEmpty ? null : h.last;
+    final prev = h.length < 2 ? null : h[h.length - 2].value;
+    final first = h.isEmpty ? null : h.first;
     return ScreenFrame(
-      header: StepTitle(eyebrow: '← 홈', onBack: () => s.go(AppPage.home), title: '인바디 리포트', titleSize: 24, desc: '2026년 8월 10일 측정 · 12주 전 대비'),
+      header: StepTitle(
+        eyebrow: '← 홈',
+        onBack: () => _s.go(AppPage.home),
+        title: '인바디 리포트',
+        titleSize: 24,
+        desc: last == null ? '인바디 결과지나 체중계 숫자를 직접 적어 변화를 봐요' : '${dayLabel(last.key)} 측정 · 기록 ${h.length}회',
+      ),
       footer: [
-        GoldButton('이 결과로 AI 코치 상담받기', upper: false, onTap: () {
-          coachAsk('인바디 결과 상담해줘',
-              '인바디 82점 · 근육형이에요! 골격근은 표준 이상인데 하체 근육이 표준 하단이라 상·하체 불균형이 보여요. 다음 4주간 하체 볼륨을 주당 4→10세트로 늘리고, 단백질을 하루 116g 이상 유지하면 균형이 빠르게 잡혀요 💪');
-        }),
+        GoldButton('이 결과로 AI 코치 상담받기', upper: false, onTap: () => coachAsk('인바디 결과 상담해줘', bodyAdvice(_s.bodyLog))),
       ],
       children: [
-        Box(
-          border: C.goldDim,
-          gradient: softGold(.12),
-          padding: const EdgeInsets.all(18),
-          child: Row(children: [
-            Ring(
-              size: 86,
-              stroke: 5,
-              border: false,
-              segments: const [MapEntry(.82, C.goldBright)],
-              track: C.goldA(.12),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('82', style: F.gnum(size: 26)),
-                Text('SCORE', style: F.inter(size: 7.5, color: C.textFaint, ls: .1)),
-              ]),
-            ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('표준 이상 · 근육형', style: F.kr(size: 16)),
-                const SizedBox(height: 6),
-                Text.rich(TextSpan(style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300, h: 1.5), children: [
-                  const TextSpan(text: '골격근이 표준을 웃돌고 체지방은 표준 범위예요. 지난 분기 대비 '),
-                  TextSpan(text: '+6점', style: F.inter(size: 10.5, color: C.goldBright, w: FontWeight.w600)),
-                  const TextSpan(text: ' 상승했어요.'),
-                ])),
-              ]),
-            ),
-          ]),
-        ),
-        const SectHead('체성분 분석', more: '표준 대비', top: 20),
-        for (final r in const [
-          // fill: 막대 길이, std: 표준선 위치 (0~1)
-          (name: '체중', fill: .72, std: .78, value: '72.3', unit: 'kg'),
-          (name: '골격근량', fill: .88, std: .66, value: '34.6', unit: 'kg'),
-          (name: '체지방량', fill: .52, std: .60, value: '10.3', unit: 'kg'),
-          (name: '체수분', fill: .80, std: .70, value: '45.2', unit: 'L'),
-          (name: '단백질', fill: .84, std: .68, value: '12.4', unit: 'kg'),
-        ])
-          Divided(
-            padding: const EdgeInsets.symmetric(vertical: 11),
+        LineButton('＋ 측정값 입력', expand: true, onTap: () => editBody(context)),
+        if (last == null)
+          const HintCard('아직 기록이 없어요.', '체중은 꼭, 골격근량·체지방률은 아는 것만 적어도 돼요. 같은 조건(아침 공복 등)으로 재면 변화가 정확해요.', top: 14)
+        else ...[
+          const SizedBox(height: 14),
+          Box(
+            border: C.goldDim,
+            gradient: softGold(.12),
+            padding: const EdgeInsets.fromLTRB(10, 16, 10, 14),
             child: Row(children: [
-              SizedBox(width: 66, child: Text(r.name, style: F.inter(size: 11, color: C.textDim))),
-              const SizedBox(width: 11),
-              Expanded(
-                child: LayoutBuilder(builder: (_, c) {
-                  return SizedBox(
-                    height: 15,
-                    child: Stack(clipBehavior: Clip.none, children: [
-                      Positioned(
-                        top: 3,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          height: 9,
-                          decoration: BoxDecoration(color: C.panel, border: Border.all(color: C.hairlineSoft)),
-                          alignment: Alignment.centerLeft,
-                          child: FractionallySizedBox(widthFactor: r.fill, child: Container(decoration: const BoxDecoration(gradient: LinearGradient(colors: [C.goldDim, C.goldBright])))),
-                        ),
-                      ),
-                      // 표준선
-                      Positioned(left: c.maxWidth * r.std, top: 0, bottom: 0, child: Container(width: 1, color: C.textFaint)),
-                    ]),
-                  );
-                }),
-              ),
-              const SizedBox(width: 11),
-              SizedBox(
-                width: 74,
-                child: Text.rich(
-                  TextSpan(children: [TextSpan(text: r.value, style: F.serif(size: 14, w: FontWeight.w600)), TextSpan(text: r.unit, style: F.inter(size: 8.5, color: C.textFaint))]),
-                  textAlign: TextAlign.right,
-                ),
-              ),
+              _big('체중', last.value.weight, 'kg', bodyChange(prev?.weight, last.value.weight), 'kg'),
+              _big('골격근량', last.value.muscle, 'kg', bodyChange(prev?.muscle, last.value.muscle), 'kg'),
+              _big('체지방률', last.value.fatPct, '%', bodyChange(prev?.fatPct, last.value.fatPct), '%p'),
             ]),
           ),
-        const SectHead('부위별 근육', more: '균형도', top: 20),
-        Row(children: [
-          const SizedBox(width: 90, child: Center(child: _RegionFigure())),
-          const SizedBox(width: 18),
-          Expanded(
-            child: Column(children: [
-              _region('왼팔 / 오른팔', '3.1 / 3.2', '균형', true),
-              _region('몸통', '26.4', '이상', true),
-              _region('왼다리 / 오른다리', '9.4 / 9.1', '표준', false),
-            ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(prev == null ? '첫 기록이에요 — 다음 기록부터 변화가 보여요' : '아래 작은 글씨는 지난 기록 대비', style: F.inter(size: 9.5, color: C.textFaint)),
           ),
-        ]),
-        const HintCard('하체 근육이 표준 하단이에요.', '상·하체 균형을 위해 스쿼트·레그프레스 볼륨을 늘려보세요. (AI 코치도 같은 진단이에요)', top: 13),
-        const SectHead('핵심 지표', top: 20),
-        FlexGrid(
-          columns: 2, ratio: 2.3, hSpacing: 9, vSpacing: 9,
-          children: [
-            _kv('BMI', '22.1', ' 정상'),
-            _kv('체지방률', '14.2', ' %'),
-            _kv('기초대사량', '1,680', ' kcal'),
-            _kv('내장지방 레벨', '4', ' / 20 · 양호'),
+          SectHead('처음 기록 대비', more: dayLabel(first!.key), top: 20),
+          _row('체중', last.value.weight, 'kg', bodyChange(first.value.weight, last.value.weight)),
+          _row('골격근량', last.value.muscle, 'kg', bodyChange(first.value.muscle, last.value.muscle)),
+          _row('체지방량', last.value.fatMass, 'kg', bodyChange(first.value.fatMass, last.value.fatMass)),
+          _row('체지방률', last.value.fatPct, '%', bodyChange(first.value.fatPct, last.value.fatPct), unit2: '%p'),
+          if (last.value.bmr != null) ...[
+            const SectHead('기초대사량 (추정)', top: 20),
+            Box(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text.rich(TextSpan(children: [TextSpan(text: '${last.value.bmr}', style: F.gnum(size: 21)), TextSpan(text: ' kcal', style: F.inter(size: 9, color: C.textFaint))])),
+                const SizedBox(height: 4),
+                Text('체중과 체지방률로 계산한 값이라 인바디 기기 값과 다를 수 있어요', style: F.inter(size: 9.5, color: C.textFaint, h: 1.4)),
+              ]),
+            ),
           ],
-        ),
+          const SectHead('기록', more: '눌러서 고치기', top: 20),
+          for (final e in h.reversed.take(12))
+            TapArea(
+              label: '${dayLabel(e.key)} 기록 고치기',
+              onTap: () => editBody(context, day: e.key),
+              child: Divided(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                child: Row(children: [
+                  SizedBox(width: 64, child: Text(dayLabel(e.key), style: F.inter(size: 11, color: C.textDim))),
+                  Expanded(child: Text(_summary(e.value), style: F.inter(size: 11.5))),
+                  Text('›', style: F.inter(size: 12, color: C.textFaint)),
+                ]),
+              ),
+            ),
+        ],
       ],
     );
   }
 
-  Widget _region(String k, String v, String lv, bool good) => Divided(
-        padding: const EdgeInsets.symmetric(vertical: 7),
+  static String _summary(BodyRecord r) => [
+        '${kgLabel(r.weight)}kg',
+        if (r.muscle != null) '근 ${kgLabel(r.muscle!)}',
+        if (r.fatPct != null) '체지방 ${kgLabel(r.fatPct!)}%',
+      ].join(' · ');
+
+  Widget _big(String k, double? v, String u, double? d, String du) => Expanded(
+        child: Semantics(
+          label: '$k ${v == null ? '기록 없음' : '${kgLabel(v)}$u'}${d == null ? '' : ', 지난 기록 대비 ${changeLabel(d, unit: du)}'}',
+          excludeSemantics: true,
+          child: Column(children: [
+            Text(k, style: F.inter(size: 10, color: C.textDim)),
+            const SizedBox(height: 5),
+            Text.rich(TextSpan(children: [
+              TextSpan(text: v == null ? '—' : kgLabel(v), style: F.gnum(size: 22)),
+              if (v != null) TextSpan(text: ' $u', style: F.inter(size: 9, color: C.textFaint)),
+            ])),
+            const SizedBox(height: 4),
+            Text(d == null ? ' ' : changeLabel(d, unit: du), style: F.inter(size: 9.5, color: C.goldBright)),
+          ]),
+        ),
+      );
+
+  Widget _row(String k, double? v, String u, double? d, {String? unit2}) => Divided(
+        padding: const EdgeInsets.symmetric(vertical: 11),
         child: Row(children: [
           Expanded(child: Text(k, style: F.inter(size: 11, color: C.textDim))),
-          Text.rich(TextSpan(children: [TextSpan(text: v, style: F.gnum(size: 13)), TextSpan(text: 'kg', style: F.inter(size: 11, color: C.textDim))])),
-          const SizedBox(width: 8),
-          Tag(lv, color: good ? C.cLow : C.cMid, border: (good ? C.cLow : C.cMid).op(.4), size: 8.5),
-        ]),
-      );
-
-  Widget _kv(String k, String v, String u) => Box(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(k, style: F.inter(size: 9.5, color: C.textDim)),
-          const SizedBox(height: 4),
-          Text.rich(TextSpan(children: [TextSpan(text: v, style: F.gnum(size: 21)), TextSpan(text: u, style: F.inter(size: 9, color: C.textFaint))])),
+          Text.rich(TextSpan(children: [
+            TextSpan(text: v == null ? '—' : kgLabel((v * 10).round() / 10), style: F.serif(size: 14, w: FontWeight.w600)),
+            if (v != null) TextSpan(text: u, style: F.inter(size: 8.5, color: C.textFaint)),
+          ])),
+          SizedBox(
+            width: 84,
+            child: Text(d == null ? '' : changeLabel(d, unit: unit2 ?? u), textAlign: TextAlign.right, style: F.inter(size: 10, color: C.goldBright)),
+          ),
         ]),
       );
 }
 
-/// 부위별 근육 라인 일러스트 (원본 SVG 64x150)
-class _RegionFigure extends StatelessWidget {
-  const _RegionFigure();
-  @override
-  Widget build(BuildContext context) => SizedBox(width: 54, height: 126, child: CustomPaint(painter: _RegionPainter()));
-}
+/// 측정값 입력·고치기 시트. [day]가 있으면 그 날 기록을 고친다.
+void editBody(BuildContext context, {String? day}) {
+  final today = dayKey(_s.now());
+  var on = day ?? today;
+  final old = _s.bodyLog[on];
+  String t(double? v) => v == null ? '' : kgLabel(v);
+  final w = TextEditingController(text: t(old?.weight)), m = TextEditingController(text: t(old?.muscle)), f = TextEditingController(text: t(old?.fatPct));
+  String? error;
 
-class _RegionPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sx = size.width / 64, sy = size.height / 150;
-    canvas.scale(sx, sy);
-    final line = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = C.gold
-      ..strokeWidth = 1.4;
-    final fill = Paint()..color = C.goldA(.15);
-    canvas.drawCircle(const Offset(32, 12), 8, fill);
-    canvas.drawCircle(const Offset(32, 12), 8, line);
-    canvas.drawPath(parseSimplePath('M24 22 L16 27 L13 52', 1, 1), line);
-    canvas.drawPath(parseSimplePath('M40 22 L48 27 L51 52', 1, 1), line);
-    final torso = RRect.fromRectAndRadius(const Rect.fromLTWH(24, 22, 16, 34), const Radius.circular(3));
-    canvas.drawRRect(torso, fill);
-    canvas.drawRRect(torso, line);
-    canvas.drawLine(const Offset(27, 58), const Offset(23, 108), line);
-    canvas.drawLine(const Offset(37, 58), const Offset(41, 108), line);
-    final arm = Paint()..color = C.goldA(.2);
-    canvas.drawCircle(const Offset(20, 40), 3, arm);
-    canvas.drawCircle(const Offset(20, 40), 3, line);
-    canvas.drawCircle(const Offset(44, 40), 3, arm);
-    canvas.drawCircle(const Offset(44, 40), 3, line);
-  }
+  Widget field(String label, String unit, TextEditingController c, StateSetter setS, {String? hint}) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(children: [
+          SizedBox(width: 92, child: Text(label, style: F.inter(size: 12, color: C.textDim))),
+          Expanded(
+            child: Semantics(
+              label: label,
+              child: TextField(
+                controller: c,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setS(() => error = null),
+                style: F.serif(size: 15, w: FontWeight.w600),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: hint,
+                  hintStyle: F.inter(size: 11, color: C.textFaint),
+                  suffixText: unit,
+                  suffixStyle: F.inter(size: 10, color: C.textFaint),
+                  enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.hairlineSoft)),
+                  focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      );
 
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  showGoldSheet<void>(
+    context,
+    title: day == null ? '측정값 입력' : '${dayLabel(day)} 기록',
+    disposables: [w, m, f],
+    body: (ctx, setS) => SizedBox(
+      width: double.infinity,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (day == null) ...[
+          Row(children: [
+            Expanded(child: Text('측정한 날: ${on == today ? '오늘' : dayLabel(on)}', style: F.inter(size: 12))),
+            TapArea(
+              label: '측정한 날 바꾸기',
+              minSize: 36,
+              alignment: Alignment.centerRight,
+              onTap: () async {
+                final n = _s.now();
+                final picked = await showDatePicker(
+                  context: ctx,
+                  initialDate: DateTime.parse(on),
+                  firstDate: DateTime(n.year - 3, n.month, n.day),
+                  lastDate: DateTime(n.year, n.month, n.day),
+                  helpText: '측정한 날',
+                );
+                if (picked == null) return;
+                on = dayKey(picked);
+                final r = _s.bodyLog[on];
+                if (r != null) {
+                  w.text = t(r.weight);
+                  m.text = t(r.muscle);
+                  f.text = t(r.fatPct);
+                }
+                setS(() => error = null);
+              },
+              child: Text('날짜 바꾸기', style: F.inter(size: 11, color: C.goldBright)),
+            ),
+          ]),
+          const SizedBox(height: 12),
+        ],
+        field('체중', 'kg', w, setS, hint: '꼭 적어 주세요'),
+        field('골격근량', 'kg', m, setS, hint: '모르면 비워 두세요'),
+        field('체지방률', '%', f, setS, hint: '모르면 비워 두세요'),
+        if (error != null) Text(error!, style: F.inter(size: 11, color: C.cHigh)),
+        if (day != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: LineButton('이 날 기록 지우기', size: 10.5, onTap: () {
+              _s.removeBody(day);
+              Navigator.pop(ctx);
+              _s.toast('${dayLabel(day)} 기록을 지웠어요');
+            }),
+          ),
+      ]),
+    ),
+    foot: (ctx, setS) => GoldButton('저장', onTap: () {
+      final p = parseBody(w.text, m.text, f.text);
+      if (p.record == null) {
+        setS(() => error = p.error);
+        return;
+      }
+      _s.saveBody(on, p.record!);
+      Navigator.pop(ctx);
+      _s.toast('${on == today ? '오늘' : dayLabel(on)} 기록을 저장했어요');
+    }),
+  );
 }

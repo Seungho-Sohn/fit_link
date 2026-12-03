@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../data/body.dart';
 import '../data/coach_match.dart';
 import '../data/gym_pick.dart';
 import '../data/mock_data.dart';
@@ -94,7 +95,8 @@ class _CoachScreenState extends State<CoachScreen> {
     return answer
         .replaceAll(visitAdviceSlot, _visitAdvice())
         .replaceAll('{밸런스}', balanceAdvice(log, now, bodyweight: home))
-        .replaceAll('{하체}', legsAdvice(log, now, bodyweight: home));
+        .replaceAll('{하체}', legsAdvice(log, now, bodyweight: home))
+        .replaceAll(proteinSlot, proteinAdvice(_s.latestBody));
   }
 
   String _visitAdvice() => visitAdvice(
