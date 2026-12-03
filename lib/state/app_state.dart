@@ -595,6 +595,68 @@ class AppState extends ChangeNotifier {
         },
       };
 
+  /* ---------- 백업 파일 (서버 없이 기기를 바꿀 때) ---------- */
+  static const backupKind = 'gymvia-backup';
+
+  /// 이 기기에만 의미가 있는 항목 — 백업에 넣지 않고, 불러올 때도 지금 값을 그대로 둔다.
+  /// 눈바디 사진 파일은 백업에 들어가지 않고, 기구 제보는 서버 계정(익명)과 묶여 있다.
+  static const _deviceOnly = ['bodyPhotos', 'gearReports', 'uploadedLocal'];
+
+  /// 백업 파일 내용
+  Map<String, Object?> backupJson() => {
+        'kind': backupKind,
+        'exportedAt': dayKey(now()),
+        'data': toJson()..removeWhere((k, _) => _deviceOnly.contains(k)),
+      };
+
+  /// "gymvia-backup-2026-12-04.json"
+  String backupFileName() => 'gymvia-backup-${dayKey(now())}.json';
+
+  /// 백업 파일을 읽어 확인용 요약을 만든다. 짐비아 백업이 아니거나 형식이 다르면 error.
+  ({Map<String, dynamic>? data, String? summary, String? error}) readBackup(String text) {
+    const notBackup = '짐비아 백업 파일이 아니에요';
+    try {
+      final j = jsonDecode(text);
+      if (j is! Map || j['kind'] != backupKind || j['data'] is! Map) return (data: null, summary: null, error: notBackup);
+      final d = Map<String, dynamic>.from(j['data'] as Map);
+      if (d['schema'] != _schema) return (data: null, summary: null, error: '이 앱 버전에서 읽을 수 없는 백업이에요. 앱을 업데이트해 주세요');
+      final days = <String>{
+        for (final e in (d['workouts'] as Map? ?? const {}).values)
+          for (final day in (e as Map).entries)
+            if ((day.value as List).any((s) => (s as Map)['done'] == true)) day.key as String,
+      };
+      int count(String k) => switch (d[k]) { final Map m => m.length, final List l => l.length, _ => 0 };
+      final at = j['exportedAt'];
+      final summary = [
+        if (isDayKey(at)) '${(at as String).replaceAll('-', '.')} 백업',
+        '운동한 날 ${days.length}일',
+        '인바디 ${count('body')}회',
+        '물 기록 ${count('water')}일',
+        '직접 만든 종목 ${count('customExercises')}개',
+        '내 글 ${count('posts')}개',
+      ].join(' · ');
+      return (data: d, summary: summary, error: null);
+    } catch (_) {
+      return (data: null, summary: null, error: notBackup);
+    }
+  }
+
+  /// 백업 내용으로 바꾼다. 형식이 틀리면 아무것도 바꾸지 않고 false.
+  bool importBackup(Map<String, dynamic> data) {
+    final merged = Map<String, dynamic>.from(data)
+      ..['bodyPhotos'] = Map<String, String>.from(bodyPhotos)
+      ..['gearReports'] = Map<String, bool>.from(gearReports)
+      ..['uploadedLocal'] = _uploadedLocal;
+    try {
+      _restore(jsonDecode(jsonEncode(merged)) as Map<String, dynamic>);
+    } catch (e) {
+      debugPrint('백업을 불러오지 못했어요: $e');
+      return false;
+    }
+    notifyListeners();
+    return true;
+  }
+
   /// 전부 파싱에 성공한 뒤에만 반영한다 (일부만 복원된 어중간한 상태 방지).
   void _restore(Map<String, dynamic> j) {
     if (j['schema'] != _schema) throw FormatException('알 수 없는 저장 형식: ${j['schema']}');
