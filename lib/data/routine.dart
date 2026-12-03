@@ -190,7 +190,7 @@ RoutinePlan _strengthPlan(String goal, int freq, {required bool home, RoutineSpl
         ];
         var minutes = moves.length * sets * _minutesPerSet;
         if (goal == goalNames[1]) {
-          moves.add(RoutineMove(home ? '제자리 걷기·뛰기' : '빠르게 걷기', '15분', BodyPart.cardio));
+          moves.add(RoutineMove(home ? '제자리 걷기·뛰기' : '빠르게 걷기', '15분', BodyPart.cardio, id: 'walking'));
           minutes += 15;
         }
         return RoutineDay(d.title, moves, minutes);
@@ -214,10 +214,10 @@ RoutinePlan _cardioPlan(String goal, int freq) {
       RoutineDay(
         d.title,
         [
-          const RoutineMove('준비 걷기', '5분', BodyPart.cardio),
-          RoutineMove(d.main, '${d.minutes + extra}분', BodyPart.cardio),
+          const RoutineMove('준비 걷기', '5분', BodyPart.cardio, id: 'walking'),
+          RoutineMove(d.main, '${d.minutes + extra}분', BodyPart.cardio, id: d.main.contains('걷기') && !d.main.contains('빠르게') ? 'walking' : 'running'),
           if (goal == goalNames[0]) const RoutineMove('맨몸 스쿼트', '3세트 × 10회', BodyPart.legs, id: 'bw-squat'),
-          const RoutineMove('마무리 걷기', '5분', BodyPart.cardio),
+          const RoutineMove('마무리 걷기', '5분', BodyPart.cardio, id: 'walking'),
         ],
         d.minutes + extra + 10 + (goal == goalNames[0] ? 3 * _minutesPerSet : 0),
       ),
@@ -232,8 +232,25 @@ String routineBasis({required String goal, int? freq, int? interest}) =>
 class LogExercise {
   final String id, name, part;
   final bool bodyweight;
-  const LogExercise(this.id, this.name, this.part, {this.bodyweight = false});
+
+  /// 유산소: 한 줄이 한 번의 운동 — 시간(분)은 [SetLog.reps], 거리(km, 선택)는 [SetLog.kg]에 담는다.
+  /// 볼륨·최고 기록·신기록에는 넣지 않는다.
+  final bool cardio;
+  const LogExercise(this.id, this.name, this.part, {this.bodyweight = false, this.cardio = false});
 }
+
+const cardioPart = '유산소';
+
+/// 기본 유산소 종목 (id는 저장 키 — 바꾸지 않는다). 루틴의 달리기·걷기는 running·walking으로 이어진다.
+const _cardio = [
+  (id: 'running', name: '달리기'),
+  (id: 'walking', name: '걷기'),
+  (id: 'treadmill', name: '러닝머신'),
+  (id: 'indoor-bike', name: '실내 사이클'),
+  (id: 'elliptical', name: '일립티컬'),
+  (id: 'rowing-machine', name: '로잉머신'),
+  (id: 'stair-climber', name: '천국의 계단'),
+];
 
 const defaultLogExercise = 'lat-pulldown';
 
@@ -251,6 +268,7 @@ final List<LogExercise> logExercises = () {
       if (e.needs.length == 1 && !ids.contains(e.id)) LogExercise(e.id, e.name, e.part),
     for (final e in _home.entries)
       for (final p in e.value) LogExercise(p.id, p.name, e.key.label, bodyweight: true),
+    for (final c in _cardio) LogExercise(c.id, c.name, cardioPart, cardio: true),
   ];
 }();
 

@@ -115,6 +115,7 @@ class ProgressSection extends StatelessWidget {
     final bests = bestRecords(log, now).take(3).toList();
     final total = totalRecords(log);
     final up = change != null && change >= 0;
+    final cardio = cardioWeek(log, now);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const ProgHead('📈 내 운동 기록', 'My Progress', '내가 체크한 세트로 계산한 볼륨과 최고 기록이에요.'),
@@ -168,6 +169,14 @@ class ProgressSection extends StatelessWidget {
             const Spacer(),
             Text('이번주', style: F.inter(size: 8, color: C.textFaint)),
           ]),
+          if (cardio.minutes > 0) ...[
+            const SizedBox(height: 12),
+            Row(children: [
+              Text('🏃 이번 주 유산소', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
+              const Spacer(),
+              Text(cardioTotalLabel(cardio), style: F.inter(size: 11.5, color: C.goldBright, w: FontWeight.w500)),
+            ]),
+          ],
         ]),
       ),
       if (bests.isEmpty)

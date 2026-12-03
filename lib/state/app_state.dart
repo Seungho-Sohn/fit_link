@@ -417,13 +417,15 @@ class AppState extends ChangeNotifier {
   }
 
   /// 직접 종목 만들기. 이름이 잘못됐으면 null (안내는 [customNameError]).
-  LogExercise? addCustomExercise(String name, String part, {required bool bodyweight}) {
-    if (customNameError(name) != null || !customParts.contains(part)) return null;
+  /// [cardio]면 부위는 '유산소'로 정해지고 시간·거리로 기록한다.
+  LogExercise? addCustomExercise(String name, String part, {required bool bodyweight, bool cardio = false}) {
+    if (cardio) (part, bodyweight) = (cardioPart, false);
+    if (customNameError(name) != null || !(cardio || customParts.contains(part))) return null;
     var n = now().millisecondsSinceEpoch;
     while (isLogExercise('custom-$n')) {
       n++;
     }
-    final e = LogExercise('custom-$n', name.trim(), part, bodyweight: bodyweight);
+    final e = LogExercise('custom-$n', name.trim(), part, bodyweight: bodyweight, cardio: cardio);
     customLogExercises.add(e);
     logExercise = e.id;
     notifyListeners();
@@ -544,7 +546,7 @@ class AppState extends ChangeNotifier {
         'uploadedLocal': _uploadedLocal,
         'myChains': myChains.toList(),
         'logExercise': logExercise,
-        'customExercises': [for (final e in customLogExercises) {'id': e.id, 'name': e.name, 'part': e.part, 'bodyweight': e.bodyweight}],
+        'customExercises': [for (final e in customLogExercises) {'id': e.id, 'name': e.name, 'part': e.part, 'bodyweight': e.bodyweight, if (e.cardio) 'cardio': true}],
         'water': waterLog,
         'workouts': {
           for (final e in workoutLog.entries)
@@ -584,11 +586,11 @@ class AppState extends ChangeNotifier {
     final custom = <LogExercise>[];
     for (final c in j['customExercises'] as List? ?? const []) {
       final m = c as Map;
-      final id = m['id'], name = m['name'], part = m['part'], bw = m['bodyweight'];
-      if (id is! String || !customIdPattern.hasMatch(id) || name is! String || part is! String || bw is! bool) continue;
-      if (!customParts.contains(part) || name.trim().isEmpty || name.trim().length > customNameMax) continue;
+      final id = m['id'], name = m['name'], part = m['part'], bw = m['bodyweight'], cardio = m['cardio'] ?? false; // cardio: 2.7.0 이하엔 없음
+      if (id is! String || !customIdPattern.hasMatch(id) || name is! String || part is! String || bw is! bool || cardio is! bool) continue;
+      if (!(cardio ? part == cardioPart && !bw : customParts.contains(part)) || name.trim().isEmpty || name.trim().length > customNameMax) continue;
       if (logExercises.any((e) => e.name == name.trim()) || custom.any((e) => e.id == id || e.name == name.trim())) continue;
-      custom.add(LogExercise(id, name.trim(), part, bodyweight: bw));
+      custom.add(LogExercise(id, name.trim(), part, bodyweight: bw, cardio: cardio));
     }
     bool knownExercise(Object? id) => isLogExercise(id) || custom.any((e) => e.id == id);
     // 마지막으로 고른 종목: 2.2.0 이하 저장본에는 없다. 사라진 종목이면 기본값

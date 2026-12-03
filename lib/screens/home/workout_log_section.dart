@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../data/routine.dart';
 import '../../data/workout.dart';
+import '../../data/workout_stats.dart';
 import '../../state/app_state.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
@@ -104,7 +105,7 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
                 const SizedBox(height: 14),
               ]);
           List<Widget> groups(String kind, bool bodyweight) {
-            final list = logExercises.where((e) => e.bodyweight == bodyweight).toList();
+            final list = logExercises.where((e) => e.bodyweight == bodyweight && !e.cardio).toList();
             return [
               for (final part in {for (final e in list) e.part}) group('$kind · $part', [for (final e in list) if (e.part == part) e]),
             ];
@@ -150,6 +151,7 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
               const SizedBox(height: 14),
               ...groups('웨이트', false),
               ...groups('맨몸', true),
+              group(cardioPart, [for (final e in logExercises) if (e.cardio) e]),
             ]),
           );
         },
@@ -159,7 +161,7 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
   void _createExercise() {
     final name = TextEditingController();
     var part = customParts.first;
-    var bodyweight = false;
+    var mode = 0; // 0 무게 × 횟수 · 1 횟수만 · 2 시간·거리(유산소)
     String? error;
     showGoldSheet<void>(
       context,
@@ -185,31 +187,34 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
             ),
           ),
           const SizedBox(height: 10),
-          Text('부위', style: F.inter(size: 11, color: C.textDim)),
-          const SizedBox(height: 6),
-          Wrap(runSpacing: 4, children: [
-            for (final p in customParts)
-              TapArea(
-                label: '부위 $p',
-                selected: p == part,
-                minSize: 36,
-                onTap: () => setS(() => part = p),
-                child: IgnorePointer(child: SelChip(p, on: p == part, onTap: () {})),
-              ),
-          ]),
-          const SizedBox(height: 14),
           Text('기록 방식', style: F.inter(size: 11, color: C.textDim)),
           const SizedBox(height: 6),
           Wrap(runSpacing: 4, children: [
-            for (final (bw, label) in [(false, '무게 × 횟수'), (true, '횟수만 (맨몸)')])
+            for (final (m, label) in [(0, '무게 × 횟수'), (1, '횟수만 (맨몸)'), (2, '시간 · 거리 (유산소)')])
               TapArea(
                 label: label,
-                selected: bodyweight == bw,
+                selected: mode == m,
                 minSize: 36,
-                onTap: () => setS(() => bodyweight = bw),
-                child: IgnorePointer(child: SelChip(label, on: bodyweight == bw, onTap: () {})),
+                onTap: () => setS(() => mode = m),
+                child: IgnorePointer(child: SelChip(label, on: mode == m, onTap: () {})),
               ),
           ]),
+          const SizedBox(height: 14),
+          Text('부위', style: F.inter(size: 11, color: C.textDim)),
+          const SizedBox(height: 6),
+          if (mode == 2)
+            Text('유산소 — 근육 밸런스에는 세지 않아요', style: F.inter(size: 10.5, color: C.textFaint))
+          else
+            Wrap(runSpacing: 4, children: [
+              for (final p in customParts)
+                TapArea(
+                  label: '부위 $p',
+                  selected: p == part,
+                  minSize: 36,
+                  onTap: () => setS(() => part = p),
+                  child: IgnorePointer(child: SelChip(p, on: p == part, onTap: () {})),
+                ),
+            ]),
         ]),
       ),
       foot: (ctx, setS) => GoldButton('만들고 기록하기', onTap: () {
@@ -218,7 +223,7 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
           setS(() => error = err);
           return;
         }
-        final e = _s.addCustomExercise(name.text, part, bodyweight: bodyweight);
+        final e = _s.addCustomExercise(name.text, part, bodyweight: mode == 1, cardio: mode == 2);
         Navigator.pop(ctx);
         if (e != null) {
           setState(() {});
@@ -270,7 +275,9 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
             key: ValueKey(exercise.id),
             exercise: exercise,
             day: day,
-            onDone: () => startRest(90),
+            onDone: () {
+              if (!exercise.cardio) startRest(90); // 유산소는 휴식 타이머 없이
+            },
             onUndone: skipRest,
             onChanged: () => setState(() {}), // 위쪽 칩의 완료 세트 수
           ),
@@ -302,18 +309,21 @@ class _SetTable extends StatefulWidget {
 class _SetTableState extends State<_SetTable> {
   LogExercise get ex => widget.exercise;
   late final List<SetLog> prev = _s.previousSets(ex.id, widget.day);
-  late final double? bestKg = ex.bodyweight ? null : _s.bestBefore(ex.id, widget.day);
+  late final double? bestKg = ex.bodyweight || ex.cardio ? null : _s.bestBefore(ex.id, widget.day);
   late final int? bestReps = ex.bodyweight ? _s.bestRepsBefore(ex.id, widget.day) : null;
+  bool get _cardio => ex.cardio;
+  bool get _needKg => !ex.bodyweight && !ex.cardio; // 유산소 거리는 적지 않아도 된다
   late final List<_SetRow> rows = [for (final s in _s.setsOn(ex.id, widget.day) ?? _start()) _SetRow(s)];
 
   /// 오늘 기록이 없을 때 처음 보여 줄 세트: 지난 기록, 없으면 목표에 맞는 세트·횟수 (무게는 비워 둔다)
   List<SetLog> _start() {
     if (prev.isNotEmpty) return [for (final p in prev) SetLog(p.kg, p.reps)];
+    if (_cardio) return const [SetLog(0, 0)];
     final (sets, reps) = setsAndReps(_s.goal, _s.freq);
     return List.filled(sets, SetLog(0, reps));
   }
 
-  SetLog _log(_SetRow r) => SetLog.parse(ex.bodyweight ? '' : r.kg.text, r.reps.text, done: r.done, needKg: !ex.bodyweight);
+  SetLog _log(_SetRow r) => SetLog.parse(ex.bodyweight ? '' : r.kg.text, r.reps.text, done: r.done, needKg: _needKg);
 
   @override
   void dispose() {
@@ -325,8 +335,8 @@ class _SetTableState extends State<_SetTable> {
   }
 
   void toggle(_SetRow r) {
-    if (!r.done && !_log(r).filled(needKg: !ex.bodyweight)) {
-      _s.toast(ex.bodyweight ? '횟수를 숫자로 입력해 주세요' : '무게와 횟수를 숫자로 입력해 주세요');
+    if (!r.done && !_log(r).filled(needKg: _needKg)) {
+      _s.toast(_cardio ? '운동한 시간(분)을 숫자로 입력해 주세요' : ex.bodyweight ? '횟수를 숫자로 입력해 주세요' : '무게와 횟수를 숫자로 입력해 주세요');
       return;
     }
     setState(() => r.done = !r.done);
@@ -358,12 +368,13 @@ class _SetTableState extends State<_SetTable> {
   }
 
   void addSet() {
-    final last = rows.isEmpty ? SetLog(0, setsAndReps(_s.goal, _s.freq).$2) : _log(rows.last);
+    final last = rows.isEmpty ? SetLog(0, _cardio ? 0 : setsAndReps(_s.goal, _s.freq).$2) : _log(rows.last);
     setState(() => rows.add(_SetRow(SetLog(last.kg, last.reps))));
     _save();
   }
 
   String get _best {
+    if (_cardio) return '이번 주 유산소 ${cardioTotalLabel(cardioWeek(_s.workoutLog, _s.now()))}';
     if (ex.bodyweight) return bestReps == null ? '첫 기록' : '이전 최고 $bestReps회';
     return bestKg == null ? '첫 기록' : '이전 최고 ${kgLabel(bestKg!)}kg';
   }
@@ -378,15 +389,15 @@ class _SetTableState extends State<_SetTable> {
         Text(_best, style: F.inter(size: 9.5, color: C.goldBright)),
       ]),
       const SizedBox(height: 15),
-      _gridRow([head('SET'), head('이전', align: TextAlign.left), if (!ex.bodyweight) head('KG'), head('회'), head('✓')], pad: const EdgeInsets.only(bottom: 9)),
+      _gridRow([head(_cardio ? '회차' : 'SET'), head('이전', align: TextAlign.left), if (!ex.bodyweight) head(_cardio ? 'KM' : 'KG'), head(_cardio ? '분' : '회'), head('✓')], pad: const EdgeInsets.only(bottom: 9)),
       for (final (i, r) in rows.indexed)
         _gridRow([
           Text('${i + 1}', textAlign: TextAlign.center, style: F.serif(size: 14, w: FontWeight.w600, color: r.done ? C.goldBright : C.textDim)),
-          _isPr(r) ? Text('PR 갱신', style: F.inter(size: 10, color: C.goldBright)) : Text(i < prev.length ? prev[i].label : '–', style: F.inter(size: 10, color: C.textFaint)),
-          if (!ex.bodyweight) _numField(r, r.kg, '${i + 1}세트 무게'),
-          _numField(r, r.reps, '${i + 1}세트 횟수'),
+          _isPr(r) ? Text('PR 갱신', style: F.inter(size: 10, color: C.goldBright)) : Text(i < prev.length ? (_cardio ? cardioLabel(prev[i]) : prev[i].label) : '–', style: F.inter(size: 10, color: C.textFaint)),
+          if (!ex.bodyweight) _numField(r, r.kg, _cardio ? '${i + 1}회차 거리(km)' : '${i + 1}세트 무게'),
+          _numField(r, r.reps, _cardio ? '${i + 1}회차 시간(분)' : '${i + 1}세트 횟수'),
           TapArea(
-            label: '${i + 1}세트 완료',
+            label: _cardio ? '${i + 1}회차 완료' : '${i + 1}세트 완료',
             selected: r.done,
             minSize: 34,
             onTap: () => toggle(r),
@@ -407,7 +418,7 @@ class _SetTableState extends State<_SetTable> {
           width: double.infinity,
           alignment: Alignment.center,
           decoration: BoxDecoration(border: Border.all(color: C.hairline)),
-          child: Text('+ 세트 추가', style: F.inter(size: 11, color: C.goldBright)),
+          child: Text(_cardio ? '+ 한 번 더 기록' : '+ 세트 추가', style: F.inter(size: 11, color: C.goldBright)),
         ),
       ),
     ]);
