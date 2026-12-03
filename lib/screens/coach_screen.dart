@@ -17,8 +17,8 @@ AppState get _s => AppState.I;
 final List<_Msg> _coachLog = [_Msg('bot', _greeting())];
 
 String _greeting() {
-  final n = streakDays(_s.workoutLog, _s.now());
-  final hello = n == 0 ? '안녕하세요 회원님 👋' : '안녕하세요 회원님 👋 $n일 연속 운동 중이에요!';
+  final n = streakWeeks(_s.workoutLog, _s.now());
+  final hello = n == 0 ? '안녕하세요 회원님 👋' : '안녕하세요 회원님 👋 $n주 연속 운동 중이에요!';
   return '$hello 운동 기록·근육 밸런스를 보고 있으니, 오늘 뭘 하면 좋을지 편하게 물어보세요.';
 }
 
