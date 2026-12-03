@@ -254,7 +254,29 @@ final List<LogExercise> logExercises = () {
   ];
 }();
 
-bool isLogExercise(Object? id) => logExercises.any((e) => e.id == id);
+/// 회원이 직접 만든 종목 (AppState가 저장·복원하며 채운다)
+final List<LogExercise> customLogExercises = [];
+
+/// 기본 종목 + 직접 만든 종목
+List<LogExercise> get allLogExercises => [...logExercises, ...customLogExercises];
+
+bool isLogExercise(Object? id) => allLogExercises.any((e) => e.id == id);
 
 LogExercise logExerciseById(String id) =>
-    logExercises.firstWhere((e) => e.id == id, orElse: () => logExercises.firstWhere((e) => e.id == defaultLogExercise));
+    allLogExercises.firstWhere((e) => e.id == id, orElse: () => logExercises.firstWhere((e) => e.id == defaultLogExercise));
+
+/// 직접 만드는 종목의 부위 (근육 밸런스는 복근·기타를 세지 않는다)
+const customParts = ['가슴', '등', '하체', '어깨', '이두', '삼두', '복근', '기타'];
+const customNameMax = 20;
+final customIdPattern = RegExp(r'^custom-\d+$');
+
+String _nameKey(String s) => s.replaceAll(RegExp(r'\s'), '').toLowerCase();
+
+/// 종목 이름 검사. 문제가 없으면 null, 있으면 안내 문구.
+String? customNameError(String name) {
+  final n = name.trim();
+  if (n.isEmpty) return '종목 이름을 적어 주세요';
+  if (n.length > customNameMax) return '이름은 $customNameMax자까지 쓸 수 있어요';
+  if (allLogExercises.any((e) => _nameKey(e.name) == _nameKey(n))) return '이미 있는 종목이에요';
+  return null;
+}

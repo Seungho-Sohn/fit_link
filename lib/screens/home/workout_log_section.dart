@@ -65,7 +65,7 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
     final ids = <String>{
       _s.logExercise,
       for (final m in plan.days[plan.dayIndex(_s.now())].moves) ?m.id,
-      for (final e in logExercises)
+      for (final e in allLogExercises)
         if (_s.doneSets(e.id, day) > 0) e.id,
     };
     return [for (final id in ids) if (isLogExercise(id)) logExerciseById(id)];
@@ -90,7 +90,7 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
   void _pickExercise() => showGoldSheet<void>(
         context,
         title: '종목 고르기',
-        body: (ctx, _) {
+        body: (ctx, setS) {
           Widget group(String title, List<LogExercise> list) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(title, style: F.inter(size: 11, color: C.textDim)),
                 const SizedBox(height: 6),
@@ -112,10 +112,121 @@ class _WorkoutLogSectionState extends State<WorkoutLogSection> {
 
           return SizedBox(
             width: double.infinity,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [...groups('웨이트', false), ...groups('맨몸', true)]),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('내가 만든 종목', style: F.inter(size: 11, color: C.textDim)),
+              const SizedBox(height: 6),
+              Wrap(runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                for (final e in customLogExercises) ...[
+                  _chip(e, () {
+                    _select(e.id);
+                    Navigator.pop(ctx);
+                  }),
+                  TapArea(
+                    label: '${e.name} 지우기',
+                    minSize: 32,
+                    onTap: () {
+                      if (_s.removeCustomExercise(e.id)) {
+                        _s.toast('"${e.name}"을(를) 지웠어요');
+                        setS(() {});
+                        setState(() {});
+                      } else {
+                        _s.toast('기록이 있는 종목은 지울 수 없어요');
+                      }
+                    },
+                    child: Text('×', style: F.inter(size: 14, color: C.textFaint)),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                TapArea(
+                  label: '종목 직접 만들기',
+                  minSize: 36,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _createExercise();
+                  },
+                  child: IgnorePointer(child: SelChip('＋ 직접 만들기', on: false, onTap: () {})),
+                ),
+              ]),
+              const SizedBox(height: 14),
+              ...groups('웨이트', false),
+              ...groups('맨몸', true),
+            ]),
           );
         },
       );
+
+  /// 목록에 없는 운동을 직접 만든다 (이름 · 부위 · 맨몸 여부)
+  void _createExercise() {
+    final name = TextEditingController();
+    var part = customParts.first;
+    var bodyweight = false;
+    String? error;
+    showGoldSheet<void>(
+      context,
+      title: '종목 직접 만들기',
+      disposables: [name],
+      body: (ctx, setS) => SizedBox(
+        width: double.infinity,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('이름', style: F.inter(size: 11, color: C.textDim)),
+          const SizedBox(height: 6),
+          TextField(
+            controller: name,
+            maxLength: customNameMax,
+            style: F.inter(size: 13),
+            onChanged: (_) => setS(() => error = null),
+            decoration: InputDecoration(
+              hintText: '예: 케이블 크런치',
+              hintStyle: F.inter(size: 12, color: C.textFaint),
+              errorText: error,
+              isDense: true,
+              enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.hairlineSoft)),
+              focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text('부위', style: F.inter(size: 11, color: C.textDim)),
+          const SizedBox(height: 6),
+          Wrap(runSpacing: 4, children: [
+            for (final p in customParts)
+              TapArea(
+                label: '부위 $p',
+                selected: p == part,
+                minSize: 36,
+                onTap: () => setS(() => part = p),
+                child: IgnorePointer(child: SelChip(p, on: p == part, onTap: () {})),
+              ),
+          ]),
+          const SizedBox(height: 14),
+          Text('기록 방식', style: F.inter(size: 11, color: C.textDim)),
+          const SizedBox(height: 6),
+          Wrap(runSpacing: 4, children: [
+            for (final (bw, label) in [(false, '무게 × 횟수'), (true, '횟수만 (맨몸)')])
+              TapArea(
+                label: label,
+                selected: bodyweight == bw,
+                minSize: 36,
+                onTap: () => setS(() => bodyweight = bw),
+                child: IgnorePointer(child: SelChip(label, on: bodyweight == bw, onTap: () {})),
+              ),
+          ]),
+        ]),
+      ),
+      foot: (ctx, setS) => GoldButton('만들고 기록하기', onTap: () {
+        final err = customNameError(name.text);
+        if (err != null) {
+          setS(() => error = err);
+          return;
+        }
+        final e = _s.addCustomExercise(name.text, part, bodyweight: bodyweight);
+        Navigator.pop(ctx);
+        if (e != null) {
+          setState(() {});
+          _s.toast('"${e.name}"을(를) 만들었어요');
+        }
+      }),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
