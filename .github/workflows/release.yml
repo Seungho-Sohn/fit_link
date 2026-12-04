@@ -61,6 +61,13 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
+      # health(Health Connect)가 compileSdk 37을 요구 — Gradle이 빌드 중에 받으면 첫 빌드가 대상을 못 찾고 실패한다
+      - name: Android SDK 37 설치
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdk" --licenses > /dev/null || true
+          "$sdk" --install "platforms;android-37.0" > /dev/null
+
       - name: APK 빌드
         # 휴대폰용(ARM)만: x86_64는 PC 에뮬레이터용이고 네이버 지도 때문에 용량이 크다
         run: flutter build apk --release --target-platform android-arm,android-arm64 --build-name=${{ steps.ver.outputs.name }} --build-number=${{ steps.ver.outputs.code }}

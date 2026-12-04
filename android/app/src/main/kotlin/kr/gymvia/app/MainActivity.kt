@@ -1,5 +1,6 @@
 package kr.gymvia.app
 
-import io.flutter.embedding.android.FlutterActivity
+// Health Connect 권한 창을 띄우려면 FlutterFragmentActivity여야 한다 (health 플러그인)
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterFragmentActivity()
