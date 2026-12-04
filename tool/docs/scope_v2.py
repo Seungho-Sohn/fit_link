@@ -121,7 +121,7 @@ NEW_X = {
     '3.8': (NEW_, 'lib/state/app_state.dart (myChains · gymsForMe) · data/gyms.csv (체인 열)',
             '현재 유지 (실제 체인·지점 데이터로 교체)', '3-2, 3-4', 'gyms.체인 · AppState.myChains', '—', '완료', 'D-018', ''),
     '11.4': (NEW_, 'lib/services/backup.dart · lib/state/app_state.dart (backupJson · readBackup · importBackup) · lib/screens/my_screen.dart',
-             '회원 로그인 후 서버 동기화로 대체·병행 (Q-24)', '3-2', 'AppState.toJson · share_plus · file_selector', '—', '완료', '', 'Q-24'),
+             '회원 로그인 후 서버 동기화로 대체·병행 (D-020, NCP)', '3-2', 'AppState.toJson · share_plus · file_selector', '—', '완료', 'D-020', ''),
     '6.5': (NEW_, '—', '조건 충족 시 소수 시험 운영 → 처리방침·약관·스토어 등급 갱신 후 공개', '3-3, 3-4, 3-6',
             '본인확인 서비스 · Firestore · 채팅', 'C-2', '미정', 'D-018', 'Q-22'),
 }
