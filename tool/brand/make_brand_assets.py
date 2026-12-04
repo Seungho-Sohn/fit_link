@@ -54,6 +54,21 @@ def square_icon(src, box, out=1024):
     return canvas, bg
 
 
+def notification_icon(icon):
+    """Android 알림 작은 아이콘: 나침반 별만 크게, 흰색 + 투명 (시스템이 알파만 써서 칠한다 — 원은 24px에서 안 보임)"""
+    s = int(1024 * 0.36 * 0.44)
+    cx, cy = 512, int(1024 * 0.375)
+    star = icon.convert('RGB').crop((cx - s // 2, cy - s // 2, cx + s // 2, cy + s // 2))
+    bg = lum(star.getpixel((2, 2)))
+    for name, px in [('mdpi', 24), ('hdpi', 36), ('xhdpi', 48), ('xxhdpi', 72), ('xxxhdpi', 96)]:
+        small = star.resize((px, px), Image.LANCZOS)
+        out = Image.new('RGBA', (px, px), (255, 255, 255, 0))
+        out.putdata([(255, 255, 255, max(0, min(255, int((lum(c) - bg - 35) * 4)))) for c in small.getdata()])
+        d = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'drawable-' + name)
+        os.makedirs(d, exist_ok=True)
+        out.save(os.path.join(d, 'ic_stat_gymvia.png'))
+
+
 def main():
     lock = Image.open(LOCKUP).convert('RGB')
     W, H = lock.size
@@ -75,6 +90,7 @@ def main():
     star.resize((48, 48), Image.LANCZOS).save(os.path.join(ROOT, 'web', 'icons', 'favicon-48.png'))
     # 안드로이드 시작 화면 가운데 아이콘
     icon.resize((288, 288), Image.LANCZOS).save(os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'drawable', 'splash_icon.png'))
+    notification_icon(icon)
 
     # 글자 로고 포함 잠금형 로고 (README 등): 왼쪽 = 밝은 배경용, 오른쪽 = 어두운 배경용
     l, t, r, b = box

@@ -56,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ..._gymPicks(),
           ..._mates(),
           ..._rewardChallenge(),
-          _nudge(),
+          const ReminderCard(),
           const NewsSection(),
           RoutineCard(loc: loc),
           WorkoutLogSection(), // const가 아니어야 루틴 설정을 바꿀 때 종목 목록도 다시 그린다
@@ -456,25 +456,4 @@ class _HomeScreenState extends State<HomeScreen> {
         TextSpan(text: v, style: F.inter(size: 10, w: FontWeight.w500)),
       ]));
 
-  String _todayRoutine() {
-    final plan = s.routine;
-    return plan.days[plan.dayIndex(s.now())].title;
-  }
-
-  Widget _nudge() => Container(
-        margin: const EdgeInsets.only(top: 16),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-        decoration: BoxDecoration(color: C.live.op(.06), border: const Border(left: BorderSide(color: C.gold, width: 2))),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('⏰', style: TextStyle(fontSize: 16)),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('SMART REMINDER', style: F.inter(size: 9, color: C.live, ls: .12, w: FontWeight.w500)),
-              const SizedBox(height: 5),
-              Text('저녁 7시, 평소 운동하시던 시간이에요. 오늘의 ${_todayRoutine()} 루틴 어떠세요?', style: F.inter(size: 11.5, w: FontWeight.w300, h: 1.5)),
-            ]),
-          ),
-        ]),
-      );
 }
