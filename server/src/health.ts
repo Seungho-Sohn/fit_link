@@ -1,0 +1,48 @@
+// GET /health — API Gateway → Cloud Functions → Cloud DB 한 번 왕복 (구축 계획서 4-13 N2).
+// 응답에 접속 정보나 오류 원문을 넣지 않는다 (DB 주소·사용자 이름이 새지 않게).
+import pg from 'pg';
+import { readDbConfig, type DbConfig } from './db.ts';
+
+export interface Http {
+  statusCode: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
+/** DB에 SELECT 1을 보내는 함수 (테스트에서 바꿔 끼움) */
+export type Ping = (config: DbConfig) => Promise<void>;
+
+export const pgPing: Ping = async (config) => {
+  const client = new pg.Client({ ...config, connectionTimeoutMillis: 5000, query_timeout: 5000, ssl: false });
+  try {
+    await client.connect();
+    await client.query('SELECT 1');
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+};
+
+const json = (statusCode: number, body: unknown): Http => ({
+  statusCode,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  body: JSON.stringify(body),
+});
+
+export async function health(params: Record<string, unknown>, ping: Ping = pgPing): Promise<Http> {
+  const { config, missing } = readDbConfig(params);
+  if (!config) return json(500, { db: 'not-configured', missing });
+  const started = Date.now();
+  try {
+    await ping(config);
+    return json(200, { db: 'ok', ms: Date.now() - started });
+  } catch (e) {
+    // 로그에는 종류만 (Cloud Functions 실행 로그) — 응답에는 원문을 넣지 않는다
+    console.error('health: db error', e instanceof Error ? e.name : typeof e);
+    return json(503, { db: 'error' });
+  }
+}
+
+/** Cloud Functions 진입점 (웹 액션) */
+export function main(params: Record<string, unknown>): Promise<Http> {
+  return health(params);
+}
