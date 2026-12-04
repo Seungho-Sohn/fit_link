@@ -508,6 +508,14 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// 워치 연동 (F-HOME-19): Health Connect 연결을 켰는지. 읽은 기록은 저장하지 않는다.
+  bool healthLinked = false;
+
+  void setHealthLinked(bool on) {
+    healthLinked = on;
+    notifyListeners();
+  }
+
   /// 운동·물 알림 설정 (F-HOME-9). 실제 예약은 services/notifications.dart가 한다.
   ReminderSettings reminders = const ReminderSettings();
 
@@ -599,6 +607,7 @@ class AppState extends ChangeNotifier {
         'body': {for (final e in bodyLog.entries) e.key: e.value.toJson()},
         'bodyPhotos': bodyPhotos,
         'reminders': reminders.toJson(),
+        'healthLinked': healthLinked,
         'workouts': {
           for (final e in workoutLog.entries)
             e.key: {for (final d in e.value.entries) d.key: [for (final s in d.value) s.toJson()]},
@@ -776,5 +785,6 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..addAll(photos);
     reminders = savedReminders;
+    healthLinked = j['healthLinked'] == true; // 2.12.0 이하 저장본에는 없다
   }
 }

@@ -17,7 +17,8 @@ plugins {
 
 android {
     namespace = "kr.gymvia.app"
-    compileSdk = flutter.compileSdkVersion
+    // health(Health Connect)의 connect-client가 API 37로 컴파일을 요구 (Flutter 기본은 36)
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -32,7 +33,8 @@ android {
         applicationId = "kr.gymvia.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Health Connect(워치 연동) 플러그인 최소 API 26 (Android 8.0)
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
