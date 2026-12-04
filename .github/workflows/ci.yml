@@ -50,6 +50,40 @@ jobs:
         with:
           path: build/web
 
+  # 서버 코드 (server/ — 네이버클라우드 Cloud Functions용, 구축 계획서 4-13)
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - run: npm ci
+
+      - name: 타입 검사
+        run: npm run check
+
+      - name: 테스트
+        run: npm test
+
+      - name: 함수 빌드
+        run: npm run build
+
+      # Cloud Functions 콘솔에 올릴 파일 (dist/index.js + package.json) — 내려받아 업로드
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gymvia-function-health
+          path: server/dist/
+          retention-days: 14
+
   deploy:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
