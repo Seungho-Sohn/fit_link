@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/body.dart';
+import '../data/reminders.dart';
 import '../data/equipment.dart';
 import '../services/gear_cloud.dart';
 import '../data/mock_data.dart';
@@ -507,6 +508,14 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /// 운동·물 알림 설정 (F-HOME-9). 실제 예약은 services/notifications.dart가 한다.
+  ReminderSettings reminders = const ReminderSettings();
+
+  void setReminders(ReminderSettings r) {
+    reminders = r;
+    notifyListeners();
+  }
+
   /// 눈바디 사진 (F-HOME-14): 날짜 → 사진 id. 사진 파일은 기기에만 있다 (services/body_photos.dart).
   final Map<String, String> bodyPhotos = {};
   static final bodyPhotoId = RegExp(r'^photo-\d+$');
@@ -589,6 +598,7 @@ class AppState extends ChangeNotifier {
         'water': waterLog,
         'body': {for (final e in bodyLog.entries) e.key: e.value.toJson()},
         'bodyPhotos': bodyPhotos,
+        'reminders': reminders.toJson(),
         'workouts': {
           for (final e in workoutLog.entries)
             e.key: {for (final d in e.value.entries) d.key: [for (final s in d.value) s.toJson()]},
@@ -704,6 +714,8 @@ class AppState extends ChangeNotifier {
       for (final e in (j['body'] as Map? ?? const {}).entries)
         if (isDayKey(e.key) && BodyRecord.fromJson(e.value) != null) e.key as String: BodyRecord.fromJson(e.value)!,
     };
+    // 알림 설정: 2.11.0 이하 저장본에는 없다. 형식이 틀리면 기본값(꺼짐)
+    final savedReminders = ReminderSettings.fromJson(j['reminders']) ?? const ReminderSettings();
     // 눈바디 사진 id: 2.9.0 이하 저장본에는 없다
     final photos = <String, String>{
       for (final e in (j['bodyPhotos'] as Map? ?? const {}).entries)
@@ -763,5 +775,6 @@ class AppState extends ChangeNotifier {
     bodyPhotos
       ..clear()
       ..addAll(photos);
+    reminders = savedReminders;
   }
 }

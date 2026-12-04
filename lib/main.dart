@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'firebase_options.dart';
+import 'services/notifications.dart';
 import 'services/gear_cloud.dart';
 import 'services/naver_map.dart';
 import 'package:flutter/services.dart';
@@ -39,6 +40,8 @@ Future<void> main() async {
   runApp(const FitLinkApp());
   // 서버 연결은 화면을 띄운 뒤 뒤에서 — 오프라인이거나 설정이 없으면 기기 저장만 쓴다
   unawaited(_connectCloud());
+  // 운동·물 알림을 저장된 설정대로 다시 건다 (앱 업데이트·시간대 변경 대비). 권한은 묻지 않는다.
+  if (AppState.I.reminders.any) unawaited(reminderScheduler.apply(AppState.I.reminders).catchError((Object e) => debugPrint('알림 예약 실패: $e')));
   unawaited(initNaverMap());
 }
 

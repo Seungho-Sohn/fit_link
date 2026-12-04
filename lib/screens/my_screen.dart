@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/badges.dart';
+import '../data/reminders.dart';
 import '../services/backup.dart';
+import 'home/reminder_card.dart';
 import '../data/workout_stats.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
@@ -84,7 +86,7 @@ class MyScreen extends StatelessWidget {
         menu('기구 인식 이력', 'Hammer Strength 외 3'),
         menu('식단 기록', '오늘 1,642kcal'),
         menu('웨어러블 연동', 'Apple Health 연결됨'),
-        menu('알림 설정', '›'),
+        menu('알림 설정', _s.reminders.any ? '${[if (_s.reminders.workout) '운동 ${daysLabel(_s.reminders.days)}', if (_s.reminders.water) '물'].join(' · ')} ›' : '꺼짐 ›', onTap: () => editReminders(context)),
         const SectHead('헬스장 운영자', top: 22),
         menu('🏢 헬스장 운영자 전용관', '보유 기구 등록 · 견적 ›', gold: true, onTap: () => _s.go(AppPage.b2b)),
         const SectHead('개인정보 · 데이터', top: 22),
