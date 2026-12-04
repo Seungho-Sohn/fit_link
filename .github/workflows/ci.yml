@@ -9,9 +9,11 @@ on:
   pull_request:
   workflow_dispatch: # Actions 탭에서 수동 실행
 
-# 같은 브랜치에 새로 push하면 이전 실행은 취소
+# PR 브랜치는 새로 push하면 이전 실행을 취소한다.
+# master는 커밋마다 따로 실행한다 — PR 두 개를 연달아 합쳤을 때 늦게 시작된 앞 커밋의 실행이
+# 최종 커밋의 실행을 취소한 일이 있었다 (2026-12-04, v2.12.0). 배포는 아래 deploy가 최신 커밋만 한다.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/master' && github.sha || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -59,6 +61,16 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    # 배포는 한 번에 하나씩, 순서대로
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     steps:
+      # 늦게 끝난 옛 커밋이 최신 웹 데모를 덮어쓰지 않도록, 지금 master 맨 위 커밋일 때만 배포
+      - id: latest
+        run: |
+          head=$(git ls-remote "https://github.com/${{ github.repository }}" refs/heads/master | cut -f1)
+          if [ "$head" = "${{ github.sha }}" ]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; else echo "master가 $head 로 바뀌어 배포를 건너뜀"; fi
       - id: deployment
+        if: steps.latest.outputs.deploy == 'true'
         uses: actions/deploy-pages@v4
