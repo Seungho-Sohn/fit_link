@@ -244,6 +244,47 @@ for d in data:  # 덧씌운 주소(#/…)에 웹 주소 붙이기
     if d['url'].startswith('#'):
         d['url'] = WEB + d['url']
 
+# ---------------- NCP 전환 반영 (D-020~D-025) — 목표 열을 네이버클라우드 상품으로 ----------------
+# [현재] 열(지금 동작)은 실제 그대로 두고, 목표 동작·인터페이스만 바꾼다.
+NCP_MAP = [
+    ('Firebase Auth', 'API 서버 로그인(JWT 토큰)'),
+    ('Claude Batch', 'CLOVA Studio'),
+    ('Claude API', 'CLOVA Studio'),
+    ('서버 Claude Haiku', '서버 NCP CLOVA Studio'),
+    ('Batch Haiku', 'CLOVA Studio'),
+    ('Claude Haiku', 'NCP CLOVA Studio'),
+    ('Cloud Storage', 'Object Storage'),
+    ('Firestore', 'Cloud DB'),
+    ('Cloud DB workouts', 'Cloud DB workout_sets (동의한 회원)'),
+    ('서버 askCoach 함수', '서버 API /coach/ask'),
+    ('askCoach 함수', 'API /coach/ask'),
+    ('recognizeGear 함수', 'API /recognize/gear'),
+    ('recognizeFood 함수', 'API /recognize/food'),
+    ('verifyBusiness 함수', 'API /business/verify'),
+    ('submitQuote 함수', 'API /quotes'),
+]
+NCP_ROW = {
+    '1.3': dict(target='익명 토큰(API 서버) → 카카오·이메일 계정 연결 (N3·N5)', iface='[현재] Firebase Auth 익명 → API 서버 로그인(JWT 토큰)', dec='D-004, D-023'),
+    '3.6.4': dict(iface='[현재] Firestore gear_reports → Cloud DB gear_reports (N4 한 번에 이전, D-023)', dec='D-005, D-006, D-023',
+                  note='Firebase 무료 한도 안 · N4에서 NCP로 옮긴 뒤 Firebase 종료'),
+    '12.7': dict(dec='D-023'),
+}
+for d in data:
+    if d['lv'] == 1 or d['stage'] in ('보류', '범위 제외'):
+        continue
+    for k in ('target', 'iface'):
+        if d[k].startswith('[현재]'):
+            continue
+        for a, b in NCP_MAP:
+            d[k] = d[k].replace(a, b)
+    if 'D-008' in d['dec'] and 'CLOVA' in d['iface'] + d['target']:
+        d['dec'] = d['dec'].replace('D-008', 'D-008, D-024')
+    num = d['num']
+    if num in NCP_ROW:
+        d.update(NCP_ROW[num])
+    elif d['stage'] != '완료' and 'Cloud DB' in d['iface'] and 'D-023' not in d['dec']:
+        d['dec'] = (d['dec'] + ', D-023') if d['dec'] else 'D-023'
+
 ids = [d['id'] for d in data]
 assert len(ids) == len(set(ids)), 'ID 중복'
 assert all(d['stage'] in STAGES for d in data if d['lv'] > 1), [d['num'] for d in data if d['lv'] > 1 and d['stage'] not in STAGES]
@@ -288,7 +329,7 @@ COLS = [  # (머리글, 키, 너비, 묶음)
 ]
 NC = len(COLS)
 KEYCOL = {k: get_column_letter(i + 1) for i, (_, k, _, _) in enumerate(COLS)}
-ws['A1'] = 'GYMVIA-5 기능 추적표 r2 — 짐비아 2.13.0 기준 · 기능 ID 하나로 원본 · 현재 · 목표 · 설계 · 비용 · 단계 · 결정 · 테스트 연결 (2026-12-03)'
+ws['A1'] = 'GYMVIA-5 기능 추적표 r2 — 짐비아 2.13.0 기준 · 기능 ID 하나로 원본 · 현재 · 목표 · 설계 · 비용 · 단계 · 결정 · 테스트 연결 (2026-12-07 · 목표는 네이버클라우드 기준, D-020~D-025)'
 ws['A1'].font = f(13, True)
 ws['A2'] = '수준 1 = 영역, 2 = 화면·단계, 3 = 세부 동작 · 왼쪽 [1][2][3] 버튼으로 접고 펼치기 · 상태·단계는 목록에서 선택 → 요약·점검 시트 자동 재계산 · 각 열의 뜻은 "범례" 시트'
 ws['A2'].font = f(9, color='666666')
@@ -435,7 +476,7 @@ c0 = n + 3
 sm.cell(c0 - 1, 1, '비용 항목별 관련 기능 수').font = f(11, True)
 head_row(sm, c0, ['비용 항목 (4번 1장)', '관련 기능 수'], [26, 10])
 COSTS = [
-    ('C-1', 'AI 사용료 (Claude API)'), ('C-2', '서버 (Firebase Blaze)'), ('C-3', 'PG 결제 계약'), ('C-4', '결제 수수료'),
+    ('C-1', 'AI 사용료 (NCP CLOVA, D-024)'), ('C-2', '서버 (Firebase → NCP, D-020)'), ('C-3', 'PG 결제 계약'), ('C-4', '결제 수수료'),
     ('C-5', '사업자등록 · 통신판매업 신고'), ('C-6', 'Google Play 개발자 등록'), ('C-7', 'Apple 개발자 등록 (선택)'),
     ('C-8', '지도 제공 업체'), ('C-9', '인바디 데이터 연동 API'), ('C-10', '기사 콘텐츠 제휴'), ('C-11', '택배 배송 조회 API'),
     ('C-12', '무료로 해결되는 항목'),
@@ -525,15 +566,15 @@ dl['A1'] = '문서 목록 — 짐비아(GYMVIA) 문서 체계 5종 (최신 판)'
 dl['A1'].font = f(13, True)
 head_row(dl, 3, ['번호', '문서', '시점', '파일명 (docs/)', '판', '상태', '마지막 갱신', '담당', '원천 자료 (기존 파일)'], [6, 22, 12, 40, 8, 10, 12, 14, 60])
 DOCS = [
-    ('1', '서비스·기능 정의서', '[기준선]', 'GYMVIA-1_서비스기능정의서_r2.docx', 'r2', '작성 완료', '2026-11-25', '책임자',
+    ('1', '서비스·기능 정의서', '[기준선]', 'GYMVIA-1_서비스기능정의서_r2.docx', 'r2', '작성 완료', '2026-12-07', '책임자',
      'FIT_LINK_prototype.html, 범위 조정안(2026-11-21), 이 추적표, README 대응표'),
-    ('2', '버전 보고서', '[현재]', 'GYMVIA-2_버전보고서_v2.13.0.docx', 'v2.13.0', '작성 완료', '2026-12-03', '릴리스 담당',
+    ('2', '버전 보고서', '[현재]', 'GYMVIA-2_버전보고서_v2.13.0.docx', 'v2.13.0', '작성 완료', '2026-12-07', '릴리스 담당',
      '이전 판 v2.12.0 · v2.11.0 · v2.10.0 · v2.9.0 · v2.8.0 · v2.7.0 · v2.6.0 · v2.5.0 · v2.4.1 · v2.4.0 · v2.3.0 · v2.2.0 · v2.1.0 · v2.0.2 · v2.0.1 · v2.0.0 · FITLINK-2 v1.0.3(_보관), 이 추적표 "요약" 시트, GitHub Releases'),
-    ('3', '시스템 설계서', '[현재→목표]', 'GYMVIA-3_시스템설계서_r2.docx', 'r2', '작성 완료', '2026-11-25', '개발',
-     '이전 판 FITLINK-3 r1(_보관), CLAUDE.md, data/README.md, firestore.rules'),
-    ('4', '구축 계획서', '[목표]', 'GYMVIA-4_구축계획서_r2.docx', 'r2', '작성 완료', '2026-11-25', '책임자',
+    ('3', '시스템 설계서', '[현재→목표]', 'GYMVIA-3_시스템설계서_r2.docx', 'r2', '작성 완료', '2026-12-07', '개발',
+     '이전 판 FITLINK-3 r1(_보관), CLAUDE.md, data/README.md, firestore.rules, server/ (NCP 서버 코드) — 목표 구조는 NCP (D-020~D-025)'),
+    ('4', '구축 계획서', '[목표]', 'GYMVIA-4_구축계획서_r2.docx', 'r2', '작성 완료', '2026-12-07', '책임자',
      '이전 판 FITLINK-4 r1(_보관), 범위조정 영향보고서·네이버클라우드 전환방안(2026-11-21, _보관)'),
-    ('5', '기능 추적표', '공통', 'GYMVIA-5_기능추적표_r2.xlsx', 'r2', '작성 완료', '2026-11-25', '개발',
+    ('5', '기능 추적표', '공통', 'GYMVIA-5_기능추적표_r2.xlsx', 'r2', '작성 완료', '2026-12-07', '개발',
      'FITLINK-5 r1 (152행) + 범위 조정안 넣기/빼기 + 신규 3행'),
 ]
 for i, row in enumerate(DOCS):
