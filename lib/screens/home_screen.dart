@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../data/gym_pick.dart';
+import '../data/meals.dart';
+import '../data/mock_data.dart' show comma;
 import '../data/workout_stats.dart';
 import '../services/location.dart';
 import '../state/app_state.dart';
@@ -94,32 +96,51 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _goalCard() => Box(
-        border: C.hairline,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        child: Row(children: [
-          Ring(
-            size: 66,
-            stroke: 3,
-            segments: const [MapEntry(.62, C.goldBright)],
-            track: C.goldA(.12),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('1,642', style: F.serif(size: 17, color: C.goldBright)),
-              Text('/2,200', style: F.inter(size: 7.5, color: C.textFaint, ls: .1)),
-            ]),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('목표 · ${s.goal}'.toUpperCase(), style: F.inter(size: 9.5, color: C.gold, ls: .16)),
-              const SizedBox(height: 5),
-              Text('오늘 목표까지 558kcal', style: F.inter(size: 14, w: FontWeight.w500)),
-              const SizedBox(height: 4),
-              Text('단백질 104g 섭취 · 목표의 74%', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
-            ]),
-          ),
-        ]),
-      );
+  /// 오늘 목표 카드 (F-HOME-2) — 칼로리 탭에 적은 오늘 식단과 하루 목표로 계산. 누르면 오늘의 식단으로
+  Widget _goalCard() {
+    final t = s.mealTotalsToday;
+    final g = s.nutrition;
+    final left = g.kcal - t.kcal;
+    final ratio = g.kcal == 0 ? 0.0 : t.kcal / g.kcal;
+    final pct = g.protein == 0 ? 0 : (t.protein / g.protein * 100).round();
+    return Box(
+      onTap: () => s.go(AppPage.cal),
+      border: C.hairline,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      child: Row(children: [
+        Ring(
+          size: 66,
+          stroke: 3,
+          segments: [MapEntry(ratio.clamp(0.0, 1.0), ratio > 1 ? C.cHigh : C.goldBright)],
+          track: C.goldA(.12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(comma(t.kcal), style: F.serif(size: 17, color: C.goldBright)),
+            Text('/${comma(g.kcal)}', style: F.inter(size: 7.5, color: C.textFaint, ls: .1)),
+          ]),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('목표 · ${s.goal}'.toUpperCase(), style: F.inter(size: 9.5, color: C.gold, ls: .16)),
+            const SizedBox(height: 5),
+            Text(
+              t.kcal == 0
+                  ? '오늘 먹은 음식을 기록해 보세요'
+                  : left >= 0
+                      ? '오늘 목표까지 ${comma(left)}kcal'
+                      : '목표보다 ${comma(-left)}kcal 많아요',
+              style: F.inter(size: 14, w: FontWeight.w500),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              t.kcal == 0 ? '하루 ${comma(g.kcal)}kcal · 단백질 ${g.protein}g 목표' : '단백질 ${gramLabel(t.protein)}g 섭취 · 목표의 $pct%',
+              style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
 
   Widget _heroScan() {
     Widget step(String ic, String l, {bool match = false}) => Expanded(

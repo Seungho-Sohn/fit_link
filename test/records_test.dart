@@ -173,12 +173,7 @@ void main() {
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
     Future<void> openToday() async {
-      await open(t, const CalorieScreen());
-      for (final b in ['사진으로 계산하기', '칼로리 결과 보기', '오늘 식단에 기록']) {
-        await t.tap(find.text(b));
-        await t.pump();
-        await t.pump(const Duration(seconds: 4));
-      }
+      await open(t, const CalorieScreen()); // 처음 화면이 오늘의 식단
     }
 
     await openToday();

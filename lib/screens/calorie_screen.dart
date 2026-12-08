@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../data/meals.dart';
+import '../data/mock_data.dart' show comma;
+import '../data/workout.dart' show dayKey;
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -10,7 +13,8 @@ class CalorieScreen extends StatefulWidget {
 }
 
 class _CalorieScreenState extends State<CalorieScreen> {
-  int step = 1;
+  // 4 = 오늘의 식단(실제 기록). 1~3은 사진 인식 데모 (F-CAL-2, 기록에 더하지 않음)
+  int step = 4;
   int get water => s.waterToday;
   AppState get s => AppState.I;
 
@@ -38,8 +42,8 @@ class _CalorieScreenState extends State<CalorieScreen> {
         return _today();
       default:
         return ScreenFrame(
-          header: const StepTitle(eyebrow: '01 · Food Scan', title: '음식 사진을 올려주세요', desc: '한 접시를 위에서 담으면 음식 종류와 양을 더 정확히 추정합니다.'),
-          footer: [GoldButton('사진으로 계산하기', onTap: () => go(2))],
+          header: StepTitle(eyebrow: '← 오늘의 식단', onBack: () => go(4), title: '음식 사진을 올려주세요', desc: '사진 인식은 아직 데모예요 — 결과는 기록에 더해지지 않아요.'),
+          footer: [GoldButton('사진으로 계산하기 (데모)', upper: false, onTap: () => go(2))],
           children: [
             DropZone('음식 사진 선택 또는 촬영', onTap: () => go(2)),
             const SizedBox(height: 16),
@@ -86,7 +90,7 @@ class _CalorieScreenState extends State<CalorieScreen> {
 
   Widget _result() => ScreenFrame(
         header: const StepTitle(eyebrow: '03 · Result', title: '총 칼로리를 계산했어요', desc: '인식된 음식 4가지의 영양성분을 합산했습니다.'),
-        footer: [GoldButton('오늘 식단에 기록', onTap: () => go(4)), GoldButton('다시 촬영하기', ghost: true, margin: const EdgeInsets.only(top: 10), onTap: () => go(1))],
+        footer: [GoldButton('오늘의 식단 보기', upper: false, onTap: () => go(4)), GoldButton('다시 촬영하기', ghost: true, margin: const EdgeInsets.only(top: 10), onTap: () => go(1))],
         children: [
           Box(
             border: C.hairline,
@@ -124,12 +128,20 @@ class _CalorieScreenState extends State<CalorieScreen> {
           _food('🥩', '제육볶음', '1인분 · 150g', '245'),
           _food('🥬', '상추·쌈채소', '1접시 · 60g', '15'),
           Container(decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.hairlineSoft))), child: _food('🍲', '된장국', '1그릇 · 200g', '72')),
-          const HintCard('오늘 목표까지 858kcal.', '이 식사를 기록하면 목표 대비 자동으로 반영됩니다.', top: 16),
+          const HintCard('데모 결과예요.', '사진 인식은 준비 중이라 이 결과는 기록에 더하지 않아요. 오늘의 식단에서 "＋ 식사 기록하기"로 직접 적어 주세요.', top: 16),
         ],
       );
 
-  Widget _today() {
-    Widget mt(String l, double v, String val, String goal, Color c) => Padding(
+  Widget _today() => ListenableBuilder(listenable: s, builder: (context, _) => _todayBody(context));
+
+  Widget _todayBody(BuildContext context) {
+    final meals = s.mealsToday;
+    final t = mealTotals(meals);
+    final g = s.nutrition;
+    final left = g.kcal - t.kcal;
+    final ratio = g.kcal == 0 ? 0.0 : t.kcal / g.kcal;
+
+    Widget mt(String l, double v, double goal, Color c) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 9),
           child: Row(children: [
             SizedBox(width: 58, child: Text(l, style: F.inter(size: 11, color: C.textDim))),
@@ -139,72 +151,105 @@ class _CalorieScreenState extends State<CalorieScreen> {
                 height: 7,
                 decoration: BoxDecoration(color: C.panel, border: Border.all(color: C.hairlineSoft)),
                 alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(widthFactor: v, child: Container(color: c)),
+                child: FractionallySizedBox(widthFactor: goal <= 0 ? 0 : (v / goal).clamp(0.0, 1.0), child: Container(color: c)),
               ),
             ),
             const SizedBox(width: 11),
             SizedBox(
-              width: 78,
-              child: Text.rich(TextSpan(children: [TextSpan(text: val, style: F.inter(size: 10.5)), TextSpan(text: ' / $goal', style: F.inter(size: 10.5, color: C.textDim))]), textAlign: TextAlign.right),
+              width: 84,
+              child: Text.rich(TextSpan(children: [TextSpan(text: gramLabel(v), style: F.inter(size: 10.5)), TextSpan(text: ' / ${goal.round()}g', style: F.inter(size: 10.5, color: C.textDim))]),
+                  textAlign: TextAlign.right),
             ),
           ]),
         );
-    Widget log(String t, String em, String n, String m, String kc) => Divided(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
-          child: Row(children: [
-            SizedBox(width: 44, child: Text(t, style: F.inter(size: 9, color: C.gold, ls: .08))),
-            const SizedBox(width: 12),
-            SizedBox(width: 26, child: Text(em, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18))),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(n, style: F.inter(size: 12)),
-                const SizedBox(height: 2),
-                Text(m, style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300)),
-              ]),
-            ),
-            Text(kc, style: F.inter(size: 12, color: C.goldBright, w: FontWeight.w500)),
-          ]),
-        );
-    Widget dm(String k, String v, Color c) => Expanded(
+    Widget dm(String k, double v, Color c) => Expanded(
           child: Container(
             color: C.hairlineSoft,
             padding: const EdgeInsets.all(.5),
             child: Container(
               color: C.charcoal,
               padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 8),
-              child: Column(children: [Text(k, style: F.inter(size: 9, color: C.textFaint, ls: .08)), const SizedBox(height: 5), Text(v, style: F.inter(size: 14, w: FontWeight.w500, color: c))]),
+              child: Column(children: [Text(k, style: F.inter(size: 9, color: C.textFaint, ls: .08)), const SizedBox(height: 5), Text('${gramLabel(v)}g', style: F.inter(size: 14, w: FontWeight.w500, color: c))]),
             ),
+          ),
+        );
+    Widget log(Meal m) => TapArea(
+          label: '${m.slot} ${m.name} ${m.kcal}킬로칼로리, 고치기',
+          onTap: () => editMeal(context, meal: m),
+          child: Divided(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
+            child: Row(children: [
+              SizedBox(width: 44, child: Text(m.slot, style: F.inter(size: 9, color: C.gold, ls: .08))),
+              const SizedBox(width: 12),
+              SizedBox(width: 26, child: Text(mealSlotIcons[m.slot] ?? '🍽', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18))),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(m.name, style: F.inter(size: 12)),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      if (m.carb != null) '탄 ${gramLabel(m.carb!)}g',
+                      if (m.protein != null) '단 ${gramLabel(m.protein!)}g',
+                      if (m.fat != null) '지 ${gramLabel(m.fat!)}g',
+                    ].join(' · ').ifEmpty('영양소 미입력'),
+                    style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300),
+                  ),
+                ]),
+              ),
+              Text(comma(m.kcal), style: F.inter(size: 12, color: C.goldBright, w: FontWeight.w500)),
+            ]),
           ),
         );
 
     return ScreenFrame(
-      header: const StepTitle(eyebrow: '04 · Today', title: '오늘의 식단', desc: '기록된 식사를 목표 칼로리와 비교해 보여줍니다.'),
-      footer: [GoldButton('다른 음식 촬영하기', onTap: () => go(1))],
+      header: const StepTitle(eyebrow: '04 · Today', title: '오늘의 식단', desc: '먹은 음식을 적으면 목표 칼로리와 비교해 보여줍니다.'),
+      footer: [
+        GoldButton('＋ 식사 기록하기', upper: false, onTap: () => editMeal(context)),
+        GoldButton('사진으로 계산하기 (데모)', ghost: true, upper: false, margin: const EdgeInsets.only(top: 10), onTap: () => go(1)),
+      ],
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 6, bottom: 18),
           child: Center(
-            child: Ring(
-              size: 150,
-              stroke: 5,
-              segments: const [MapEntry(.62, C.goldBright), MapEntry(.12, C.goldDim)],
-              track: C.goldA(.12),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text('1,642', style: F.serif(size: 34, w: FontWeight.w600, color: C.goldBright, h: 1)),
-                const SizedBox(height: 6),
-                Text('/ 2,200 KCAL', style: F.inter(size: 9.5, color: C.textFaint, ls: .1)),
-                const SizedBox(height: 3),
-                Text('목표까지 558kcal', style: F.inter(size: 10, color: C.textDim)),
-              ]),
+            child: Semantics(
+              label: '오늘 ${t.kcal}킬로칼로리, 목표 ${g.kcal}킬로칼로리',
+              excludeSemantics: true,
+              child: Ring(
+                size: 150,
+                stroke: 5,
+                segments: [MapEntry(ratio.clamp(0.0, 1.0), ratio > 1 ? C.cHigh : C.goldBright)],
+                track: C.goldA(.12),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(comma(t.kcal), style: F.serif(size: 34, w: FontWeight.w600, color: C.goldBright, h: 1)),
+                  const SizedBox(height: 6),
+                  Text('/ ${comma(g.kcal)} KCAL', style: F.inter(size: 9.5, color: C.textFaint, ls: .1)),
+                  const SizedBox(height: 3),
+                  Text(left >= 0 ? '목표까지 ${comma(left)}kcal' : '목표보다 ${comma(-left)}kcal 많아요', style: F.inter(size: 10, color: C.textDim)),
+                ]),
+              ),
             ),
           ),
         ),
-        Row(children: [dm('탄수화물', '198g', C.carb), dm('단백질', '104g', C.protein), dm('지방', '52g', C.fat)]),
-        Padding(padding: const EdgeInsets.only(top: 20, bottom: 6), child: Text('영양 목표 · 목표 대비', style: F.inter(size: 12, w: FontWeight.w500, ls: .04))),
-        mt('단백질', .69, '104', '150g', const Color(0xFF8FB98A)),
-        mt('탄수화물', .79, '198', '250g', C.goldBright),
-        mt('지방', .79, '52', '66g', const Color(0xFFD8A05A)),
+        Row(children: [dm('탄수화물', t.carb, C.carb), dm('단백질', t.protein, C.protein), dm('지방', t.fat, C.fat)]),
+        Padding(
+          padding: const EdgeInsets.only(top: 20, bottom: 6),
+          child: Row(children: [
+            Expanded(child: Text('영양 목표 · 목표 대비', style: F.inter(size: 12, w: FontWeight.w500, ls: .04))),
+            TapArea(
+              label: '하루 목표 바꾸기',
+              minSize: 36,
+              alignment: Alignment.centerRight,
+              onTap: () => editKcalGoal(context),
+              child: Text('목표 바꾸기', style: F.inter(size: 10.5, color: C.goldBright)),
+            ),
+          ]),
+        ),
+        Text('하루 ${comma(g.kcal)}kcal · ${g.source.label}', style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300)),
+        const SizedBox(height: 4),
+        mt('단백질', t.protein, g.protein.toDouble(), const Color(0xFF8FB98A)),
+        mt('탄수화물', t.carb, g.carb.toDouble(), C.goldBright),
+        mt('지방', t.fat, g.fat.toDouble(), const Color(0xFFD8A05A)),
         Box(
           margin: const EdgeInsets.only(top: 16),
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
@@ -221,10 +266,7 @@ class _CalorieScreenState extends State<CalorieScreen> {
               for (int i = 0; i < 8; i++)
                 Expanded(
                   child: TapArea(
-                    onTap: () {
-                      s.setWater(water == i + 1 ? i : i + 1);
-                      setState(() {});
-                    },
+                    onTap: () => s.setWater(water == i + 1 ? i : i + 1),
                     label: '물 ${i + 1}컵째',
                     selected: i < water,
                     minSize: 0,
@@ -249,22 +291,193 @@ class _CalorieScreenState extends State<CalorieScreen> {
           gradient: softGold(.10),
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('🤖 남은 558kcal, 이렇게 채워보세요', style: F.inter(size: 11, color: C.goldBright, w: FontWeight.w500)),
+            Text('💡 오늘 식단 안내', style: F.inter(size: 11, color: C.goldBright, w: FontWeight.w500)),
             const SizedBox(height: 8),
-            Text.rich(TextSpan(style: F.inter(size: 11.5, color: C.textDim, w: FontWeight.w300, h: 1.55), children: [
-              TextSpan(text: '닭가슴살 샐러드 + 고구마 150g', style: F.inter(size: 11.5, w: FontWeight.w500)),
-              const TextSpan(text: '을 추천해요. 단백질 46g을 더 채워 오늘 목표(150g)에 딱 맞고, 저지방이라 칼로리 부담도 적어요. 배달·밀프렙으로 바로 주문할 수 있어요.'),
-            ])),
+            Text(mealTip(t, g), style: F.inter(size: 11.5, color: C.textDim, w: FontWeight.w300, h: 1.55)),
           ]),
         ),
         Padding(padding: const EdgeInsets.only(top: 20, bottom: 6), child: Text('식사 기록', style: F.inter(size: 12, w: FontWeight.w500, ls: .04))),
-        log('아침', '🥣', '오트밀 · 바나나', '2가지 음식', '420'),
-        log('점심', '🍚', '제육덮밥 한 상', '4가지 음식 · 방금 기록', '642'),
-        log('간식', '🥤', '단백질 쉐이크', '1가지 음식', '180'),
-        log('저녁', '🍗', '닭가슴살 샐러드', '3가지 음식', '400'),
+        if (meals.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Text('아직 기록이 없어요. 아래 "＋ 식사 기록하기"로 먹은 음식을 적어 주세요.', style: F.inter(size: 11, color: C.textFaint, h: 1.5)),
+          )
+        else
+          for (final slot in mealSlots)
+            for (final m in meals)
+              if (m.slot == slot) log(m),
       ],
     );
   }
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}
+
+AppState get _s => AppState.I;
+
+/// 지금 시각에 맞는 끼니
+String defaultMealSlot(DateTime t) => t.hour < 10
+    ? '아침'
+    : t.hour < 15
+        ? '점심'
+        : t.hour < 17
+            ? '간식'
+            : t.hour < 21
+                ? '저녁'
+                : '간식';
+
+/// 식사 기록·고치기 시트. [meal]이 있으면 그 기록을 고친다 (오늘 기록만).
+void editMeal(BuildContext context, {Meal? meal}) {
+  final day = dayKey(_s.now());
+  String t(double? v) => v == null ? '' : gramLabel(v);
+  var slot = meal?.slot ?? defaultMealSlot(_s.now());
+  final name = TextEditingController(text: meal?.name ?? ''),
+      kcal = TextEditingController(text: meal == null ? '' : '${meal.kcal}'),
+      p = TextEditingController(text: t(meal?.protein)),
+      c = TextEditingController(text: t(meal?.carb)),
+      f = TextEditingController(text: t(meal?.fat));
+  String? error;
+
+  InputDecoration deco({String? hint, String? unit}) => InputDecoration(
+        isDense: true,
+        hintText: hint,
+        hintStyle: F.inter(size: 11, color: C.textFaint),
+        suffixText: unit,
+        suffixStyle: F.inter(size: 10, color: C.textFaint),
+        enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.hairlineSoft)),
+        focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
+      );
+  Widget field(String label, TextEditingController ctl, StateSetter setS, {String? hint, String? unit, bool number = true}) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(children: [
+          SizedBox(width: 78, child: Text(label, style: F.inter(size: 12, color: C.textDim))),
+          Expanded(
+            child: Semantics(
+              label: label,
+              child: TextField(
+                controller: ctl,
+                keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                onChanged: (_) => setS(() => error = null),
+                style: number ? F.serif(size: 15, w: FontWeight.w600) : F.inter(size: 13),
+                decoration: deco(hint: hint, unit: unit),
+              ),
+            ),
+          ),
+        ]),
+      );
+
+  showGoldSheet<void>(
+    context,
+    title: meal == null ? '식사 기록하기' : '식사 기록 고치기',
+    disposables: [name, kcal, p, c, f],
+    body: (ctx, setS) => SizedBox(
+      width: double.infinity,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 0, runSpacing: 8, children: [
+          for (final x in mealSlots) SelChip(x, on: slot == x, onTap: () => setS(() => slot = x)),
+        ]),
+        const SizedBox(height: 14),
+        field('음식', name, setS, hint: '예: 닭가슴살 샐러드', number: false),
+        field('칼로리', kcal, setS, hint: '꼭 적어 주세요', unit: 'kcal'),
+        field('탄수화물', c, setS, hint: '모르면 비워 두세요', unit: 'g'),
+        field('단백질', p, setS, hint: '모르면 비워 두세요', unit: 'g'),
+        field('지방', f, setS, hint: '모르면 비워 두세요', unit: 'g'),
+        if (error != null) Text(error!, style: F.inter(size: 11, color: C.cHigh)),
+        if (meal != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: LineButton('이 기록 지우기', size: 10.5, onTap: () {
+              _s.removeMeal(day, meal.id);
+              Navigator.pop(ctx);
+              _s.toast('${meal.name} 기록을 지웠어요');
+            }),
+          ),
+        if (meal == null) ...[
+          const SizedBox(height: 12),
+          Text('자주 먹는 음식 — 누르면 칸이 채워져요 (1회 분량 대략값, 양에 맞게 고쳐 쓰세요)', style: F.inter(size: 10, color: C.textFaint, h: 1.5)),
+          const SizedBox(height: 8),
+          Wrap(runSpacing: 8, children: [
+            for (final x in foodPresets)
+              SelChip(x.name, on: name.text == x.name, onTap: () {
+                name.text = x.name;
+                kcal.text = '${x.kcal}';
+                c.text = gramLabel(x.carb);
+                p.text = gramLabel(x.protein);
+                f.text = gramLabel(x.fat);
+                setS(() => error = null);
+              }),
+          ]),
+        ],
+      ]),
+    ),
+    foot: (ctx, setS) => GoldButton('저장', onTap: () {
+      final r = parseMeal(meal?.id ?? _s.newMealId(), slot, name.text, kcal.text, protein: p.text, carb: c.text, fat: f.text);
+      if (r.meal == null) {
+        setS(() => error = r.error);
+        return;
+      }
+      if (!_s.saveMeal(day, r.meal!)) {
+        setS(() => error = '오늘은 더 기록할 수 없어요 (하루 30개까지)');
+        return;
+      }
+      Navigator.pop(ctx);
+      _s.toast(meal == null ? '${r.meal!.slot}에 ${r.meal!.name}을(를) 기록했어요' : '기록을 고쳤어요');
+    }),
+  );
+}
+
+/// 하루 목표 칼로리 직접 정하기
+void editKcalGoal(BuildContext context) {
+  final estimate = nutritionGoal(goal: _s.goal, latest: _s.latestBody);
+  final ctl = TextEditingController(text: _s.kcalGoal == null ? '' : '${_s.kcalGoal}');
+  String? error;
+  showGoldSheet<void>(
+    context,
+    title: '하루 목표 칼로리',
+    disposables: [ctl],
+    body: (ctx, setS) => SizedBox(
+      width: double.infinity,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('추정값: 하루 ${comma(estimate.kcal)}kcal (${estimate.source.label}) · 목표 "${_s.goal}" 반영',
+            style: F.inter(size: 11, color: C.textDim, h: 1.5)),
+        const SizedBox(height: 4),
+        Text('규칙으로 낸 대략값이에요. 질환이 있거나 식단 관리를 받고 있다면 전문가가 정한 값을 적어 주세요.', style: F.inter(size: 10, color: C.textFaint, h: 1.5)),
+        const SizedBox(height: 14),
+        Semantics(
+          label: '하루 목표 칼로리',
+          child: TextField(
+            controller: ctl,
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setS(() => error = null),
+            style: F.serif(size: 15, w: FontWeight.w600),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: '비워 두면 추정값 사용',
+              hintStyle: F.inter(size: 11, color: C.textFaint),
+              suffixText: 'kcal',
+              suffixStyle: F.inter(size: 10, color: C.textFaint),
+              enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.hairlineSoft)),
+              focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
+            ),
+          ),
+        ),
+        if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: F.inter(size: 11, color: C.cHigh))),
+      ]),
+    ),
+    foot: (ctx, setS) => GoldButton('저장', onTap: () {
+      final text = ctl.text.trim();
+      final v = text.isEmpty ? null : int.tryParse(text.replaceAll(',', ''));
+      if (text.isNotEmpty && (v == null || !_s.setKcalGoal(v))) {
+        setS(() => error = '$minGoalKcal~$maxGoalKcal kcal 사이의 숫자로 적어 주세요');
+        return;
+      }
+      if (v == null) _s.setKcalGoal(null);
+      Navigator.pop(ctx);
+      _s.toast(v == null ? '추정값(${comma(estimate.kcal)}kcal)을 목표로 써요' : '하루 목표를 ${comma(v)}kcal로 정했어요');
+    }),
+  );
 }
 
 /// 분석 화면의 접시 라인 일러스트 (원본 viewBox 120x120)

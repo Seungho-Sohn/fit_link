@@ -104,10 +104,14 @@ void main() {
     await tapGo('운동 2개가 되는 헬스장 찾기', '루틴 2 결과');
 
     await t.pumpWidget(const MaterialApp(home: Scaffold(body: CalorieScreen())));
-    await check('칼로리 1');
-    await tapGo('사진으로 계산하기', '칼로리 2');
+    await check('칼로리 4 오늘의 식단');
+    await tapGo('＋ 식사 기록하기', '칼로리 식사 기록 시트');
+    await t.tap(find.byTooltip('닫기'));
+    await t.pumpAndSettle();
+    await tapGo('사진으로 계산하기 (데모)', '칼로리 1');
+    await tapGo('사진으로 계산하기 (데모)', '칼로리 2');
     await tapGo('칼로리 결과 보기', '칼로리 3');
-    await tapGo('오늘 식단에 기록', '칼로리 4');
+    await tapGo('오늘의 식단 보기', '칼로리 4');
   }
 
   Future<void> Function(String) guidelines(WidgetTester t, List<String> problems) => (where) async {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/badges.dart';
+import '../data/mock_data.dart' show comma;
 import '../data/reminders.dart';
 import '../services/backup.dart';
 import 'home/reminder_card.dart';
@@ -84,7 +85,7 @@ class MyScreen extends StatelessWidget {
         menu('참여 중 챌린지', '2개 진행중'),
         menu('찜한 헬스장', '스틸핏 강남 외 2'),
         menu('기구 인식 이력', 'Hammer Strength 외 3'),
-        menu('식단 기록', '오늘 1,642kcal'),
+        menu('식단 기록', _s.mealsToday.isEmpty ? '오늘 기록 없음 ›' : '오늘 ${comma(_s.mealTotalsToday.kcal)}kcal ›', onTap: () => _s.go(AppPage.cal)),
         menu('웨어러블 연동', 'Apple Health 연결됨'),
         menu('알림 설정', _s.reminders.any ? '${[if (_s.reminders.workout) '운동 ${daysLabel(_s.reminders.days)}', if (_s.reminders.water) '물'].join(' · ')} ›' : '꺼짐 ›', onTap: () => editReminders(context)),
         const SectHead('헬스장 운영자', top: 22),
