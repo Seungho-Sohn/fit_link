@@ -12,11 +12,12 @@ void main() {
   SetLog ok(double kg, int reps) => SetLog(kg, reps, done: true);
   final now = DateTime(2026, 12, 3, 10);
 
-  test('기록이 없으면 배지 0개, 고정 배지(7일 연속·챌린지 완주·랭킹)는 없다', () {
+  test('기록이 없으면 배지 0개, 고정 배지(7일 연속·랭킹)는 없다', () {
     final all = badges(const {}, now, programDone: false);
-    expect(all.length, 8);
+    expect(all.length, 9);
     expect(all.where((b) => b.earned), isEmpty);
-    expect(all.map((b) => b.name), isNot(anyElement(isIn(['7일 연속', '챌린지 완주', '랭킹 TOP3']))));
+    expect(all.map((b) => b.name), isNot(anyElement(isIn(['7일 연속', '랭킹 TOP3']))));
+    expect(badges(const {}, now, programDone: false, challenges: 1).firstWhere((b) => b.name == '챌린지 완주').earned, isTrue);
   });
 
   test('가장 긴 연속 주는 끊겨도 남는다', () {
@@ -88,7 +89,7 @@ void main() {
     testWidgets('얻은 배지 수와 전체 보기', (t) async {
       s.workoutLog['lat-pulldown'] = {'2026-12-01': [ok(50, 10)]};
       await open(t);
-      expect(find.text('내 배지 · 1 / 8'), findsOneWidget);
+      expect(find.text('내 배지 · 1 / 9'), findsOneWidget);
       expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == '첫 운동 배지, 획득'), findsOneWidget);
       expect(find.text('7일 연속'), findsNothing);
       await t.tap(find.text('전체 보기 ›'));
