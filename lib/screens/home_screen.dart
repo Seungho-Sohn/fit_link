@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/challenge.dart';
 import '../data/gym_pick.dart';
 import '../data/meals.dart';
 import '../data/mock_data.dart' show comma;
@@ -425,52 +426,87 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /* ----- 리워드 챌린지 ----- */
-  List<Widget> _rewardChallenge() => [
-        const ProgHead('🏆 리워드 챌린지', 'Reward Challenge', '참가는 무료! 목표를 완주하면 완주 배지를, 1등에겐 명예의 전당 배지를 드려요.'),
-        Box(
-          border: C.goldDim,
-          gradient: softGold(.12),
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text('2주 · 주 4회 헬스 인증 챌린지', style: F.inter(size: 14.5, w: FontWeight.w500))),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(color: C.live.op(.1), border: Border.all(color: C.live.op(.4))),
-                child: Text('D-6', style: F.inter(size: 9.5, w: FontWeight.w600, color: C.live)),
-              ),
-            ]),
-            const SizedBox(height: 13),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('완주 시  ', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
-              Text('🏅 완주 배지', style: F.serif(size: 20, w: FontWeight.w600, color: C.goldBright)),
-              Text('  참가비 0원', style: F.inter(size: 9.5, color: C.textFaint)),
-            ]),
-            const SizedBox(height: 9),
-            Wrap(spacing: 18, children: [
-              _stat('참가 ', '1,284명'),
-              _stat('완주율 ', '71%'),
-            ]),
-            const SizedBox(height: 15),
-            const Bar(.75, height: 7),
-            const SizedBox(height: 7),
-            Row(children: [
-              Expanded(child: Text('인증 6 / 8회 · 현재 12위', style: F.inter(size: 9.5, color: C.textFaint))),
-              Text('75% 달성 · 성공 페이스', style: F.inter(size: 9.5, color: C.textFaint)),
-            ]),
-            Box(
-              margin: const EdgeInsets.only(top: 13),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              child: Text.rich(TextSpan(style: F.inter(size: 11, color: C.textDim, w: FontWeight.w300), children: [
-                const TextSpan(text: '🎁 이대로 완주하면 '),
-                TextSpan(text: '완주 배지', style: F.inter(size: 11, w: FontWeight.w600, color: C.cLow)),
-                const TextSpan(text: '를 받아요 · 마이 > 내 배지에 표시'),
-              ])),
-            ),
-            GoldButton('오늘 운동 인증하기', upper: false, margin: const EdgeInsets.only(top: 12), onTap: () => s.toast('오늘 운동을 인증했어요 · 앞으로 2회!')),
+  /// 리워드 챌린지 (F-HOME-8) — 혼자 하는 챌린지, 인증은 운동 기록으로 자동. 순위·참가자 수는 서버가 생긴 뒤에
+  List<Widget> _rewardChallenge() {
+    final c = s.challenge;
+    final active = s.challengeActive;
+    final shown = c != null && (active || (c.finished && !c.over)) ? c : null; // 완주한 챌린지는 기간 끝까지 축하 표시
+    final ratio = shown == null ? 0.0 : (shown.done / challengeGoal).clamp(0.0, 1.0);
+    final Widget tag = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: C.live.op(.1), border: Border.all(color: C.live.op(.4))),
+      child: Text(shown == null ? '참가 전' : (shown.finished ? '완주' : ddayLabel(shown.daysLeft)), style: F.inter(size: 9.5, w: FontWeight.w600, color: C.live)),
+    );
+    final String status;
+    if (shown == null) {
+      status = c != null && c.over && !c.finished ? '지난 챌린지: 운동 ${c.done} / $challengeGoal회 — 다시 도전해 보세요' : '참가하면 오늘부터 $challengeDays일 동안 운동한 날을 세요';
+    } else if (shown.finished) {
+      status = '🎉 완주했어요! 마이 > 내 배지에 완주 배지가 생겼어요';
+    } else {
+      status = '${challengeGoal - shown.done}회 남음 · ${shown.onPace ? '성공 페이스' : '조금 더 힘내요'}';
+    }
+    return [
+      const ProgHead('🏆 리워드 챌린지', 'Reward Challenge', '참가는 무료! 목표를 완주하면 완주 배지를 드려요. 운동 기록에 세트를 완료한 날이 자동으로 인증돼요.'),
+      Box(
+        border: C.goldDim,
+        gradient: softGold(.12),
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(challengeName, style: F.inter(size: 14.5, w: FontWeight.w500))),
+            tag,
           ]),
-        ),
-      ];
+          const SizedBox(height: 13),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('완주 시  ', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
+            Text('🏅 완주 배지', style: F.serif(size: 20, w: FontWeight.w600, color: C.goldBright)),
+            Text('  참가비 0원', style: F.inter(size: 9.5, color: C.textFaint)),
+          ]),
+          const SizedBox(height: 9),
+          Wrap(spacing: 18, children: [
+            _stat('기간 ', '$challengeDays일'),
+            _stat('목표 ', '운동한 날 $challengeGoal일'),
+            if (s.challengesDone > 0) _stat('완주 ', '${s.challengesDone}회'),
+          ]),
+          const SizedBox(height: 15),
+          Bar(ratio, height: 7),
+          const SizedBox(height: 7),
+          Row(children: [
+            Expanded(child: Text(shown == null ? '인증 0 / $challengeGoal회' : '인증 ${shown.done} / $challengeGoal회 · ${(ratio * 100).round()}% 달성', style: F.inter(size: 9.5, color: C.textFaint))),
+          ]),
+          Box(
+            margin: const EdgeInsets.only(top: 13),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: Text(status, style: F.inter(size: 11, color: C.textDim, w: FontWeight.w300, h: 1.45)),
+          ),
+          if (shown == null || shown.finished)
+            GoldButton(shown == null ? '챌린지 참가하기 (무료)' : '새 챌린지 참가하기', upper: false, margin: const EdgeInsets.only(top: 12), onTap: _joinChallenge)
+          else ...[
+            GoldButton(shown.todayDone ? '✓ 오늘 운동 인증 완료' : '오늘 운동 인증하기', upper: false, margin: const EdgeInsets.only(top: 12), onTap: () {
+              s.toast(shown.todayDone ? '오늘 운동은 이미 인증됐어요 · 운동 기록 기준' : '아래 "📋 운동 기록"에서 세트를 완료(○ 체크)하면 자동으로 인증돼요');
+            }),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TapArea(
+                label: '챌린지 그만두기',
+                minSize: 36,
+                alignment: Alignment.centerRight,
+                onTap: () {
+                  s.quitChallenge();
+                  s.toast('챌린지를 그만뒀어요 · 언제든 다시 참가할 수 있어요');
+                },
+                child: Text('그만두기', style: F.inter(size: 10, color: C.textFaint)),
+              ),
+            ),
+          ],
+        ]),
+      ),
+    ];
+  }
+
+  void _joinChallenge() {
+    if (s.joinChallenge()) s.toast('챌린지에 참가했어요 · 오늘부터 $challengeDays일, 운동한 날 $challengeGoal일이 목표예요');
+  }
 
   Widget _stat(String k, String v) => Text.rich(TextSpan(children: [
         TextSpan(text: k, style: F.inter(size: 10, color: C.textDim, w: FontWeight.w300)),

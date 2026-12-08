@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/body.dart';
+import '../data/challenge.dart';
 import '../data/meals.dart';
 import '../data/reminders.dart';
 import '../data/equipment.dart';
@@ -566,6 +567,37 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /* ---------- 홈 리워드 챌린지 (F-HOME-8) — 인증은 운동 기록으로 자동 ---------- */
+  static const _maxChallenges = 50;
+
+  /// 참가한 챌린지의 시작일 (오래된 것부터)
+  final List<String> challenges = [];
+
+  /// 가장 최근 챌린지의 진행 상황. 참가한 적이 없으면 null.
+  ChallengeProgress? get challenge => challenges.isEmpty ? null : challengeProgress(challenges.last, workoutLog, now());
+
+  /// 진행 중(기간 안·미완주)인 챌린지가 있는지
+  bool get challengeActive => switch (challenge) { final c? => !c.over && !c.finished, null => false };
+
+  int get challengesDone => challengesWon(challenges, workoutLog, now());
+
+  /// 오늘부터 새 챌린지. 진행 중인 것이 있으면 false.
+  bool joinChallenge() {
+    final today = dayKey(now());
+    if (challengeActive || challenges.contains(today)) return false;
+    challenges.add(today);
+    if (challenges.length > _maxChallenges) challenges.removeAt(0);
+    notifyListeners();
+    return true;
+  }
+
+  /// 진행 중인 챌린지 그만두기 (기록에서 뺀다)
+  void quitChallenge() {
+    if (!challengeActive) return;
+    challenges.removeLast();
+    notifyListeners();
+  }
+
   /// 워치 연동 (F-HOME-19): Health Connect 연결을 켰는지. 읽은 기록은 저장하지 않는다.
   bool healthLinked = false;
 
@@ -665,6 +697,7 @@ class AppState extends ChangeNotifier {
         'body': {for (final e in bodyLog.entries) e.key: e.value.toJson()},
         'meals': {for (final e in mealLog.entries) e.key: [for (final m in e.value) m.toJson()]},
         if (kcalGoal != null) 'kcalGoal': kcalGoal,
+        'challenges': challenges,
         'bodyPhotos': bodyPhotos,
         'reminders': reminders.toJson(),
         'healthLinked': healthLinked,
@@ -802,6 +835,12 @@ class AppState extends ChangeNotifier {
       ];
       if (list.isNotEmpty) meals[e.key as String] = List.unmodifiable(list.take(_maxMealsPerDay));
     }
+    // 챌린지 시작일: 2.13.0 이하 저장본에는 없다. 날짜 형식만, 중복 없이 순서대로
+    final savedChallenges = <String>{
+      for (final d in j['challenges'] as List? ?? const [])
+        if (isDayKey(d)) d as String,
+    }.toList()
+      ..sort();
     final savedKcal = switch (j['kcalGoal']) { final int k when k >= minGoalKcal && k <= maxGoalKcal => k, _ => null };
     final water = {
       for (final e in (j['water'] as Map? ?? const {}).entries)
@@ -858,6 +897,9 @@ class AppState extends ChangeNotifier {
       ..clear()
       ..addAll(meals);
     kcalGoal = savedKcal;
+    challenges
+      ..clear()
+      ..addAll(savedChallenges.length > _maxChallenges ? savedChallenges.sublist(savedChallenges.length - _maxChallenges) : savedChallenges);
     bodyPhotos
       ..clear()
       ..addAll(photos);
