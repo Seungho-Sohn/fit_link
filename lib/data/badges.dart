@@ -36,8 +36,8 @@ int partsDone(WorkoutLog log) => {
         if (isLogExercise(e.key) && e.value.values.any((sets) => sets.any((s) => s.done))) balancePart(logExerciseById(e.key).part),
     }.where(balanceParts.contains).length;
 
-/// 8개 배지. [programDone]은 기간이 있는 프로그램을 끝까지 적용했는지.
-List<MyBadge> badges(WorkoutLog log, DateTime now, {required bool programDone}) {
+/// 9개 배지. [programDone]은 기간이 있는 프로그램을 끝까지 적용했는지, [challenges]는 완주한 홈 챌린지 수.
+List<MyBadge> badges(WorkoutLog log, DateTime now, {required bool programDone, int challenges = 0}) {
   final total = totalRecords(log);
   final longest = longestStreakWeeks(log);
   final prs = bestRecords(log, now).where((b) => b.gain != null).length;
@@ -50,5 +50,6 @@ List<MyBadge> badges(WorkoutLog log, DateTime now, {required bool programDone}) 
     (icon: '🧭', name: '10종목', rule: '서로 다른 종목 10개', value: exercisesDone(log), goal: 10),
     (icon: '🗺️', name: '전신 운동', rule: '가슴·등·팔·어깨·하체 모두', value: partsDone(log), goal: balanceParts.length),
     (icon: '🎓', name: '프로그램 완주', rule: '기간이 있는 프로그램을 끝까지', value: programDone ? 1 : 0, goal: 1),
+    (icon: '🏅', name: '챌린지 완주', rule: '홈 리워드 챌린지 완주', value: challenges, goal: 1),
   ];
 }

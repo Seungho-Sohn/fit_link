@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/badges.dart';
+import '../data/challenge.dart' show challengeGoal, ddayLabel;
+import '../data/mock_data.dart' show comma;
 import '../data/reminders.dart';
 import '../services/backup.dart';
 import 'home/reminder_card.dart';
@@ -48,7 +50,7 @@ class MyScreen extends StatelessWidget {
           ]),
           ),
         );
-    final all = badges(_s.workoutLog, _s.now(), programDone: _s.programFinished);
+    final all = badges(_s.workoutLog, _s.now(), programDone: _s.programFinished, challenges: _s.challengesDone);
     final got = all.where((b) => b.earned).length;
     // 얻은 배지 먼저, 그다음 가장 가까운 배지
     final shown = [...all]..sort((a, b) {
@@ -81,10 +83,10 @@ class MyScreen extends StatelessWidget {
         SectHead('내 배지 · $got / ${all.length}', more: '전체 보기 ›', top: 18, onMore: () => _allBadges(context, all)),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final b in shown.take(4)) badge(b.icon, b.name, b.earned)]),
         const SizedBox(height: 6),
-        menu('참여 중 챌린지', '2개 진행중'),
+        menu('참여 중 챌린지', switch (_s.challenge) { final c? when _s.challengeActive => '운동 ${c.done} / $challengeGoal회 · ${ddayLabel(c.daysLeft)} ›', _ => '없음 · 홈에서 참가 ›' }, onTap: () => _s.go(AppPage.home)),
         menu('찜한 헬스장', '스틸핏 강남 외 2'),
         menu('기구 인식 이력', 'Hammer Strength 외 3'),
-        menu('식단 기록', '오늘 1,642kcal'),
+        menu('식단 기록', _s.mealsToday.isEmpty ? '오늘 기록 없음 ›' : '오늘 ${comma(_s.mealTotalsToday.kcal)}kcal ›', onTap: () => _s.go(AppPage.cal)),
         menu('웨어러블 연동', 'Apple Health 연결됨'),
         menu('알림 설정', _s.reminders.any ? '${[if (_s.reminders.workout) '운동 ${daysLabel(_s.reminders.days)}', if (_s.reminders.water) '물'].join(' · ')} ›' : '꺼짐 ›', onTap: () => editReminders(context)),
         const SectHead('헬스장 운영자', top: 22),

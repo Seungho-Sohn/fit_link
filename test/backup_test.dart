@@ -46,7 +46,7 @@ void main() {
     b.setBodyPhoto('2026-11-30', 'photo-9'); // 새 휴대폰에서 찍은 사진은 그대로
     final r = b.readBackup(file);
     expect(r.error, isNull);
-    expect(r.summary, '2026.12.04 백업 · 운동한 날 2일 · 인바디 1회 · 물 기록 0일 · 직접 만든 종목 1개 · 내 글 0개');
+    expect(r.summary, '2026.12.04 백업 · 운동한 날 2일 · 인바디 1회 · 물 기록 0일 · 식단 기록 0일 · 직접 만든 종목 1개 · 내 글 0개');
     expect(b.importBackup(r.data!), isTrue);
     expect(b.workoutLog['lat-pulldown']!['2026-12-01']!.length, 2);
     expect(b.bodyLog['2026-12-02']!.fatPct, 14.2);
