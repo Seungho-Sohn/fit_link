@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../data/body.dart';
+import '../data/meals.dart';
 import '../data/reminders.dart';
 import '../data/equipment.dart';
 import '../services/gear_cloud.dart';
@@ -392,7 +393,7 @@ class AppState extends ChangeNotifier {
 
   /* ---------- 물 섭취 · 운동 기록 (이 기기에만 저장) ---------- */
   static const waterGoal = 8; // 하루 목표 컵 수
-  static const _maxWaterDays = 90, _maxWorkoutDays = 365, _maxBodyDays = 400; // 저장 용량을 위해 최근 기록만
+  static const _maxWaterDays = 90, _maxWorkoutDays = 365, _maxBodyDays = 400, _maxMealDays = 180, _maxMealsPerDay = 30; // 저장 용량을 위해 최근 기록만
 
   final Map<String, int> waterLog = {}; // 날짜 → 컵 수
   final Map<String, Map<String, List<SetLog>>> workoutLog = {}; // 운동 id(logExercises) → 날짜 → 세트
@@ -508,6 +509,63 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  /* ---------- 식단 기록 (F-CAL-3) · 오늘 목표 (F-HOME-2) — 이 기기에만 저장 ---------- */
+  final MealLog mealLog = {}; // 날짜 → 먹은 것 (적은 순서)
+
+  /// 직접 정한 하루 목표 칼로리. null이면 체성분 기록·목표로 추정한다.
+  int? kcalGoal;
+
+  List<Meal> mealsOn(String day) => mealLog[day] ?? const [];
+  List<Meal> get mealsToday => mealsOn(dayKey(now()));
+  MealTotals get mealTotalsToday => mealTotals(mealsToday);
+  NutritionGoal get nutrition => nutritionGoal(goal: goal, latest: latestBody, customKcal: kcalGoal);
+
+  /// 새 식사 id
+  String newMealId() {
+    var n = now().microsecondsSinceEpoch;
+    while (mealLog.values.any((l) => l.any((m) => m.id == 'meal-$n'))) {
+      n++;
+    }
+    return 'meal-$n';
+  }
+
+  /// [day]에 식사를 더하거나(같은 id가 없을 때) 고친다. 저장했으면 true.
+  bool saveMeal(String day, Meal m) {
+    if (!isDayKey(day) || day.compareTo(dayKey(now())) > 0 || !Meal.idPattern.hasMatch(m.id) || mealError(m) != null) return false;
+    final list = [...mealsOn(day)];
+    final i = list.indexWhere((x) => x.id == m.id);
+    if (i >= 0) {
+      list[i] = m;
+    } else {
+      if (list.length >= _maxMealsPerDay) return false;
+      list.add(m);
+    }
+    mealLog[day] = List.unmodifiable(list);
+    _keepLatest(mealLog, _maxMealDays);
+    notifyListeners();
+    return true;
+  }
+
+  void removeMeal(String day, String id) {
+    final list = mealsOn(day);
+    if (!list.any((m) => m.id == id)) return;
+    final rest = [for (final m in list) if (m.id != id) m];
+    if (rest.isEmpty) {
+      mealLog.remove(day);
+    } else {
+      mealLog[day] = List.unmodifiable(rest);
+    }
+    notifyListeners();
+  }
+
+  /// 하루 목표 칼로리를 직접 정한다. null이면 다시 추정값으로.
+  bool setKcalGoal(int? kcal) {
+    if (kcal != null && (kcal < minGoalKcal || kcal > maxGoalKcal)) return false;
+    kcalGoal = kcal;
+    notifyListeners();
+    return true;
+  }
+
   /// 워치 연동 (F-HOME-19): Health Connect 연결을 켰는지. 읽은 기록은 저장하지 않는다.
   bool healthLinked = false;
 
@@ -605,6 +663,8 @@ class AppState extends ChangeNotifier {
         'customExercises': [for (final e in customLogExercises) {'id': e.id, 'name': e.name, 'part': e.part, 'bodyweight': e.bodyweight, if (e.cardio) 'cardio': true}],
         'water': waterLog,
         'body': {for (final e in bodyLog.entries) e.key: e.value.toJson()},
+        'meals': {for (final e in mealLog.entries) e.key: [for (final m in e.value) m.toJson()]},
+        if (kcalGoal != null) 'kcalGoal': kcalGoal,
         'bodyPhotos': bodyPhotos,
         'reminders': reminders.toJson(),
         'healthLinked': healthLinked,
@@ -651,6 +711,7 @@ class AppState extends ChangeNotifier {
         '운동한 날 ${days.length}일',
         '인바디 ${count('body')}회',
         '물 기록 ${count('water')}일',
+        '식단 기록 ${count('meals')}일',
         '직접 만든 종목 ${count('customExercises')}개',
         '내 글 ${count('posts')}개',
       ].join(' · ');
@@ -730,6 +791,18 @@ class AppState extends ChangeNotifier {
       for (final e in (j['bodyPhotos'] as Map? ?? const {}).entries)
         if (isDayKey(e.key) && e.value is String && bodyPhotoId.hasMatch(e.value as String)) e.key as String: e.value as String,
     };
+    // 식단 기록·목표 칼로리: 2.13.0 이하 저장본에는 없다. 형식·범위가 맞는 것만
+    final meals = <String, List<Meal>>{};
+    for (final e in (j['meals'] as Map? ?? const {}).entries) {
+      if (!isDayKey(e.key) || e.value is! List) continue;
+      final ids = <String>{};
+      final list = [
+        for (final m in (e.value as List).map(Meal.fromJson))
+          if (m != null && ids.add(m.id)) m,
+      ];
+      if (list.isNotEmpty) meals[e.key as String] = List.unmodifiable(list.take(_maxMealsPerDay));
+    }
+    final savedKcal = switch (j['kcalGoal']) { final int k when k >= minGoalKcal && k <= maxGoalKcal => k, _ => null };
     final water = {
       for (final e in (j['water'] as Map? ?? const {}).entries)
         if (isDayKey(e.key) && (e.value as int) > 0) e.key as String: (e.value as int).clamp(0, waterGoal),
@@ -781,6 +854,10 @@ class AppState extends ChangeNotifier {
     bodyLog
       ..clear()
       ..addAll(body);
+    mealLog
+      ..clear()
+      ..addAll(meals);
+    kcalGoal = savedKcal;
     bodyPhotos
       ..clear()
       ..addAll(photos);
