@@ -10,6 +10,13 @@
 | `npm test` | 자동 테스트 — `TEST_DATABASE_URL`이 있으면 그 PostgreSQL(CI), 없으면 PGlite(설치 없이 메모리에서 도는 PostgreSQL) |
 | `npm run build` | 액션마다 한 파일로 묶기 → `dist/<액션>/index.js` + `package.json` (Cloud Functions에 올릴 파일) |
 
+## 배포 (`.github/workflows/deploy-ncp.yml`, Actions 탭에서 손으로 실행)
+
+- `scripts/deploy.ts`: `dist/<액션>/` → zip → Cloud Functions **v3 PATCH**(`kr-cloudfunctions.apigw.ntruss.com/api/v3`, 서명 v2)로 **코드만** 바꿈 — 디폴트 파라미터·VPC 연결은 그대로(JSON Merge Patch) → `migrate` 액션 실행(`/invoke`) 결과 확인
+- 콘솔에서 **파라미터를 암호화한 액션은 API로 바꿀 수 없음(409)** → 그 액션은 "콘솔에서 올릴 것"으로 표시 (결과물 `gymvia-functions`)
+- 관리자 웹: `admin/` 빌드(`API_BASE`) → Object Storage(S3 호환, `kr.object.ncloudstorage.com`, 리전 `kr-standard`, ACL 없음 — 공개는 버킷 정책) `aws s3 sync`
+- 필요한 설정: Secrets `NCP_ACCESS_KEY`·`NCP_SECRET_KEY`(gymvia-deploy), Variables `NCP_FUNCTIONS_PACKAGE`·`NCP_API_BASE`·`NCP_ADMIN_BUCKET`
+
 ## 비밀값 (D-027)
 
 - DB 접속 정보는 **액션의 디폴트 파라미터**로 콘솔에서 책임자가 입력하고 **암호화**를 켠다: `DB_HOST`, `DB_PORT`(기본 5432), `DB_NAME`, `DB_USER`, `DB_PASSWORD`
