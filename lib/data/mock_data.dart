@@ -253,7 +253,8 @@ class Gym {
   final double rating;
   final String hours, perk; // 운영 시간, 대표 편의 (목록 태그)
   final String chain; // 체인(프랜차이즈) 이름. 단독 헬스장은 ''
-  const Gym(this.name, this.area, this.pos, {required this.rating, required this.hours, required this.perk, this.chain = ''});
+  final String id; // 고정 ID (data/gyms.csv 헬스장ID) — 서버(N3~)는 이 ID로, 앱 안 저장은 아직 이름으로
+  const Gym(this.name, this.area, this.pos, {required this.rating, required this.hours, required this.perk, this.chain = '', required this.id});
 }
 
 // 헬스장 목록 [gyms]는 data/gyms.csv 에서 만든 gym_data.dart 에 있다 (목업: 강남 일대 가상 위치).

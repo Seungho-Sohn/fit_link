@@ -62,14 +62,16 @@ void main() {
       expect(e, contains(contains('종류 "체스트 프레스" 기구가 하나도 없어요')));
     });
 
-    test('헬스장: 숫자가 아닌 좌표, 한국 밖 좌표, 평점 범위, 이름 중복', () {
+    test('헬스장: 숫자가 아닌 좌표, 한국 밖 좌표, 평점 범위, 이름·ID 중복, ID 형식', () {
       final lines = read(gymsFile).trim().split('\n');
       final e = errorsOf(gyms: [
         ...lines,
-        '새 헬스장,abc,127.0,100,4.5,24시간,샤워실,10,',
-        '먼 헬스장,40.7,-74.0,100,4.5,24시간,샤워실,10,',
-        '별점 헬스장,37.5,127.0,100,5.5,24시간,샤워실,10,',
-        '스틸핏 강남점,37.5,127.0,100,4.5,24시간,샤워실,10,',
+        '새 헬스장,abc,127.0,100,4.5,24시간,샤워실,,new-1',
+        '먼 헬스장,40.7,-74.0,100,4.5,24시간,샤워실,,far-1',
+        '별점 헬스장,37.5,127.0,100,5.5,24시간,샤워실,,star-1',
+        '스틸핏 강남점,37.5,127.0,100,4.5,24시간,샤워실,,dup-1',
+        '대문자 헬스장,37.5,127.0,100,4.5,24시간,샤워실,,Bad_ID',
+        '같은ID 헬스장,37.5,127.0,100,4.5,24시간,샤워실,,steelfit-gangnam',
       ].join('\n'));
       final n = lines.length; // 머리글 포함 줄 수 → 추가한 줄은 n+1행부터
       expect(e, contains(startsWith('gyms.csv ${n + 1}행: 위도 "abc"')));
@@ -77,6 +79,8 @@ void main() {
       expect(e, contains(startsWith('gyms.csv ${n + 2}행: 경도 "-74.0"')));
       expect(e, contains(startsWith('gyms.csv ${n + 3}행: 평점 "5.5"')));
       expect(e, contains(startsWith('gyms.csv ${n + 4}행: 헬스장 "스틸핏 강남점"이(가) 이미')));
+      expect(e, contains(startsWith('gyms.csv ${n + 5}행: 헬스장ID "Bad_ID"')));
+      expect(e, contains(startsWith('gyms.csv ${n + 6}행: 헬스장ID "steelfit-gangnam"가 이미')));
     });
 
     test('보유 기구: 없는 헬스장·기구, 중복, 보유 기구 없는 헬스장', () {
@@ -105,7 +109,7 @@ void main() {
       final r = importWith();
       final old = [
         [...gymsCols, '현재인원(데모)'].join(','),
-        for (final g in r.data!.gyms) '${g.name},${g.lat},${g.lng},${g.area},${g.rating},${g.hours},${g.perk},${g.chain},37',
+        for (final g in r.data!.gyms) '${g.name},${g.lat},${g.lng},${g.area},${g.rating},${g.hours},${g.perk},${g.chain},${g.id},37',
       ].join('\n');
       expect(importWith(gyms: old).errors, isEmpty);
     });
@@ -138,7 +142,7 @@ void main() {
     final d = r.data!;
     final tricky = (
       catalog: d.catalog,
-      gyms: [(name: "O'Neil \$gym \\ 1", lat: 37.5, lng: 127.0, area: 10, rating: 4.0, hours: '24시간', perk: 'x', chain: "O'Chain")],
+      gyms: [(id: 'oneil-1', name: "O'Neil \$gym \\ 1", lat: 37.5, lng: 127.0, area: 10, rating: 4.0, hours: '24시간', perk: 'x', chain: "O'Chain")],
       gymGear: {"O'Neil \$gym \\ 1": ['hs-pl-pulldown']},
       exercises: d.exercises,
     );

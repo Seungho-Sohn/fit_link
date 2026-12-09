@@ -50,7 +50,7 @@ void main() {
 
   group('추천 순서', () {
     const here = LatLng(37.5, 127.0);
-    Gym gym(String n, double lat, String hours) => Gym(n, 100, LatLng(lat, 127.0), rating: 4, hours: hours, perk: '');
+    Gym gym(String n, double lat, String hours) => Gym(n, 100, LatLng(lat, 127.0), rating: 4, hours: hours, perk: '', id: 'g-${n.hashCode.abs()}');
     final from = [gym('먼 24시간', 37.53, '24시간'), gym('가까운 주간', 37.501, '06:00–22:00'), gym('중간', 37.51, '24시간')];
     final gear = {'먼 24시간': ['hs-pl-pulldown', 'hs-pl-low-row'], '가까운 주간': ['hs-pl-pulldown'], '중간': <String>[]};
     List<String> names(GymSort s, DateTime t) => [for (final p in pickGyms(s, here: here, at: t, from: from, gear: gear)) p.gym.name];
