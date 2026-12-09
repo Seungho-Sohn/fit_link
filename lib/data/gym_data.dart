@@ -22,15 +22,15 @@ const gearCatalog = [
   GearModel('matrix-leg-press', 'Matrix', 'Aura', '레그 프레스', 'Leg Press', GearCategory.legPress, DriveType.selectorized, '대퇴사두 · 둔근'),
 ];
 
-/// 헬스장 (이름 · 면적(평) · 좌표 · 체인)
+/// 헬스장 (이름 · 면적(평) · 좌표 · 체인 · 고정 ID)
 const gyms = [
-  Gym('스틸핏 강남점', 150, LatLng(37.4997, 127.03), rating: 4.8, hours: '06:00–24:00', perk: 'PT 가능', chain: '스틸핏'),
-  Gym('코어짐24 역삼', 120, LatLng(37.5009, 127.0368), rating: 4.6, hours: '24시간', perk: '24시간', chain: '코어짐24'),
-  Gym('바디스퀘어 논현', 200, LatLng(37.5085, 127.0236), rating: 4.4, hours: '06:00–23:00', perk: '주차 가능'),
-  Gym('아이언짐 삼성', 140, LatLng(37.5088, 127.0631), rating: 4.5, hours: '05:00–24:00', perk: '샤워실'),
-  Gym('머슬팩토리 선릉', 320, LatLng(37.5045, 127.049), rating: 4.7, hours: '24시간', perk: '프리웨이트 존'),
-  Gym('스틸핏 역삼점', 130, LatLng(37.5006, 127.0447), rating: 4.6, hours: '06:00–24:00', perk: 'PT 가능', chain: '스틸핏'),
-  Gym('코어짐24 선릉', 110, LatLng(37.5051, 127.0522), rating: 4.5, hours: '24시간', perk: '24시간', chain: '코어짐24'),
+  Gym('스틸핏 강남점', 150, LatLng(37.4997, 127.03), rating: 4.8, hours: '06:00–24:00', perk: 'PT 가능', chain: '스틸핏', id: 'steelfit-gangnam'),
+  Gym('코어짐24 역삼', 120, LatLng(37.5009, 127.0368), rating: 4.6, hours: '24시간', perk: '24시간', chain: '코어짐24', id: 'coregym24-yeoksam'),
+  Gym('바디스퀘어 논현', 200, LatLng(37.5085, 127.0236), rating: 4.4, hours: '06:00–23:00', perk: '주차 가능', id: 'bodysquare-nonhyeon'),
+  Gym('아이언짐 삼성', 140, LatLng(37.5088, 127.0631), rating: 4.5, hours: '05:00–24:00', perk: '샤워실', id: 'irongym-samseong'),
+  Gym('머슬팩토리 선릉', 320, LatLng(37.5045, 127.049), rating: 4.7, hours: '24시간', perk: '프리웨이트 존', id: 'musclefactory-seolleung'),
+  Gym('스틸핏 역삼점', 130, LatLng(37.5006, 127.0447), rating: 4.6, hours: '06:00–24:00', perk: 'PT 가능', chain: '스틸핏', id: 'steelfit-yeoksam'),
+  Gym('코어짐24 선릉', 110, LatLng(37.5051, 127.0522), rating: 4.5, hours: '24시간', perk: '24시간', chain: '코어짐24', id: 'coregym24-seolleung'),
 ];
 
 /// 헬스장별 보유 기구. 키는 [Gym.name].

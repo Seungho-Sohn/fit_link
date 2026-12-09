@@ -10,7 +10,7 @@ const catalogFile = 'gear_catalog.csv', gymsFile = 'gyms.csv', gymGearFile = 'gy
 
 /// 각 파일의 열 이름 (순서는 자유, 이름은 정확히)
 const catalogCols = ['기구ID', '브랜드', '제품라인', '이름(한글)', '이름(영문)', '종류', '구동방식', '타겟부위'];
-const gymsCols = ['헬스장', '위도', '경도', '면적(평)', '평점', '운영시간', '대표편의', '체인'];
+const gymsCols = ['헬스장', '위도', '경도', '면적(평)', '평점', '운영시간', '대표편의', '체인', '헬스장ID'];
 const gymGearCols = ['헬스장', '기구ID'];
 const exercisesCols = ['운동ID', '운동', '부위', '필요기구종류'];
 
@@ -18,7 +18,7 @@ const exercisesCols = ['운동ID', '운동', '부위', '필요기구종류'];
 const _optionalCols = {'체인'};
 
 typedef CatalogRow = ({String id, String brand, String line, String nameKo, String nameEn, GearCategory category, DriveType drive, String target});
-typedef GymRow = ({String name, double lat, double lng, int area, double rating, String hours, String perk, String chain});
+typedef GymRow = ({String id, String name, double lat, double lng, int area, double rating, String hours, String perk, String chain});
 typedef ExerciseRow = ({String id, String name, String part, List<GearCategory> needs});
 
 /// 검사를 통과한 데이터 (CSV 순서 그대로)
@@ -151,7 +151,7 @@ ImportResult importGymData({required String catalog, required String gyms, requi
 
   // 헬스장
   final gymRows = <GymRow>[];
-  final names = <String>{};
+  final names = <String>{}, gymIds = <String>{};
   for (final r in _table(gymsFile, gyms, gymsCols, errors)) {
     final v = r.v, at = r.line;
     final name = v['헬스장']!;
@@ -165,6 +165,15 @@ ImportResult importGymData({required String catalog, required String gyms, requi
     if (!ok) continue;
     if (!names.add(name)) {
       err(gymsFile, at, '헬스장 "$name"이(가) 이미 위에 있어요 (이름이 같으면 구분할 수 없어요)');
+      continue;
+    }
+    final gymId = v['헬스장ID']!;
+    if (!_idPattern.hasMatch(gymId)) {
+      err(gymsFile, at, '헬스장ID "$gymId"은(는) 영문 소문자·숫자·-만 쓸 수 있어요 (예: steelfit-gangnam)');
+      continue;
+    }
+    if (!gymIds.add(gymId)) {
+      err(gymsFile, at, '헬스장ID "$gymId"가 이미 위에 있어요');
       continue;
     }
     double? num(String col, double min, double max, String hint) {
@@ -190,7 +199,7 @@ ImportResult importGymData({required String catalog, required String gyms, requi
     final rating = num('평점', 0, 5, '0~5');
     final area = whole('면적(평)', 1);
     if (lat == null || lng == null || rating == null || area == null) continue;
-    gymRows.add((name: name, lat: lat, lng: lng, area: area, rating: rating, hours: v['운영시간']!, perk: v['대표편의']!, chain: v['체인']!));
+    gymRows.add((id: gymId, name: name, lat: lat, lng: lng, area: area, rating: rating, hours: v['운영시간']!, perk: v['대표편의']!, chain: v['체인']!));
   }
 
   // 헬스장별 보유 기구
@@ -276,11 +285,11 @@ String generateGymData(GymDataSet d) {
   b
     ..writeln('];')
     ..writeln()
-    ..writeln('/// 헬스장 (이름 · 면적(평) · 좌표 · 체인)')
+    ..writeln('/// 헬스장 (이름 · 면적(평) · 좌표 · 체인 · 고정 ID)')
     ..writeln('const gyms = [');
   for (final g in d.gyms) {
     final chain = g.chain.isEmpty ? '' : ', chain: ${_str(g.chain)}';
-    b.writeln('  Gym(${_str(g.name)}, ${g.area}, LatLng(${g.lat}, ${g.lng}), rating: ${g.rating}, hours: ${_str(g.hours)}, perk: ${_str(g.perk)}$chain),');
+    b.writeln('  Gym(${_str(g.name)}, ${g.area}, LatLng(${g.lat}, ${g.lng}), rating: ${g.rating}, hours: ${_str(g.hours)}, perk: ${_str(g.perk)}$chain, id: ${_str(g.id)}),');
   }
   b
     ..writeln('];')
