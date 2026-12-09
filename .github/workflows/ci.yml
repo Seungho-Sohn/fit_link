@@ -50,6 +50,40 @@ jobs:
         with:
           path: build/web
 
+  # 관리자 웹 (admin/ — Flutter 웹, 구축 계획서 4-14 마). 앱 패키지(fit_link)의 CSV 검사 규칙을 그대로 쓴다.
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: 정적 분석
+        run: flutter analyze
+
+      - name: 테스트
+        run: flutter test
+
+      # 서버 주소는 배포 때 --dart-define=API_BASE=... 로 넣는다 (여기서는 로그인 화면에서 직접 입력)
+      - name: 웹 빌드
+        run: flutter build web --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gymvia-admin-web
+          path: admin/build/web/
+          retention-days: 14
+
   # 서버 코드 (server/ — 네이버클라우드 Cloud Functions용, 구축 계획서 4-13)
   server:
     runs-on: ubuntu-latest

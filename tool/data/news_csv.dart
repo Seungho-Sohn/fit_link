@@ -1,5 +1,5 @@
 // data/news.csv (오늘의 헬스 소식 기사) 검사와 lib/data/news_data.dart 생성 — 순수 Dart (테스트에서도 사용)
-import 'gym_data_csv.dart' show parseCsv;
+import 'package:fit_link/data/gym_data_csv.dart' show parseCsv;
 
 const newsFile = 'news.csv';
 const newsCols = ['기사ID', '분류', '아이콘', '제목', '요약', '본문', '참고 자료'];

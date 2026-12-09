@@ -5,7 +5,7 @@
 // 오류가 있으면 파일 이름·행 번호와 함께 알려 주고, 앱 코드는 바꾸지 않는다.
 import 'dart:io';
 
-import 'gym_data_csv.dart';
+import 'package:fit_link/data/gym_data_csv.dart';
 
 const outFile = 'lib/data/gym_data.dart';
 

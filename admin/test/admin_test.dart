@@ -1,0 +1,171 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gymvia_admin/api.dart';
+import 'package:gymvia_admin/csv_import.dart';
+import 'package:gymvia_admin/main.dart';
+import 'package:gymvia_admin/screens/import.dart';
+import 'package:gymvia_admin/session.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+/// 한글이 든 JSON 응답 (http.Response(String)은 기본이 latin1이라 bytes로)
+http.Response res(Object body, [int status = 200]) => http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: {'content-type': 'application/json; charset=utf-8'});
+
+String readData(String name) => File('../data/$name').readAsStringSync();
+
+Map<String, String> realCsv() => {
+  for (final n in ['gear_catalog.csv', 'gyms.csv', 'gym_gear.csv', 'exercises.csv']) n: readData(n),
+};
+
+/// 가짜 서버 — 요청을 기록하고 경로별로 답한다
+class FakeServer {
+  final requests = <http.Request>[];
+  final Map<String, Object Function(http.Request r)> routes;
+  FakeServer(this.routes);
+
+  late final client = MockClient((req) async {
+    requests.add(req);
+    final key = '${req.method} ${req.url.path.replaceFirst('/dev', '')}';
+    final h = routes[key];
+    if (h == null) return res({'code': 'not-found', 'message': '없는 주소예요.'}, 404);
+    final out = h(req);
+    if (out is http.Response) return out;
+    return res(out);
+  });
+}
+
+void main() {
+  group('CSV → 가져오기 형식', () {
+    test('저장소의 data/*.csv 4개 → 헬스장 ID로 보유 기구, 종류는 한글 이름', () {
+      final r = csvToImport(realCsv());
+      expect(r.errors, isEmpty);
+      final b = r.body!;
+      final gyms = (b['gyms'] as List).cast<Json>();
+      expect(gyms.first['id'], 'steelfit-gangnam');
+      expect((b['gymGear'] as Map).keys, contains('steelfit-gangnam'));
+      expect((b['gymGear'] as Map).keys.every((k) => RegExp(r'^[a-z0-9-]+$').hasMatch(k as String)), isTrue);
+      expect(((b['gear'] as List).first as Json)['category'], '랫풀다운');
+      expect(((b['exercises'] as List).first as Json)['needs'], isA<List>());
+    });
+
+    test('파일이 빠지거나 앱 규칙에 어긋나면 오류', () {
+      expect(csvToImport({'gyms.csv': readData('gyms.csv')}).errors.single, contains('gear_catalog.csv'));
+      final broken = {...realCsv(), 'gyms.csv': '${readData('gyms.csv').trim()}\n새 헬스장,abc,127.0,100,4.5,24시간,샤워실,,new-1\n'};
+      expect(csvToImport(broken).errors, contains(startsWith('gyms.csv')));
+    });
+  });
+
+  group('API 호출', () {
+    test('오류는 {code, message}, 연결 실패는 network', () async {
+      final api = AdminApi('https://api.test/dev', client: MockClient((_) async => res({'code': 'forbidden', 'message': '권한이 없어요.'}, 403)));
+      await expectLater(api.get('/admin/me'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'forbidden').having((e) => e.message, 'message', '권한이 없어요.')));
+      final down = AdminApi('https://api.test/dev', client: MockClient((_) async => throw const SocketException('down')));
+      await expectLater(down.get('/admin/me'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'network')));
+      await expectLater(AdminApi('').get('/admin/me'), throwsA(isA<ApiException>().having((e) => e.code, 'code', 'no-server')));
+    });
+
+    test('401이면 로그아웃', () async {
+      final s = Session(AdminApi('https://api.test/dev', client: MockClient((_) async => res({'code': 'unauthenticated', 'message': '다시 로그인해 주세요.'}, 401))));
+      s.signIn('t', const Admin('1', 'a@b.kr', 'full'));
+      await expectLater(s.call((api) => api.get('/admin/me')), throwsA(isA<ApiException>()));
+      expect(s.signedIn, isFalse);
+    });
+  });
+
+  testWidgets('로그인 — 비밀번호 → OTP 등록(QR) → 코드 → 대시보드, 메뉴는 권한대로', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = FakeServer({
+      'POST /admin/login': (r) => {'ticket': 'ticket-1', 'next': 'enroll'},
+      'POST /admin/totp/enroll': (r) => {'otpauthUri': 'otpauth://totp/x?secret=ABC', 'secret': 'ABC'},
+      'POST /admin/totp/verify': (r) => {
+        'token': 'session-1',
+        'admin': {'id': 'a1', 'email': 'ops@gymvia.kr', 'role': 'ops'},
+      },
+      'GET /admin/dashboard': (r) => {'users': 12, 'active1d': 3, 'active7d': 8, 'reports': 5, 'reports7d': 2, 'gyms': 7, 'gear': 9, 'catalogVersion': 4},
+      'GET /admin/catalog': (r) => {
+        'version': 4,
+        'gyms': [
+          {'id': 'steelfit-gangnam', 'name': '스틸핏 강남점', 'lat': 37.5, 'lng': 127.03, 'area': 150, 'rating': 4.8, 'hours': '24시간', 'perk': '', 'chain': '스틸핏'},
+        ],
+        'gear': <Object>[],
+        'exercises': <Object>[],
+        'gymGear': {'steelfit-gangnam': <String>[]},
+      },
+    });
+    await tester.pumpWidget(AdminApp.withClient(server.client));
+
+    await tester.enterText(find.widgetWithText(TextField, '이메일'), 'ops@gymvia.kr');
+    await tester.enterText(find.widgetWithText(TextField, '비밀번호'), 'long-enough-password');
+    await tester.tap(find.text('다음'));
+    await tester.pumpAndSettle();
+    expect(find.text('OTP 앱 등록 (처음 한 번)'), findsOneWidget);
+    expect(find.textContaining('키: ABC'), findsOneWidget);
+    expect(server.requests.last.headers['Authorization'], 'Bearer ticket-1'); // 등록은 티켓으로
+
+    await tester.enterText(find.widgetWithText(TextField, 'OTP 6자리'), '123456');
+    await tester.tap(find.text('등록하고 로그인'));
+    await tester.pumpAndSettle();
+    expect(find.text('대시보드'), findsWidgets);
+    expect(find.text('12'), findsOneWidget);
+    expect(server.requests.last.headers['Authorization'], 'Bearer session-1');
+    expect(jsonDecode(server.requests.firstWhere((r) => r.url.path.endsWith('/admin/login')).body), {'email': 'ops@gymvia.kr', 'password': 'long-enough-password'});
+
+    // 운영 권한: 관리자 계정 메뉴는 없음, 감사 기록·CSV 가져오기는 있음
+    expect(find.text('관리자 계정'), findsNothing);
+    expect(find.text('감사 기록'), findsOneWidget);
+    expect(find.text('CSV 가져오기'), findsOneWidget);
+
+    await tester.tap(find.text('헬스장 · 기구'));
+    await tester.pumpAndSettle();
+    expect(find.text('스틸핏 강남점  ·  steelfit-gangnam'), findsOneWidget);
+
+    await tester.tap(find.text('로그아웃'));
+    await tester.pumpAndSettle();
+    expect(find.text('GYMVIA 관리자'), findsOneWidget);
+  });
+
+  testWidgets('CSV 가져오기 — 검사 → 미리 보기(dryRun) → 사유 → 적용', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final summary = {
+      'gyms': 7,
+      'gear': 12,
+      'exercises': 5,
+      'gymGear': 27,
+      'removed': {'gyms': 0, 'gear': 0, 'exercises': 0},
+      'reportsRemoved': 0,
+    };
+    final server = FakeServer({
+      'POST /admin/catalog/import': (r) => {...summary, 'dryRun': (jsonDecode(r.body) as Json)['dryRun'] == true},
+    });
+    final session = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-1', const Admin('a1', 'ops@gymvia.kr', 'ops'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ImportScreen(session: session, pick: () async => realCsv()),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('CSV 파일 고르기'));
+    await tester.pumpAndSettle();
+    expect(find.text('미리 보기 — 아직 바뀌지 않았어요'), findsOneWidget);
+    expect((jsonDecode(server.requests.single.body) as Json)['dryRun'], true);
+
+    await tester.tap(find.text('적용하기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '제휴 헬스장 데이터 반영');
+    await tester.tap(find.text('적용'));
+    await tester.pumpAndSettle();
+    expect(find.text('적용했어요'), findsOneWidget);
+    final applied = jsonDecode(server.requests.last.body) as Json;
+    expect(applied['reason'], '제휴 헬스장 데이터 반영');
+    expect(applied.containsKey('dryRun'), isFalse);
+  });
+}

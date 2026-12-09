@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fit_link/data/equipment.dart';
 
-import '../tool/data/gym_data_csv.dart';
+import 'package:fit_link/data/gym_data_csv.dart';
 
 void main() {
   String read(String name) => File('data/$name').readAsStringSync();
