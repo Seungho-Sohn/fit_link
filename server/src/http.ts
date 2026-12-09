@@ -90,3 +90,36 @@ export function matchPath(pattern: string, path: string): Record<string, string>
   }
   return vars;
 }
+
+/* ---------- 경로표 ---------- */
+
+export type Handler<D> = (req: Req, vars: Record<string, string>, deps: D) => Promise<Http>;
+export interface Route<D> {
+  method: string;
+  path: string;
+  handler: Handler<D>;
+}
+export type Found<D> = { route: Route<D>; vars: Record<string, string> };
+
+/** 경로에 맞는 처리 (DB 연결 전에 판단). 끝부분으로 맞추므로 경로표는 긴 것부터. */
+export function findIn<D>(routes: Route<D>[], req: Req): Found<D> | Http {
+  let pathMatched = false;
+  for (const route of routes) {
+    const vars = matchPath(route.path, req.path);
+    if (!vars) continue;
+    if (route.method === req.method) return { route, vars };
+    pathMatched = true;
+  }
+  return pathMatched ? fail(405, 'method-not-allowed', '이 주소에서는 지원하지 않는 요청이에요.') : fail(404, 'not-found', '없는 주소예요.');
+}
+
+/** 처리 실행 — HttpError는 {code, message} 응답으로, 그 밖의 오류는 위로 (액션이 503으로) */
+export async function run<D>(found: Found<D> | Http, req: Req, deps: D): Promise<Http> {
+  if ('statusCode' in found) return found;
+  try {
+    return await found.route.handler(req, found.vars, deps);
+  } catch (e) {
+    if (e instanceof HttpError) return fail(e.status, e.code, e.message);
+    throw e;
+  }
+}

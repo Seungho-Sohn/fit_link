@@ -10,6 +10,7 @@ export const actions: Record<string, string> = {
   health: 'src/health.ts',
   migrate: 'src/migrate-action.ts',
   api: 'src/api-action.ts',
+  admin: 'src/admin-action.ts',
 };
 
 for (const [name, entry] of Object.entries(actions)) {

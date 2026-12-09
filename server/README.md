@@ -21,6 +21,7 @@
 |---|---|---|
 | `health` (N2) | `src/health.ts` | `GET /health` → DB에 `SELECT 1` → `200 {"db":"ok","ms":..}` / DB 오류 `503 {"db":"error","reason":..}` / 설정 없음 `500 {"db":"not-configured","missing":[..]}` — 웹 액션 |
 | `api` (N3) | `src/api-action.ts` → `src/app-api.ts` | 앱용 API (아래 표) — 웹 액션, 디폴트 파라미터에 `JWT_SECRET`(32자 이상, 암호화) 추가 |
+| `admin` (N3) | `src/admin-action.ts` → `src/admin-api.ts` | 관리자 API (아래) — 웹 액션, 디폴트 파라미터에 `ADMIN_SECRET`(32자 이상, 암호화), 첫 관리자 만들 때만 `ADMIN_BOOTSTRAP`(16자 이상, 만든 뒤 바로 지움) |
 | `migrate` (N3) | `src/migrate-action.ts` | DB 표 정의 적용 → `{"ok":true,"applied":[..],"version":N,"ahead":[]}` / `{"ok":false,"error":..}` — **웹 액션 아님**, API Gateway에 연결하지 않음 (배포 후 실행) |
 
 - 올리는 파일: CI 결과물 `gymvia-function-<액션>` (또는 `npm run build`의 `dist/<액션>/`) — 런타임 `nodejs:22`, VPC 연결은 KR-2 함수 서브넷
@@ -39,6 +40,16 @@
 - 요청은 NCP Cloud Functions(OpenWhisk) 방식: `__ow_method` · `__ow_path` · `__ow_headers` · `__ow_query` · `__ow_body` — JSON 본문은 params에 합쳐져 와도 되고 원문(`__ow_body`, base64 포함)이어도 됨. 경로는 끝부분으로 맞춰 앞에 스테이지가 붙어도 됨 (`src/http.ts`)
 - 오류는 `{code, message}` (code 영문, message 한국어) — 401 `unauthenticated`·`unknown-user`, 400 `invalid-argument`, 404 `not-found`, 405, 500 `not-configured`, 503 `unavailable`. DB 주소·오류 원문은 응답에 넣지 않음
 - 없는 주소·설정 오류는 DB에 연결하기 전에 답함
+
+## 관리자 API (`admin` 액션, 구축 계획서 4-8 다 · 4-14)
+
+- **로그인:** `POST /admin/login` `{email, password}` → `{ticket, next: enroll|totp}` (5분) → 처음이면 `POST /admin/totp/enroll`(티켓) → `{otpauthUri, secret}`를 OTP 앱에 등록 → `POST /admin/totp/verify` `{code}`(티켓) → `{token}` (8시간)
+  - 비밀번호 scrypt 해시, OTP는 RFC 6238(30초·6자리·SHA1, 앞뒤 30초, 같은 코드 재사용 불가), OTP 비밀은 AES-256-GCM으로 암호화해 저장
+  - 비밀번호·OTP를 합쳐 5번 틀리면 15분 잠금, 비밀번호를 바꾸거나 OTP를 초기화하면 이전 토큰 무효
+- **첫 관리자:** 디폴트 파라미터에 `ADMIN_BOOTSTRAP`을 넣고 `POST /admin/bootstrap` `{token, email, password}` — 관리자가 하나도 없을 때만, 만든 뒤 값을 지우면 주소가 사라짐(404)
+- **권한:** `view`(보기) < `ops`(운영: 기준 데이터·제보 정리·공지·설정) < `full`(+ 관리자 계정). 권한은 요청마다 DB에서 읽음
+- **경로:** `/admin/me` · `/admin/password` · `/admin/dashboard`(집계만) · `/admin/catalog` · `/admin/gyms/{id}` · `/admin/gear/{id}` · `/admin/exercises/{id}` · `/admin/catalog/import`(CSV 한 번에, `dryRun` 미리 보기) · `/admin/reports` · `/admin/reports/{gym}/{gear}` · `/admin/notices[/{id}]` · `/admin/config[/{key}]` · `/admin/admins[/{id}[/reset-otp|/password]]` · `/admin/audit`
+- **감사 기록:** 모든 변경·로그인·실패를 `audit_logs`에 (누가·무엇을·대상·사유·내용). 지우기·제보 정리·CSV 교체·OTP 초기화는 사유 필수. 비밀번호는 기록하지 않음
 
 ## DB 표 정의 (마이그레이션)
 

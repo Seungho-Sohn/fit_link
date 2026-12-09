@@ -1,6 +1,7 @@
 // 앱용 API (구축 계획서 4-14 라) — 익명 토큰 · 기구 제보 · 기준 데이터 · 앱 설정
+import { catalogVersion, idPattern, loadCatalog } from './catalog.ts';
 import { errorCode } from './db.ts';
-import { fail, HttpError, json, matchPath, type Http, type Req } from './http.ts';
+import { findIn, HttpError, json, run, type Found, type Handler as H, type Http, type Req, type Route } from './http.ts';
 import { deviceHash, signToken, verifyToken, type TokenClaims } from './jwt.ts';
 import type { Sql } from './sql.ts';
 
@@ -11,15 +12,9 @@ export interface Deps {
 }
 
 export const tokenDays = 30;
-const idPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const devicePattern = /^[A-Za-z0-9_-]{16,128}$/;
 
-type Handler = (req: Req, vars: Record<string, string>, deps: Deps) => Promise<Http>;
-interface Route {
-  method: string;
-  path: string;
-  handler: Handler;
-}
+type Handler = H<Deps>;
 
 /* ---------- 인증 ---------- */
 
@@ -91,26 +86,10 @@ const deleteMine: Handler = async (req, _vars, deps) => {
 
 const catalog: Handler = async (req, _vars, deps) => {
   await auth(req, deps);
-  const { rows: meta } = await deps.sql.query<{ version: number }>('SELECT version FROM catalog_meta');
-  const version = Number(meta[0]?.version ?? 0);
+  const version = await catalogVersion(deps.sql);
   const have = req.query.version === undefined ? -1 : Number(req.query.version);
   if (Number.isInteger(have) && have >= version) return json(200, { version, changed: false });
-  const [gyms, gear, exercises, gymGear] = await Promise.all([
-    deps.sql.query<Record<string, unknown>>('SELECT id, name, lat, lng, area, rating, hours, perk, chain FROM gyms ORDER BY id'),
-    deps.sql.query<Record<string, unknown>>('SELECT id, brand, line, name_ko, name_en, category, drive, target FROM gear_catalog ORDER BY id'),
-    deps.sql.query<Record<string, unknown>>('SELECT id, name, part, needs FROM exercises ORDER BY id'),
-    deps.sql.query<{ gym_id: string; gear_id: string }>('SELECT gym_id, gear_id FROM gym_gear ORDER BY gym_id, gear_id'),
-  ]);
-  const owned: Record<string, string[]> = {};
-  for (const r of gymGear.rows) (owned[r.gym_id] ??= []).push(r.gear_id);
-  return json(200, {
-    version,
-    changed: true,
-    gyms: gyms.rows.map((g) => ({ ...g, lat: Number(g.lat), lng: Number(g.lng), rating: g.rating === null ? null : Number(g.rating) })),
-    gear: gear.rows.map((g) => ({ id: g.id, brand: g.brand, line: g.line, nameKo: g.name_ko, nameEn: g.name_en, category: g.category, drive: g.drive, target: g.target })),
-    exercises: exercises.rows,
-    gymGear: owned,
-  });
+  return json(200, { ...(await loadCatalog(deps.sql)), changed: true });
 };
 
 const appConfig: Handler = async (_req, _vars, deps) => {
@@ -135,7 +114,7 @@ const appConfig: Handler = async (_req, _vars, deps) => {
 };
 
 // 긴 경로를 먼저 (끝부분으로 맞추므로 '/gear-reports/mine'이 '/gear-reports'보다 먼저)
-export const routes: Route[] = [
+export const routes: Route<Deps>[] = [
   { method: 'post', path: '/auth/anonymous', handler: anonymous },
   { method: 'put', path: '/gear-reports/:gym/:gear', handler: putReport },
   { method: 'delete', path: '/gear-reports/mine', handler: deleteMine },
@@ -144,24 +123,6 @@ export const routes: Route[] = [
   { method: 'get', path: '/app-config', handler: appConfig },
 ];
 
-/** 경로에 맞는 처리 (DB 연결 전에 판단) */
-export function findRoute(req: Req): { route: Route; vars: Record<string, string> } | Http {
-  let pathMatched = false;
-  for (const route of routes) {
-    const vars = matchPath(route.path, req.path);
-    if (!vars) continue;
-    if (route.method === req.method) return { route, vars };
-    pathMatched = true;
-  }
-  return pathMatched ? fail(405, 'method-not-allowed', '이 주소에서는 지원하지 않는 요청이에요.') : fail(404, 'not-found', '없는 주소예요.');
-}
+export const findRoute = (req: Req): Found<Deps> | Http => findIn(routes, req);
 
-export async function handle(req: Req, deps: Deps, found = findRoute(req)): Promise<Http> {
-  if ('statusCode' in found) return found;
-  try {
-    return await found.route.handler(req, found.vars, deps);
-  } catch (e) {
-    if (e instanceof HttpError) return fail(e.status, e.code, e.message);
-    throw e;
-  }
-}
+export const handle = (req: Req, deps: Deps, found: Found<Deps> | Http = findRoute(req)): Promise<Http> => run(found, req, deps);
