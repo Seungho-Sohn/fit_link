@@ -1,19 +1,21 @@
 {
   "name": "gymvia-server",
   "private": true,
-  "description": "짐비아 API 서버 (네이버클라우드 Cloud Functions, Node.js 22) — 구축 계획서 4-13 N2",
+  "description": "짐비아 API 서버 (네이버클라우드 Cloud Functions, Node.js 22) — 구축 계획서 4-13 N2 · 4-14 N3",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
     "check": "tsc --noEmit",
+    "gen": "node scripts/gen-migrations.ts",
     "test": "node --test \"test/**/*.test.ts\"",
-    "build": "esbuild src/health.ts --bundle --platform=node --target=node22 --format=cjs --external:pg-native --outfile=dist/index.js && node -e \"require('fs').writeFileSync('dist/package.json', JSON.stringify({type: 'commonjs', main: 'index.js'}))\""
+    "build": "node scripts/build.ts"
   },
   "dependencies": {
     "pg": "^8.13.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
     "esbuild": "^0.24.2",

@@ -57,6 +57,23 @@ jobs:
     defaults:
       run:
         working-directory: server
+    # 표 정의(마이그레이션)·API 테스트용 PostgreSQL — 클라우드 DB는 한 벌만 (D-025)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gymvia
+          POSTGRES_PASSWORD: gymvia-ci
+          POSTGRES_DB: gymvia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gymvia"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://gymvia:gymvia-ci@localhost:5432/gymvia_test
     steps:
       - uses: actions/checkout@v4
 
@@ -77,11 +94,17 @@ jobs:
       - name: 함수 빌드
         run: npm run build
 
-      # Cloud Functions 콘솔에 올릴 파일 (dist/index.js + package.json) — 내려받아 업로드
+      # Cloud Functions 콘솔에 올릴 파일 (액션마다 index.js + package.json) — 내려받아 업로드
       - uses: actions/upload-artifact@v4
         with:
           name: gymvia-function-health
-          path: server/dist/
+          path: server/dist/health/
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gymvia-function-migrate
+          path: server/dist/migrate/
           retention-days: 14
 
   deploy:
