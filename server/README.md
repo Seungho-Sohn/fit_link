@@ -28,5 +28,5 @@
 
 - `db/migrations/NNN_이름.sql` (번호 3자리, 소문자·숫자·밑줄) — 번호 순서로 한 번씩, **파일 하나 = 트랜잭션 하나** (실패하면 그 파일 전체 취소)
 - 적용 기록은 `schema_version` 표 (번호·이름·체크섬). **이미 적용한 파일은 고치지 않는다** — 체크섬이 다르면 `changed`로 멈춘다. 바꿀 것은 다음 번호 파일로.
-- Cloud DB는 Superuser·확장 설치가 안 되므로 PostgreSQL 기본 기능만 쓴다 (CI는 PostgreSQL 16, PGlite는 최신판으로 같은 테스트)
+- Cloud DB는 Superuser·확장 설치가 안 되므로 PostgreSQL 기본 기능만 쓴다 (CI는 PostgreSQL 17(Cloud DB와 같은 판), PGlite는 최신판으로 같은 테스트)
 - 동시에 두 번 실행해도 잠금(`pg_advisory_xact_lock`)으로 한 번씩만 적용

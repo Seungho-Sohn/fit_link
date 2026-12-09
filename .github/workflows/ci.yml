@@ -60,7 +60,7 @@ jobs:
     # 표 정의(마이그레이션)·API 테스트용 PostgreSQL — 클라우드 DB는 한 벌만 (D-025)
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: gymvia
           POSTGRES_PASSWORD: gymvia-ci
