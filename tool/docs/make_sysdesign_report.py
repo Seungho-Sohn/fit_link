@@ -68,7 +68,7 @@ T(['원칙', '내용', '근거'], [
     ['관리형 상품 우선', 'NCP 관리형 상품(API Gateway · Cloud Functions · Cloud DB for PostgreSQL) 조합 — 서버 컴퓨터 직접 운영 최소화, 함수로 안 되면 작은 VM', 'D-020, D-023'],
     ['앱은 API만', '앱·관리자 웹·운영자 포털은 HTTPS API만 호출 — DB는 VPC 사설 서브넷에 두고 인터넷에 노출하지 않음', 'D-023'],
     ['권한·돈은 서버만', '로그인 확인, 운영자 권한, 집계(재개 시 결제 승인·주문 확정)는 API 서버에서만 처리 — 결제·포인트는 현재 보류', 'D-010, D-023'],
-    ['비밀키는 서버에만', 'DB 비밀번호·AI 키·토큰 서명 키를 앱·저장소에 넣지 않음 → NCP Secret Manager(N2는 함수 기본 파라미터), API 서버가 대신 호출', 'D-024'],
+    ['비밀키는 서버에만', 'DB 비밀번호·AI 키·토큰 서명 키를 앱·저장소에 넣지 않음 → 액션 디폴트 파라미터 + 암호화(D-027), API 서버가 대신 호출', 'D-024, D-027'],
     ['휴대폰 안 처리 우선', '사진·건강 정보는 기기 안 AI(ML Kit 등)로 먼저 → 안 되는 것만 서버 AI(NCP CLOVA)', 'D-008, D-024'],
     ['사람 확인 유지', 'AI 인식 결과는 항상 사용자가 확인·선택 (단정하지 않음)', 'F-SIG-3'],
     ['오프라인 우선', '인터넷 없이 핵심 화면 동작, 연결되면 동기화 ([현재] 기록은 기기 저장, 제보는 연결 시 업로드)', 'F-SYS-5'],
@@ -109,7 +109,7 @@ T(['계층', '구성 요소', '역할', '상세'], [
     ['파일 저장', 'Object Storage (+ Global Edge)', '관리 화면 파일, 커뮤니티 사진, DB 내보내기·이전 파일', '4장'],
     ['AI', 'NCP CLOVA Studio · CLOVA OCR · CLOVA Speech · CLOVA Voice', '코치 대화, 사진 인식, 결과지 글자 인식, 음성 (D-024)', '5장'],
     ['알림', 'Google FCM(앱 푸시) · NCP SENS(문자·알림톡)', '예약 요청·운영자 승인·서버 리마인더 — [현재] 운동·물 알림은 기기 안 예약', '5장'],
-    ['보안', 'Sub Account · Secret Manager · ACG · Play Integrity', '최소 권한, 비밀키 보관, DB 접근 제한, 우리 앱 확인', '6장'],
+    ['보안', 'Sub Account · 디폴트 파라미터 암호화(D-027) · ACG · Play Integrity', '최소 권한, 비밀키 보관, DB 접근 제한, 우리 앱 확인', '6장'],
     ['외부', '국세청 · 식약처 · 카카오 로그인 · 네이버 지도 (토스·택배·배달은 보류)', '사업자 확인, 영양 정보, 로그인, 지도·길찾기', '5장'],
     ['운영', 'GitHub Actions · Pages · Releases · Cloud Log Analytics · Cloud Insight', '자동 테스트·배포, 웹 데모, 오류·상태·비용 감시', '7장'],
 ], [2.4, 5.0, 7.8, 1.8], size=8.5)
@@ -208,7 +208,7 @@ T(['항목', '내용'], [
     ['접근 규칙 (ACG)', 'DB: TCP 5432 — 출처 10.10.2.0/24(함수 서브넷)만, 그 밖은 모두 막음 [N2]'],
     ['서버 코드', 'Cloud Functions 패키지 gymvia (nodejs:22, gymvia-fn 서브넷 연결) — 원본 server/ (TypeScript → esbuild 한 파일) [현재: health 코드·CI 테스트]'],
     ['API 입구', 'API Gateway 상품 gymvia-api — N2 시험 GET /health(인증 없음), N3부터 토큰 검증'],
-    ['비밀키', '[N2] 함수 기본 파라미터(DB_HOST 등, 책임자가 콘솔에 입력) → [N3] Secret Manager gymvia/db · gymvia/jwt, 이후 CLOVA·국세청·카카오·FCM 키'],
+    ['비밀키', '액션 디폴트 파라미터 + 암호화(D-027, 책임자가 콘솔에 입력) — DB_*, JWT_SECRET(N3), 이후 CLOVA·국세청·카카오·FCM 키 · 자동 교체가 필요해지면 Secret Manager'],
     ['권한 표시', '토큰(JWT)의 역할: anonymous · member · operator(관리자 승인) · admin (관리자 웹 계정은 별도 + 2차 인증) [목표]'],
     ['[현재] Firebase', 'fit-link-6922f — 익명 로그인 + Firestore gear_reports(서울 리전, 무료 한도) · N4에서 Cloud DB로 옮긴 뒤 종료 (D-023)'],
 ], [3.0, 14.0], first_col_bold=True, size=8.5)
@@ -355,7 +355,7 @@ T(['구분', '[현재]', '[목표 N4~]'], [
 ], [2.6, 7.0, 7.4], size=8.5)
 R.h2('5-3. 서버 ↔ 외부 서비스 [목표]')
 T(['외부 서비스', '호출 주체·시점', '인터페이스', '주고받는 데이터', '비용'], [
-    ['NCP CLOVA Studio', '/coach/ask, /recognize/*, 주간 리포트', 'CLOVA Studio API (키는 Secret Manager)', '질문·요약된 기록·사진 → 답변·후보', 'C-1'],
+    ['NCP CLOVA Studio', '/coach/ask, /recognize/*, 주간 리포트', 'CLOVA Studio API (키는 디폴트 파라미터 암호화, D-027)', '질문·요약된 기록·사진 → 답변·후보', 'C-1'],
     ['NCP CLOVA OCR', '/ocr/inbody', 'CLOVA OCR API', '결과지 사진 → 글자·숫자', 'C-1'],
     ['NCP CLOVA Speech · Voice [N8]', '음성 질문·코칭 음성', 'CLOVA Speech·Voice API', '음성 ↔ 글자', 'C-1'],
     ['NCP SENS', '예약 요청·운영자 승인', 'SENS API', '수신 번호·내용 → 발송 결과', 'C-2'],
@@ -363,7 +363,7 @@ T(['외부 서비스', '호출 주체·시점', '인터페이스', '주고받는
     ['국세청 사업자 진위확인', '/business/verify', '공공데이터포털 API (서비스 키)', '사업자번호·대표자·개업일 → 일치·상태', 'C-12'],
     ['식약처 식품영양성분 DB', '/recognize/food, 음식 검색', '공공데이터포털 API', '음식명 → 칼로리·탄단지', 'C-12'],
     ['카카오 로그인', '/auth/kakao', '사용자 정보 조회 API (토큰 확인)', '토큰 → 카카오 회원 번호', 'C-12'],
-    ['Google FCM', '예약 작업·API', 'FCM HTTP v1 (서비스 계정 키, Secret Manager)', '기기 토큰·제목·내용', 'C-12'],
+    ['Google FCM', '예약 작업·API', 'FCM HTTP v1 (서비스 계정 키, 디폴트 파라미터 암호화)', '기기 토큰·제목·내용', 'C-12'],
     ['택배 조회 · 배달 대행 [보류]', '주문 상태 갱신', '업체별 API (제휴 후)', '운송장·배달 상태', 'C-11'],
 ], [3.2, 3.6, 4.0, 4.6, 1.6], size=7.5)
 R.h2('5-4. 앱 ↔ 기기 · 외부 앱')
@@ -413,7 +413,7 @@ B(['**인증:** 모든 API는 토큰(JWT, 짧은 유효기간 + 갱신) 필수, 
    '**앱 확인:** Google Play Integrity 결과를 API 서버가 확인 — Play 출시 후 (F-SYS-6, C-6) · Firebase App Check는 쓰지 않음',
    '**네트워크:** DB는 VPC 사설 서브넷 + ACG(함수 서브넷에서 5432만), 인터넷 입구는 API Gateway뿐 [N2]',
    '**콘솔·키:** 메인 계정 2차 인증, 작업별 서브 계정(gymvia-admin 콘솔, gymvia-deploy 배포 전용) [현재 N1], 배포 키는 GitHub Secrets',
-   '**비밀키:** Secret Manager(N2는 함수 기본 파라미터) 보관, 앱·저장소에 키 없음, 응답에 DB 주소·오류 원문 없음 ([현재] health 코드·서명 키도 저장소 밖)',
+   '**비밀키:** 액션 디폴트 파라미터 + 암호화(D-027) 보관, 앱·저장소에 키 없음, 응답에 DB 주소·오류 원문 없음 ([현재] health 코드·서명 키도 저장소 밖)',
    '**악용 방지:** API Gateway 호출 제한, 회원별 한도, 제보 2명 이상 규칙(D-006), 신고·자동 숨김',
    '**결제 위변조 방지 [보류]:** 금액은 서버 계산, 승인 전 금액 대조, 결과는 서버 승인으로만 확정',
    '**테스트:** CI의 PostgreSQL로 API 권한 허용·차단 사례 자동 테스트'], size=9)
