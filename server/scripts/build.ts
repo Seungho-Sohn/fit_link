@@ -9,6 +9,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 export const actions: Record<string, string> = {
   health: 'src/health.ts',
   migrate: 'src/migrate-action.ts',
+  api: 'src/api-action.ts',
 };
 
 for (const [name, entry] of Object.entries(actions)) {

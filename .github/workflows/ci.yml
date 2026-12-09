@@ -107,6 +107,12 @@ jobs:
           path: server/dist/migrate/
           retention-days: 14
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gymvia-function-api
+          path: server/dist/api/
+          retention-days: 14
+
   deploy:
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
