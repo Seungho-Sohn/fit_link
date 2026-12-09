@@ -3,7 +3,7 @@
 //
 // 순수 Dart라 `dart run tool/data/import_gym_data.dart`로 돌고,
 // test/gym_data_test.dart 가 같은 함수로 "CSV와 앱 코드가 일치하는지"를 확인한다.
-import 'package:fit_link/data/equipment.dart';
+import 'equipment.dart';
 
 /// CSV 파일 이름 (data/ 아래)
 const catalogFile = 'gear_catalog.csv', gymsFile = 'gyms.csv', gymGearFile = 'gym_gear.csv', exercisesFile = 'exercises.csv';
