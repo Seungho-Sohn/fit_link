@@ -17,7 +17,7 @@ export interface Req {
 
 const cors = {
   'Access-Control-Allow-Origin': '*', // 토큰은 Authorization 머리글로만 (쿠키 없음)
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Gymvia-Path',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
 };
 
@@ -68,9 +68,15 @@ export function parseRequest(params: Record<string, unknown>): Req {
     for (const [k, v] of Object.entries(merged)) if (typeof v === 'string' || typeof v === 'number') query[k] = String(v);
   }
   const body = typeof params.__ow_body === 'string' ? parseBody(params.__ow_body) : merged;
+  // NCP API Gateway(Cloud Functions 연결)는 요청 주소를 넘겨주지 않는다(__ow_path가 비어 있음, 2026-12-10 확인).
+  // 그래서 부르는 쪽이 주소를 머리글 X-Gymvia-Path에 담아 보낸다 (브라우저 시험은 ?_path=).
+  // 어느 함수로 갈지는 API Gateway 리소스가 정하므로, 이 값은 그 함수 안의 경로만 고른다.
+  const given = String(params.__ow_path ?? '') || headers['x-gymvia-path'] || query._path || '';
+  delete query._path;
+  delete body._path;
   return {
     method: String(params.__ow_method ?? 'get').toLowerCase(),
-    path: '/' + String(params.__ow_path ?? '').split('/').filter(Boolean).join('/'),
+    path: '/' + given.split('?')[0].split('/').filter(Boolean).join('/'),
     query,
     headers,
     body,

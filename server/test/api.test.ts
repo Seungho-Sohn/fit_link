@@ -25,6 +25,14 @@ test('OpenWhisk 요청 해석 — JSON이 params에 합쳐진 경우 · 원문 �
   assert.deepEqual(raw.body, { present: true });
   assert.equal(raw.query.since, '2026-12-01T00:00:00Z');
 
+  // NCP API Gateway는 경로를 넘기지 않음 → 머리글 X-Gymvia-Path, 브라우저 시험은 ?_path=
+  assert.equal(parseRequest({ __ow_path: '', __ow_headers: { 'X-Gymvia-Path': '/gear-reports/a/b?x=1' } }).path, '/gear-reports/a/b');
+  const q = parseRequest({ __ow_query: '_path=/app-config&since=1' });
+  assert.equal(q.path, '/app-config');
+  assert.deepEqual(q.query, { since: '1' });
+  assert.equal(parseRequest({ _path: '/catalog', version: '3' }).path, '/catalog'); // 쿼리가 params에 합쳐져 온 경우
+  assert.equal(parseRequest({ __ow_path: '/dev/catalog', __ow_headers: { 'x-gymvia-path': '/other' } }).path, '/dev/catalog'); // 경로가 오면 그쪽이 우선
+
   const b64 = parseRequest({ __ow_body: Buffer.from('{"present":false}').toString('base64') });
   assert.deepEqual(b64.body, { present: false });
   assert.deepEqual(parseRequest({ __ow_body: 'not json' }).body, {});
