@@ -2,7 +2,7 @@
 // 디폴트 파라미터(암호화, D-027): DB_HOST · DB_PORT · DB_NAME · DB_USER · DB_PASSWORD · JWT_SECRET
 import { handle, findRoute } from './app-api.ts';
 import { dbErrorReason, errorCode, readDbConfig, withPg, type DbConfig } from './db.ts';
-import { fail, json, parseRequest, type Http } from './http.ts';
+import { fail, json, parseRequest, withReceived, type Http } from './http.ts';
 import { minSecretLength } from './jwt.ts';
 import type { Sql } from './sql.ts';
 
@@ -12,7 +12,7 @@ export async function runApi(params: Record<string, unknown>, connect: Connect =
   const req = parseRequest(params);
   if (req.method === 'options') return json(200, {}); // CORS 사전 확인 (웹 데모)
   const found = findRoute(req);
-  if ('statusCode' in found) return found;
+  if ('statusCode' in found) return withReceived(found, params, req);
 
   const secret = params.JWT_SECRET;
   const { config, missing } = readDbConfig(params);
