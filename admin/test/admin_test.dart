@@ -106,6 +106,7 @@ void main() {
     expect(find.text('OTP 앱 등록 (처음 한 번)'), findsOneWidget);
     expect(find.textContaining('키: ABC'), findsOneWidget);
     expect(server.requests.last.headers['Authorization'], 'Bearer ticket-1'); // 등록은 티켓으로
+    expect(server.requests.last.headers['X-Gymvia-Path'], '/admin/totp/enroll'); // 경로를 머리글로도
 
     await tester.enterText(find.widgetWithText(TextField, 'OTP 6자리'), '123456');
     await tester.tap(find.text('등록하고 로그인'));

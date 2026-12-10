@@ -4,14 +4,14 @@
 import { findAdminRoute, handleAdmin } from './admin-api.ts';
 import type { Connect } from './api-action.ts';
 import { dbErrorReason, errorCode, readDbConfig, withPg } from './db.ts';
-import { fail, json, parseRequest, type Http } from './http.ts';
+import { fail, json, parseRequest, withReceived, type Http } from './http.ts';
 import { minSecretLength } from './jwt.ts';
 
 export async function runAdmin(params: Record<string, unknown>, connect: Connect = withPg, now = () => new Date()): Promise<Http> {
   const req = parseRequest(params);
   if (req.method === 'options') return json(200, {});
   const found = findAdminRoute(req);
-  if ('statusCode' in found) return found;
+  if ('statusCode' in found) return withReceived(found, params, req);
 
   const secret = params.ADMIN_SECRET;
   const { config, missing } = readDbConfig(params);

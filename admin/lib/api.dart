@@ -34,6 +34,8 @@ class AdminApi {
     if (root.isEmpty) throw const ApiException(0, 'no-server', '서버 주소를 먼저 적어 주세요.');
     final uri = Uri.parse('$root$path').replace(queryParameters: query == null || query.isEmpty ? null : query);
     final req = http.Request(method, uri)..headers['Accept'] = 'application/json';
+    // NCP API Gateway는 요청 주소를 함수에 넘겨주지 않아서 머리글로 한 번 더 보낸다 (server/src/http.ts)
+    req.headers['X-Gymvia-Path'] = path;
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
     if (body != null) {
       req.headers['Content-Type'] = 'application/json; charset=utf-8';

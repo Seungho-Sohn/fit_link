@@ -154,7 +154,7 @@ const bootstrap: Handler = async (req, _v, deps) => {
   return tx(deps.sql, async () => {
     const { rows } = await deps.sql.query<{ n: number }>('SELECT count(*)::int AS n FROM admins');
     if (rows[0].n > 0) throw new HttpError(409, 'already-initialized', '이미 관리자가 있어요. ADMIN_BOOTSTRAP 값을 지워 주세요.');
-    const { rows: made } = await deps.sql.query<{ id: string }>("INSERT INTO admins (email, password_hash, role) VALUES ($1, $2, 'full') RETURNING id", [e, hash]);
+    const { rows: made } = await deps.sql.query<{ id: string }>("INSERT INTO admins (email, password_hash, role, password_changed_at) VALUES ($1, $2, 'full', $3) RETURNING id", [e, hash, deps.now().toISOString()]);
     await audit(deps.sql, made[0].id, 'admin.bootstrap', e);
     return json(200, { ok: true, next: 'login' });
   });
@@ -528,7 +528,7 @@ const createAdmin: Handler = async (req, _v, deps) => {
   const hash = await hashPassword(req.body.password as string);
   try {
     const id = await tx(deps.sql, async () => {
-      const { rows } = await deps.sql.query<{ id: string }>('INSERT INTO admins (email, password_hash, role) VALUES ($1, $2, $3) RETURNING id', [e, hash, r]);
+      const { rows } = await deps.sql.query<{ id: string }>('INSERT INTO admins (email, password_hash, role, password_changed_at) VALUES ($1, $2, $3, $4) RETURNING id', [e, hash, r, deps.now().toISOString()]);
       await audit(deps.sql, me.id, 'admin.create', e, null, { role: r });
       return rows[0].id;
     });
