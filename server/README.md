@@ -44,6 +44,7 @@
 | `GET /catalog?version=` | 토큰 | 기준 데이터 — 앱 버전이 최신이면 `{version,changed:false}`, 아니면 헬스장·기구·운동·보유 기구 전체 |
 | `GET /app-config` | 없음 | 설정값 `{config}` + 지금 보이는 공지 `{notices}` |
 
+- **경로는 머리글 `X-Gymvia-Path`로 받는다:** NCP API Gateway(Cloud Functions 연결)는 요청 주소를 함수에 넘기지 않는다(`__ow_path`가 `/`, 경로 변수도 안 옴 — 2026-12-10 실제 확인). 부르는 쪽(관리자 웹·앱)이 주소를 머리글에 한 번 더 담고, 브라우저 시험은 `?_path=/app-config`. 어느 함수로 갈지는 API Gateway 리소스가 정한다(앱 경로 → `api`, `/admin/{proxy+}` → `admin`). 경로를 못 찾으면 404에 `received`(경로·칸 이름만)를 붙인다
 - 요청은 NCP Cloud Functions(OpenWhisk) 방식: `__ow_method` · `__ow_path` · `__ow_headers` · `__ow_query` · `__ow_body` — JSON 본문은 params에 합쳐져 와도 되고 원문(`__ow_body`, base64 포함)이어도 됨. 경로는 끝부분으로 맞춰 앞에 스테이지가 붙어도 됨 (`src/http.ts`)
 - 오류는 `{code, message}` (code 영문, message 한국어) — 401 `unauthenticated`·`unknown-user`, 400 `invalid-argument`, 404 `not-found`, 405, 500 `not-configured`, 503 `unavailable`. DB 주소·오류 원문은 응답에 넣지 않음
 - 없는 주소·설정 오류는 DB에 연결하기 전에 답함
