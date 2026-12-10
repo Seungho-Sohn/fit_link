@@ -1,0 +1,117 @@
+# 네이버클라우드 배포 (구축 계획서 4-14 사 5단계) — Actions 탭에서 손으로 실행한다 (자동 실행 없음).
+#   함수: server/ 빌드 → Cloud Functions v3 API로 코드만 바꿈 (디폴트 파라미터·VPC 연결은 그대로) → migrate 실행
+#         콘솔에서 파라미터를 암호화한 액션은 API로 바꿀 수 없어(409) "콘솔에서 올릴 것"으로 알려 준다
+#   관리자 웹: admin/ 빌드 → Object Storage 버킷 (Global Edge가 HTTPS로 제공, D-028)
+# 필요한 설정 (책임자가 GitHub 저장소 Settings에서 직접):
+#   Secrets  NCP_ACCESS_KEY · NCP_SECRET_KEY — 서브 계정 gymvia-deploy의 API 인증키 (채팅·저장소에 두지 않음)
+#   Variables NCP_FUNCTIONS_PACKAGE (예: gymvia) · NCP_API_BASE (API Gateway 주소, 스테이지까지) · NCP_ADMIN_BUCKET (버킷 이름)
+name: NCP 배포
+
+on:
+  workflow_dispatch:
+    inputs:
+      functions:
+        description: '함수 코드 올리기 (health · api · admin · migrate)'
+        type: boolean
+        default: true
+      migrate:
+        description: 'DB 표 정의 적용 (migrate 실행)'
+        type: boolean
+        default: true
+      admin_web:
+        description: '관리자 웹 올리기 (Object Storage)'
+        type: boolean
+        default: true
+
+# 배포는 한 번에 하나씩
+concurrency:
+  group: ncp-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  functions:
+    if: inputs.functions || inputs.migrate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - run: npm ci
+      - run: npm run check
+      - name: 테스트 (PGlite)
+        run: npm test
+      - run: npm run build
+
+      - name: 함수 배포 · migrate
+        env:
+          NCP_ACCESS_KEY: ${{ secrets.NCP_ACCESS_KEY }}
+          NCP_SECRET_KEY: ${{ secrets.NCP_SECRET_KEY }}
+          PACKAGE: ${{ vars.NCP_FUNCTIONS_PACKAGE || 'gymvia' }}
+        run: node scripts/deploy.ts --package "$PACKAGE" ${{ !inputs.functions && '--no-code' || '' }} ${{ !inputs.migrate && '--no-migrate' || '' }}
+
+      # 암호화된 액션은 이 파일을 콘솔에서 올린다 (액션 → 편집 → 코드 → 파일 업로드)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gymvia-functions
+          path: server/dist/
+          retention-days: 14
+
+  admin-web:
+    if: inputs.admin_web
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 설정 확인
+        env:
+          API_BASE: ${{ vars.NCP_API_BASE }}
+          BUCKET: ${{ vars.NCP_ADMIN_BUCKET }}
+        run: |
+          if [ -z "$API_BASE" ] || [ -z "$BUCKET" ]; then
+            echo "저장소 Variables에 NCP_API_BASE · NCP_ADMIN_BUCKET을 먼저 넣어 주세요." >&2
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter test
+      - name: 웹 빌드 (서버 주소 넣기)
+        env:
+          API_BASE: ${{ vars.NCP_API_BASE }}
+        run: flutter build web --release --dart-define=API_BASE="$API_BASE"
+
+      # Object Storage는 S3 호환 — 인증키는 같은 NCP API 인증키, ACL 없음(공개는 버킷 정책으로)
+      - name: Object Storage에 올리기
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.NCP_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.NCP_SECRET_KEY }}
+          AWS_DEFAULT_REGION: kr-standard
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          BUCKET: ${{ vars.NCP_ADMIN_BUCKET }}
+        run: |
+          # 파일 이름에 버전이 없어서(main.dart.js 등) 캐시는 매번 확인하게(no-cache)
+          aws s3 sync build/web "s3://$BUCKET" --endpoint-url https://kr.object.ncloudstorage.com --delete --cache-control no-cache --only-show-errors
+          echo "### 관리자 웹 — 버킷 $BUCKET 에 올림" >> "$GITHUB_STEP_SUMMARY"
