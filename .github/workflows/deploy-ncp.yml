@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       functions:
-        description: '함수 코드 올리기 (health · api · admin · migrate)'
+        description: '함수 코드도 API로 올리기 (암호화한 액션은 안 됨 — 보통은 끄고 콘솔에서 올림, D-029)'
         type: boolean
-        default: true
+        default: false
       migrate:
         description: 'DB 표 정의 적용 (migrate 실행)'
         type: boolean
