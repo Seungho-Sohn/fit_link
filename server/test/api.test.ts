@@ -27,6 +27,8 @@ test('OpenWhisk 요청 해석 — JSON이 params에 합쳐진 경우 · 원문 �
 
   // NCP API Gateway는 경로를 넘기지 않음 → 머리글 X-Gymvia-Path, 브라우저 시험은 ?_path=
   assert.equal(parseRequest({ __ow_path: '', __ow_headers: { 'X-Gymvia-Path': '/gear-reports/a/b?x=1' } }).path, '/gear-reports/a/b');
+  assert.equal(parseRequest({ __ow_path: '/', __ow_headers: { 'x-gymvia-path': '/catalog' } }).path, '/catalog'); // 실제로는 '/'가 온다
+  assert.equal(parseRequest({ __ow_path: '/', _path: '/app-config' }).path, '/app-config');
   const q = parseRequest({ __ow_query: '_path=/app-config&since=1' });
   assert.equal(q.path, '/app-config');
   assert.deepEqual(q.query, { since: '1' });
@@ -210,7 +212,7 @@ test('api 액션 — 설정 없음 500 · DB 오류 503 · 없는 주소는 DB �
   const notFound = await runApi({ ...params, __ow_method: 'get', __ow_path: '/nope', __ow_headers: { 'X-Test': 'v' }, gym: 'g1' }, never);
   assert.equal(notFound.statusCode, 404);
   // 받은 모양(경로·칸 이름)만 — 값과 비밀값 이름은 없음
-  assert.deepEqual(JSON.parse(notFound.body).received, { method: 'get', path: '/nope', params: ['__ow_headers', '__ow_method', '__ow_path', 'gym'], headers: ['x-test'] });
+  assert.deepEqual(JSON.parse(notFound.body).received, { router: 3, method: 'get', path: '/nope', params: ['__ow_headers', '__ow_method', '__ow_path', 'gym'], headers: ['x-test'] });
   assert.ok(!notFound.body.includes('JWT_SECRET') && !notFound.body.includes('DB_HOST') && !notFound.body.includes('g1'));
   assert.equal((await runApi({ ...params, __ow_method: 'options', __ow_path: '/catalog' }, never)).statusCode, 200);
 

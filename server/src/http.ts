@@ -71,7 +71,9 @@ export function parseRequest(params: Record<string, unknown>): Req {
   // NCP API Gateway(Cloud Functions 연결)는 요청 주소를 넘겨주지 않는다(__ow_path가 비어 있음, 2026-12-10 확인).
   // 그래서 부르는 쪽이 주소를 머리글 X-Gymvia-Path에 담아 보낸다 (브라우저 시험은 ?_path=).
   // 어느 함수로 갈지는 API Gateway 리소스가 정하므로, 이 값은 그 함수 안의 경로만 고른다.
-  const given = String(params.__ow_path ?? '') || headers['x-gymvia-path'] || query._path || '';
+  // (__ow_path는 빈 값이 아니라 '/' 한 글자로 온다 — 정리한 뒤 비었으면 없는 것으로 본다)
+  const owPath = String(params.__ow_path ?? '').split('/').filter(Boolean).join('/');
+  const given = owPath || headers['x-gymvia-path'] || query._path || '';
   delete query._path;
   delete body._path;
   return {
@@ -138,6 +140,7 @@ export function withReceived(res: Http, params: Record<string, unknown>, req: Re
   if (res.statusCode !== 404 && res.statusCode !== 405) return res;
   const body = JSON.parse(res.body) as Record<string, unknown>;
   body.received = {
+    router: 3, // 이 판단 코드의 판 (올린 파일이 새 것인지 확인용)
     method: req.method,
     path: req.path,
     params: Object.keys(params).filter((k) => !/^[A-Z][A-Z0-9_]*$/.test(k)).sort(),
