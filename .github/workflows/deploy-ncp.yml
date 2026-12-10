@@ -1,7 +1,7 @@
 # 네이버클라우드 배포 (구축 계획서 4-14 사 5단계) — Actions 탭에서 손으로 실행한다 (자동 실행 없음).
 #   함수: server/ 빌드 → Cloud Functions v3 API로 코드만 바꿈 (디폴트 파라미터·VPC 연결은 그대로) → migrate 실행
 #         콘솔에서 파라미터를 암호화한 액션은 API로 바꿀 수 없어(409) "콘솔에서 올릴 것"으로 알려 준다
-#   관리자 웹: admin/ 빌드 → Object Storage 버킷 (Global Edge가 HTTPS로 제공, D-028)
+#   관리자 웹: admin/ 빌드 → Object Storage 버킷 (버킷은 비공개, 파일만 공개 읽기 — Global Edge가 버킷을 원본으로 HTTPS 제공, D-028)
 # 필요한 설정 (책임자가 GitHub 저장소 Settings에서 직접):
 #   Secrets  NCP_ACCESS_KEY · NCP_SECRET_KEY — 서브 계정 gymvia-deploy의 API 인증키 (채팅·저장소에 두지 않음)
 #   Variables NCP_FUNCTIONS_PACKAGE (예: gymvia) · NCP_API_BASE (API Gateway 주소, 스테이지까지) · NCP_ADMIN_BUCKET (버킷 이름)
@@ -102,7 +102,7 @@ jobs:
           API_BASE: ${{ vars.NCP_API_BASE }}
         run: flutter build web --release --dart-define=API_BASE="$API_BASE"
 
-      # Object Storage는 S3 호환 — 인증키는 같은 NCP API 인증키, ACL 없음(공개는 버킷 정책으로)
+      # Object Storage는 S3 호환 — 인증키는 같은 NCP API 인증키. 파일 단위 공개(ACL): 버킷은 '공개 안 함'(목록 비공개), 올리는 파일만 public-read
       - name: Object Storage에 올리기
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.NCP_ACCESS_KEY }}
@@ -113,5 +113,5 @@ jobs:
           BUCKET: ${{ vars.NCP_ADMIN_BUCKET }}
         run: |
           # 파일 이름에 버전이 없어서(main.dart.js 등) 캐시는 매번 확인하게(no-cache)
-          aws s3 sync build/web "s3://$BUCKET" --endpoint-url https://kr.object.ncloudstorage.com --delete --cache-control no-cache --only-show-errors
+          aws s3 sync build/web "s3://$BUCKET" --endpoint-url https://kr.object.ncloudstorage.com --delete --acl public-read --cache-control no-cache --only-show-errors
           echo "### 관리자 웹 — 버킷 $BUCKET 에 올림" >> "$GITHUB_STEP_SUMMARY"
