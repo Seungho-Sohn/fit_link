@@ -15,15 +15,13 @@ export interface Req {
   body: Record<string, unknown>;
 }
 
-const cors = {
-  'Access-Control-Allow-Origin': '*', // 토큰은 Authorization 머리글로만 (쿠키 없음)
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Gymvia-Path',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-};
+// CORS 머리글은 API Gateway의 CORS 설정이 붙인다 (사전 요청 OPTIONS도 게이트웨이가 답함).
+// 함수도 붙이면 Access-Control-Allow-Origin이 두 번 가서 브라우저가 응답을 버린다 ("서버에 연결할 수 없어요", 2026-12-11 확인).
+// 토큰은 Authorization 머리글로만 보낸다 (쿠키 없음) — 게이트웨이의 허용 출처는 *로 둬도 된다.
 
 export const json = (statusCode: number, body: unknown): Http => ({
   statusCode,
-  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors },
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   body: JSON.stringify(body),
 });
 
