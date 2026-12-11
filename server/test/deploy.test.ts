@@ -78,6 +78,8 @@ test('migrate 실행 — 성공 · 60초 넘으면 기록 확인 · 실패 이�
 
   const denied = fakeNcp([{ status: 403, body: { error: { errorCode: '210', message: 'Permission Denied' } } }]);
   assert.deepEqual(await runMigrate(keys, 'gymvia', denied.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 403 210 Permission Denied' });
+  const need = fakeNcp([{ status: 403, body: { error: { errorCode: 'Forbidden', message: 'no permission', detail: 'Change/invokeAction' } } }]);
+  assert.deepEqual(await runMigrate(keys, 'gymvia', need.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 403 Forbidden no permission Change/invokeAction' });
   const html = fakeNcp([{ status: 403, body: '<html>\n  Forbidden\n</html>' }]);
   assert.deepEqual(await runMigrate(keys, 'gymvia', html.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 403 <html> Forbidden </html>' });
 

@@ -29,8 +29,10 @@ const errorCode = (body: any): string => body?.error?.errorCode ?? body?.errorCo
 /** 실패 이유 — 오류 코드와 메시지, 형식을 모르면 응답 앞부분 (NCP 응답에는 키가 들어 있지 않음) */
 export function errorDetail(body: any): string {
   const code = errorCode(body);
-  const msg = body?.error?.message ?? body?.message ?? body?.error?.details ?? '';
-  const text = code || msg ? [code, msg].filter(Boolean).join(' ') : typeof body === 'string' ? body : JSON.stringify(body ?? '');
+  const msg = body?.error?.message ?? body?.message ?? '';
+  const more = body?.error?.detail ?? body?.error?.details ?? body?.detail ?? body?.details ?? ''; // 403이면 빠진 권한 이름
+  const extra = typeof more === 'string' ? more : JSON.stringify(more);
+  const text = code || msg || extra ? [code, msg, extra].filter(Boolean).join(' ') : typeof body === 'string' ? body : JSON.stringify(body ?? '');
   return String(text).replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
