@@ -38,9 +38,9 @@ R.meta([
     ['문서 번호 · 판', 'GYMVIA-3 · r2 — 이전 판: FITLINK-3 r1 (docs/_보관/)'],
     ['작성일', '2026-11-25'],
     ['기준 버전', '짐비아 2.13.0 (2026-12-04 배포) — [현재] 구조와 [목표] 구조(네이버클라우드, D-020~D-025)를 함께 기록'],
-    ['시점 표시', '[현재] = 2.14.0에 있음 · [진행 중] = NCP에 만드는 중 (2026-12-07) · [목표] = 앞으로 만들 것 — NCP 단계 N2~N9(4번 4-7) 또는 로드맵 단계 병기 · [보류] = 마켓·배달·포인트 재개 시 (D-010)'],
+    ['시점 표시', '[현재] = 2.15.0에 있음 · [진행 중] = NCP에 만드는 중 (2026-12-11) · [목표] = 앞으로 만들 것 — NCP 단계 N2~N9(4번 4-7) 또는 로드맵 단계 병기 · [보류] = 마켓·배달·포인트 재개 시 (D-010)'],
     ['참조 표기', '"→ 4-2" = 4번 구축 계획서 2장 · "D-004" = 결정 · "Q-01" = 미결정 · "C-2" = 비용 항목 · "F-SIG-6.4" = 기능 ID · "N3" = 4번 4-7의 NCP 단계'],
-    ['문서 체계', ['1 서비스·기능 정의서 r2', '2 버전 보고서 v2.14.0', '**3 시스템 설계서 r2 (이 문서)**', '4 구축 계획서 r2', '5 기능 추적표 r2']],
+    ['문서 체계', ['1 서비스·기능 정의서 r2', '2 버전 보고서 v2.15.0', '**3 시스템 설계서 r2 (이 문서)**', '4 구축 계획서 r2', '5 기능 추적표 r2']],
     ['코드와의 관계', '클래스·필드의 세부는 코드가 원천 — 이 문서는 구조·규칙과 파일 경로만 기록'],
 ])
 R.toc()
@@ -54,6 +54,8 @@ T(['판', '날짜', '내용'], [
     ['r2 보완', '2026-12-07', ['[목표] 구조를 Firebase → 네이버클라우드로 전면 개정 (D-020~D-025) — 구성도, 서버(3장), PostgreSQL 표(4장), API(5장), 보안(6장), 운영(7장), 처리 흐름(8장)',
                              '[현재]는 실제대로 유지 — 기구 제보 공유는 Firebase(N4에서 이전 후 종료), 그 밖은 기기 저장 · 2.13.0까지의 기기 기능·코드 구조 반영',
                              '[진행 중] NCP N1 계정·보안 완료, N2 VPC·서브넷 생성(2026-12-07)·Cloud DB 생성 중, server/ health 코드']],
+    ['r2 보완', '2026-12-11', ['2.15.0 — N3(앱 API·관리자 웹 v1)·N4(기구 제보 이전) 완료 반영: [현재] 서버 = NCP API Gateway + Cloud Functions + Cloud DB, Firebase 종료',
+                             '앱 코드 구조(gear_cloud_ncp · catalog · server_sync · notice_card), 첫 실행·이전 흐름(8장)을 실제대로 갱신 — 이전은 A안(옮기지 않고 기기가 다시 올림)']],
 ], [1.6, 2.2, 13.2], size=9)
 R.page_break()
 
@@ -80,9 +82,9 @@ R.h2('1-3. [현재] 2.13.0 구조')
 T(['영역', '현재 상태'], [
     ['모바일 앱', ['Flutter 단일 코드 → Android APK(kr.gymvia.app, Android 8.0 이상) + 웹(GitHub Pages)', '하단 5개 탭(홈 · 헬스장 찾기 · 커뮤니티 · 칼로리 · 마이), 운영자 전용관은 마이에서 진입',
                   '마켓·배달·포인트 코드 삭제 (태그 archive/store-delivery-points 보관)', '헬스장·글 등은 목업, 사용자 기록(운동·유산소·체성분·물·눈바디 사진·알림)은 기기 안 저장 · 백업 파일(2.11.0)']],
-    ['서버', ['Firebase 일부: 익명 로그인 + Firestore(회원 기구 제보 공유) + 보안 규칙 — N4에서 NCP로 옮긴 뒤 종료 (D-023)',
-             '[진행 중] NCP: N1 계정·보안 완료, N2 VPC·서브넷 생성(2026-12-07)·Cloud DB 생성 중 · server/ 코드(health 액션, CI 테스트)']],
-    ['데이터', ['헬스장·기구·운동: CSV 4종 → 앱 코드로 생성(빌드에 포함), 헬스장에 체인 열', '글·트레이너 등: 앱 안 목업']],
+    ['서버', ['NCP (2.15.0): API Gateway + Cloud Functions(api·admin·migrate·health) + Cloud DB for PostgreSQL — 익명 토큰, 기구 제보 공유, 기준 데이터·공지·앱 설정 · 관리자 웹(Object Storage + Global Edge) · Firebase는 2.15.0에서 종료 (D-023)',
+             '[진행 중] NCP N5 회원 로그인·기록 동기화 준비 · 비밀값은 액션 디폴트 파라미터 + KMS 암호화(D-027)']],
+    ['데이터', ['헬스장·기구·운동: CSV 4종 → 앱 코드로 생성(빌드에 포함, 기본값) + 서버 판(관리자 웹 CSV 가져오기·수정)이 더 새로우면 받아 씀(2.15.0)', '글·트레이너 등: 앱 안 목업']],
     ['외부 연동', ['네이버 지도(Android, 2.2.0) · OpenStreetMap(웹·대체), 네이버 지도 앱 길찾기, 기기 위치·카메라', 'Health Connect 읽기(2.13.0), 기기 안 알림(2.12.0)']],
     ['개발·배포', ['GitHub + GitHub Actions(앱 분석·테스트·웹 배포, 서버 테스트·빌드, 서명 APK 릴리스)']],
 ], [3.0, 14.0], first_col_bold=True, size=9)
@@ -114,9 +116,9 @@ T(['계층', '구성 요소', '역할', '상세'], [
     ['운영', 'GitHub Actions · Pages · Releases · Cloud Log Analytics · Cloud Insight', '자동 테스트·배포, 웹 데모, 오류·상태·비용 감시', '7장'],
 ], [2.4, 5.0, 7.8, 1.8], size=8.5)
 R.h2('1-6. 데이터가 흐르는 세 가지 길')
-B(['**① 앱·관리 화면 → API Gateway → API 서버 → Cloud DB:** 모든 읽기·쓰기 — API 서버가 토큰·권한 검사 [목표 N3~] ([현재] 기구 제보만 앱 → Firestore 직접, 보안 규칙으로 검사)',
+B(['**① 앱·관리 화면 → API Gateway → API 서버 → Cloud DB:** 모든 읽기·쓰기 — API 서버가 토큰·권한 검사 [현재 N3~ — 기구 제보·기준 데이터·공지·관리자 웹]',
    '**② API 서버 → NCP AI · 외부 API:** 비밀키가 필요한 일 (AI, 사업자 확인, 카카오 토큰 확인 · 결제는 보류) [목표 N5~]',
-   '**③ 서버 → 앱:** 푸시(FCM)·문자(SENS), 앱은 열 때·당겨서 새로 고침으로 갱신 ([현재] Firestore 제보 실시간 구독 → N4부터 API 조회)'])
+   '**③ 서버 → 앱:** 푸시(FCM)·문자(SENS), 앱은 열 때·당겨서 새로 고침으로 갱신 ([현재] 제보는 5분마다·내가 쓴 직후 API 조회, 기준 데이터·공지는 앱 시작 때)'])
 R.h2('1-7. 기술 선택 근거')
 T(['영역', '선택', '대안', '근거'], [
     ['앱', 'Flutter', '네이티브 2벌, PWA', 'D-001'],
@@ -149,7 +151,7 @@ T(['항목', '내용'], [
     ['상태 관리', '[현재] AppState(ChangeNotifier) 단일 상태 → [목표 1단계] 기능별 상태 분리(회원·헬스장 찾기·커뮤니티 등)'],
     ['화면 이동', '[현재] go_router — 화면 ↔ 웹 주소 동기화, 딥링크, Android 뒤로 가기 (5-5 주소 목록)'],
     ['로컬 저장', '[현재] shared_preferences(JSON 한 덩어리) + 눈바디 사진 파일(앱 문서 폴더) → [목표] + 보안 저장소(API 토큰), 오프라인 대기열'],
-    ['서버 연동', '[현재] Firebase Auth(익명)·Firestore(제보) → [목표 N3~] HTTPS API 클라이언트(JWT), FCM 푸시, Play Integrity — Firebase는 N4에서 제거'],
+    ['서버 연동', '[현재] HTTPS API 클라이언트(익명 JWT, X-Gymvia-Path 머리글, 2.15.0) → [목표] 회원 로그인(N5), FCM 푸시, Play Integrity — Firebase는 2.15.0에서 제거'],
     ['휴대폰 안 AI', '[목표 3단계] ML Kit 글자 인식·포즈 감지, 음식 분류 모델(TFLite) — 안 되는 것만 서버 NCP CLOVA (D-024)'],
     ['기기 기능', '[현재] 카메라·앨범(image_picker), 위치(geolocator), 외부 링크(url_launcher — 네이버 지도 앱), 기기 안 알림(2.12.0), Health Connect 읽기(2.13.0), 공유·파일 선택(백업, 2.11.0)'],
     ['지도', '[현재] Android: flutter_naver_map(NCP Maps, 야간 지도, 2.2.0) · 웹·대체: flutter_map + OpenStreetMap — GymMap이 선택 (D-016)'],
@@ -158,10 +160,10 @@ T(['항목', '내용'], [
 ], [3.0, 14.0], first_col_bold=True, size=8.5)
 R.h2('2-2. [현재] 코드 구조')
 T(['위치', '내용'], [
-    ['lib/main.dart', '앱 시작, 글꼴·라이선스 등록, 저장소 연결, Firebase 연결(_connectCloud — 화면 표시 후 비동기), Shell(화면 선택)'],
+    ['lib/main.dart', '앱 시작, 글꼴·라이선스 등록, 저장소 연결, 서버 연결(_connectCloud — 화면 표시 후 비동기: 기기 ID → 익명 토큰 → 기준 데이터·공지 → 제보 공유), Shell(화면 선택)'],
     ['lib/state/', 'app_state.dart(전체 상태·화면 이동·제보·운영자 등록·내 이용권), routes.dart(화면 ↔ 주소), router.dart(go_router), persistence.dart(저장)'],
     ['lib/screens/', '탭·흐름별 화면 — home_screen + home/(섹션), gear_flow(헬스장 찾기 탭: 6단계·운동으로 찾기·내 이용권), coach, inbody, community, b2b_screen(운영자 전용관), calorie, my, onboarding'],
-    ['lib/services/', 'gear_recognizer(인식 인터페이스·데모), gear_cloud(제보 공유 인터페이스·Firestore — N4에서 NCP 구현체로), location(위치·거리), photo_picker(사진), directions(네이버 지도 길찾기), body_photos(눈바디 사진), backup(백업), notifications(알림), health_data(Health Connect)'],
+    ['lib/services/', 'gear_recognizer(인식 인터페이스·데모), gear_cloud(제보 공유 인터페이스) · gear_cloud_ncp(NCP 구현체·API 클라이언트) · server_sync(기준 데이터·공지 받기), location(위치·거리), photo_picker(사진), directions(네이버 지도 길찾기), body_photos(눈바디 사진), backup(백업), notifications(알림), health_data(Health Connect)'],
     ['lib/data/', 'equipment.dart(기구·매칭·운동 찾기 규칙), gym_data.dart(헬스장·기구·운동 CSV에서 생성 — 직접 수정 금지), mock_data.dart(원본 목업 데이터·모델)'],
     ['lib/widgets/', 'common.dart(공통 UI·TapArea 등), gym_map.dart(지도)'],
     ['lib/theme.dart', '색(C)·글꼴(F) — 원본 CSS 변수 1:1'],
@@ -173,7 +175,7 @@ B(['**화면 계층:** 5개 탭 + 하위 화면 — 상태를 보여 주고 사�
    '**상태 계층:** 기능별 상태 객체 — 화면에 필요한 값 계산, 로딩·오류 상태 관리',
    '**저장소(Repository) 계층:** 데이터 출처 숨김 — "로컬 캐시 먼저 보여 주고 서버 값으로 갱신"',
    '**서비스 계층:** 서버 함수 호출, 기기 기능(카메라·위치·Health Connect), 휴대폰 안 AI',
-   '**교체 가능한 인터페이스:** [현재] GearRecognizer(기구 인식), GearCloud(제보 공유 — Firestore 구현체 → N4 NCP 구현체) — 같은 방식으로 AI·로그인도 인터페이스화(테스트 시 가짜 구현)'])
+   '**교체 가능한 인터페이스:** [현재] GearRecognizer(기구 인식), GearCloud(제보 공유 — NCP 구현체, 2.15.0) — 같은 방식으로 AI·로그인도 인터페이스화(테스트 시 가짜 구현)'])
 R.h2('2-4. 앱 모듈')
 T(['모듈', '포함 화면·기능', '기능 ID', '주요 연동 ([목표] API는 3-2)'], [
     ['시작·계정', '온보딩, 저장 복원, 로그인(익명→카카오·이메일), 계정 삭제', 'F-APP, F-SYS-7', 'API 로그인(JWT), 계정 삭제'],
@@ -210,7 +212,7 @@ T(['항목', '내용'], [
     ['API 입구', 'API Gateway 상품 gymvia-api — N2 시험 GET /health(인증 없음), N3부터 토큰 검증'],
     ['비밀키', '액션 디폴트 파라미터 + 암호화(D-027, 책임자가 콘솔에 입력) — DB_*, JWT_SECRET(N3), 이후 CLOVA·국세청·카카오·FCM 키 · 자동 교체가 필요해지면 Secret Manager'],
     ['권한 표시', '토큰(JWT)의 역할: anonymous · member · operator(관리자 승인) · admin (관리자 웹 계정은 별도 + 2차 인증) [목표]'],
-    ['[현재] Firebase', 'fit-link-6922f — 익명 로그인 + Firestore gear_reports(서울 리전, 무료 한도) · N4에서 Cloud DB로 옮긴 뒤 종료 (D-023)'],
+    ['[종료] Firebase', 'fit-link-6922f — 1.0.3~2.14.0 기구 제보 공유 · 2.15.0 출시와 함께 프로젝트 삭제(2026-12-11, D-023)'],
 ], [3.0, 14.0], first_col_bold=True, size=8.5)
 R.h2('3-2. 서버 API 목록 [목표]')
 B(['경로는 예정 — N3에서 확정 · 입력·출력 → 5-1 · 예약 작업은 Cloud Functions 트리거(정해진 시간)',
@@ -256,7 +258,7 @@ R.h2('4-1. 저장 위치')
 T(['위치', '저장하는 것', '이유'], [
     ['기기 안 (앱)', '[현재] 앱 상태 전체(운동 기록·물 섭취 2.1.0, 체성분 2.9.0, 알림 설정 2.12.0), 눈바디 사진 파일(앱 문서 폴더/body_photos, 2.10.0), 백업은 회원이 .json 파일로 직접 보관(2.11.0) / [목표] + 토큰·오프라인 대기열', '건강 정보 최소 수집, 오프라인 동작'],
     ['Cloud DB for PostgreSQL', '[목표 N3~] 회원·헬스장·기구·운동·제보·기록(동의한 회원)·글·예약 요청·관리자·감사 기록 (주문·포인트는 보류)', '여러 기기·회원 간 공유, 서버 검증, 관리자 웹'],
-    ['[현재] Cloud Firestore', 'gear_reports만 — N4에서 Cloud DB로 옮긴 뒤 Firebase 종료 (D-023)', '2.13.0까지의 제보 공유'],
+    ['[종료] Cloud Firestore', 'gear_reports만 — 2.15.0에서 Cloud DB로 바꾸고 Firebase 종료 (D-023)', '2.14.0까지의 제보 공유'],
     ['Object Storage', '[목표 N3·N7] 관리자 웹·운영자 포털 화면 파일, 커뮤니티·중고 매물 사진, 썸네일, DB 내보내기·이전 파일', '큰 파일 전용'],
     ['앱에 포함(빌드)', '[현재] 헬스장·기구 카탈로그(CSV 생성) → [목표 N3] Cloud DB 기준 데이터 API, 앱에는 초기값만', '데이터 수정 시 앱 재배포 불필요'],
 ], [3.0, 8.4, 5.6], size=8.5)
@@ -283,7 +285,7 @@ B(['변환: dart run tool/data/import_gym_data.dart → 검사(오류는 파일�
    '덧붙는 데이터: 운영자 등록(기기)이 해당 헬스장 목록을 대체, 회원 제보가 "없어요" 제외 (D-005, D-006)'], size=9)
 R.h2('4-4. PostgreSQL 표 [목표]')
 B(['접근은 모두 API 서버를 거침 — "읽기·쓰기"는 API가 허용하는 대상 · 공통 열: id, created_at, updated_at · 표 정의는 server/db/migrations(SQL, 번호 순서로 적용)',
-   '[현재] Firestore gear_reports/{uid__gym__gear} (uid, gym, gear, present, at) — N4에서 아래 gear_reports 표로 이전'], size=9)
+   '[종료] Firestore gear_reports/{uid__gym__gear} — 2.15.0부터 아래 gear_reports 표 (옛 제보 5건은 옮기지 않음, A안)'], size=9)
 T(['표', '주요 열', '읽기', '쓰기', 'NCP 단계'], [
     ['schema_version', 'version, applied_at', '—', '마이그레이션', 'N2'],
     ['users', 'kind(익명·회원), nickname, goal, frequency, interest, chains[], role, kakao_id, deleted_at', '본인 · 관리자(최소 정보)', '본인(일부) · 서버(역할)', 'N3 · N5'],
@@ -312,13 +314,13 @@ T(['경로', '내용', '규칙'], [
     ['exports/db/{날짜} · migration/gear_reports-{날짜}.json', 'DB 내보내기, N4 Firestore 이전 파일', '관리자만, 이전 파일은 되돌리기용으로 보관'],
 ], [5.6, 4.6, 6.8], size=8.5)
 R.h2('4-6. 데이터 관리 규칙')
-B(['**식별자:** 회원 = 서버가 만든 ID(UUID) ([현재] Firebase uid — N4 이전 때 제보의 익명 ID는 그대로 보관), 헬스장·기구 = 고정 ID ([현재] 헬스장은 이름 사용 → N3 이전 시 고정 ID로 전환)',
+B(['**식별자:** 회원 = 서버가 만든 ID(UUID) (기기 ID의 해시로 찾음), 헬스장·기구 = 고정 ID (앱 안 저장은 아직 헬스장 이름 — API를 오갈 때 고정 ID로 바꾸고, 이름이 바뀌면 앱이 저장 키를 옮김)',
    '**금액(결제 재개 시):** 정수(원), 계산은 서버만',
    '**개인정보 최소화:** 사업자번호는 가려서 저장, 체성분·사진은 기기 안 보관 원칙 — 서버 기록은 동의한 회원만 (Q-07, D-022)',
    '**보존·삭제:** 계정 삭제 시 회원 문서·하위 데이터·사진·제보 삭제, 주문 기록은 법정 보존 기간만',
    '**색인·표 변경:** server/db/migrations의 SQL로 관리 — 번호 순서로 적용, schema_version에 기록, CI PostgreSQL로 먼저 시험 (D-025)',
    '**이전 (N3):** CSV 4종 → Cloud DB 가져오기 도구 (같은 검사 규칙 재사용)',
-   '**이전 (N4, D-023):** Firestore 제보 쓰기 중지 → 내보내기(Object Storage 보관) → Cloud DB 가져오기 → 개수 비교 → 새 앱 출시 → Firebase 종료',
+   '**이전 (N4, D-023, 2026-12-11 완료):** 제보 5건은 옮기지 않음(A안) — 2.15.0 앱이 처음 연결할 때 기기에 남은 내 제보를 다시 올림 → 출시·실기기 확인 → Firebase 프로젝트 삭제',
    '**이전 (N5):** 기기 데이터(기록·이용권 등) → 동의한 회원만 첫 로그인 시 서버로 1회 업로드',
    '**백업:** Cloud DB 자동 백업(보관 최소) + 분기마다 복구 시험'], size=9)
 
@@ -346,12 +348,12 @@ T(['API', '입력', '출력', '주요 오류'], [
     ['POST /reports', 'targetType, targetId, reason', 'reportId', 'duplicate'],
     ['주문·결제·포인트 [보류]', 'createOrder · confirmPayment · cancelOrder · attend 등 (r1 설계 유지)', '—', '—'],
 ], [3.8, 5.0, 4.4, 3.8], size=7.5)
-R.h2('5-2. 앱 ↔ 데이터 — [현재] Firestore 직접 → [목표] API')
-T(['구분', '[현재]', '[목표 N4~]'], [
-    ['읽기', 'gear_reports 전체 실시간 구독 (watch)', 'GET API — 앱 열 때·당겨서 새로 고침, 기준 데이터는 버전 비교 후 내려받기'],
-    ['쓰기 (본인 것만)', 'gear_reports 작성·수정 (report), 삭제 (deleteMine)', 'API — 토큰의 본인만, + 기록 동기화·글·예약 요청 등'],
-    ['코드 인터페이스', 'GearCloud { uid, watch(), report(gym, gear, present), deleteMine() } — lib/services/gear_cloud.dart (FirestoreGearCloud)', '같은 인터페이스의 NCP 구현체 (N4), 기능별 저장소 인터페이스'],
-    ['검사', 'firestore.rules (6-1)', 'API 서버 권한 검사 + 허용·차단 자동 테스트'],
+R.h2('5-2. 앱 ↔ 데이터 — [현재] API (2.15.0)')
+T(['구분', '[현재] 2.15.0', '[목표 N5~]'], [
+    ['읽기', 'GET /gear-reports 5분마다·내가 쓴 직후 (watch), GET /catalog(가진 판 번호 비교)·/app-config는 앱 시작 때', '당겨서 새로 고침, 기록 동기화'],
+    ['쓰기 (본인 것만)', 'PUT /gear-reports/{gym}/{gear} (report), DELETE /gear-reports/mine (deleteMine) — 토큰의 본인만', '+ 기록 동기화·글·예약 요청 등'],
+    ['코드 인터페이스', 'GearCloud { uid, watch(), report(gym, gear, present), deleteMine() } — lib/services/gear_cloud.dart (NcpGearCloud, 2.15.0)', '기능별 저장소 인터페이스 (N5 기록 동기화)'],
+    ['검사', 'API 서버 토큰·입력 검사 + 허용·차단 자동 테스트 (6-1)', '회원·운영자 권한 추가'],
 ], [2.6, 7.0, 7.4], size=8.5)
 R.h2('5-3. 서버 ↔ 외부 서비스 [목표]')
 T(['외부 서비스', '호출 주체·시점', '인터페이스', '주고받는 데이터', '비용'], [
@@ -393,17 +395,16 @@ B(['CSV 4종: UTF-8(BOM 포함 — 엑셀에서 바로 열림), 첫 줄 한글 �
 # =====================================================================
 R.page_break()
 R.h1('6. 보안 · 개인정보')
-R.h2('6-1. [현재] 보안 규칙 (firestore.rules)')
-B(['gear_reports만 허용, 그 밖의 모든 문서는 읽기·쓰기 차단',
-   '읽기: 누구나',
-   '쓰기: 익명 로그인한 앱이 자기 uid 문서만 — 문서 ID는 "uid__헬스장__기구ID", 필드는 uid·gym·gear·present·at만, 문자열 1~60자, at = 서버 시각',
-   '삭제: 본인 문서만 ([현재] 마이 → 내 기구 제보 지우기 — 규칙은 콘솔에 게시 완료)',
+R.h2('6-1. [현재] API 권한 검사 (2.15.0 — Firebase 보안 규칙 대체)')
+B(['익명 토큰: POST /auth/anonymous — 기기 ID(무작위 16~128자)는 해시만 저장, HS256 토큰 30일 (JWT_SECRET은 디폴트 파라미터 + KMS 암호화)',
+   '읽기: 토큰이 있으면 모든 제보 — 다른 회원의 사용자 ID는 내보내지 않고 mine(내 것인지)만',
+   '쓰기·삭제: 토큰의 본인 제보만 — 헬스장·기구는 기준 데이터에 있는 고정 ID만, present는 true/false',
    '운영자 등록은 서버 경로 없음 — 사업자 인증 전 공유 금지 (D-005)',
-   '원본: 저장소의 firestore.rules → 콘솔에 붙여 넣어 게시',
-   '[N4] Firebase 종료와 함께 폐기 — 같은 규칙(자기 제보만, 필드·길이 검사, 서버 시각)을 API 서버 검사 + 자동 테스트로 옮김'], size=9)
+   '오류는 code + 한국어 message만 — DB 주소·오류 원문·다른 사용자 ID 없음 · 허용·차단 사례는 server/test 자동 테스트',
+   '1.0.3~2.14.0의 firestore.rules는 Firebase 종료(2026-12-11)와 함께 폐기'], size=9)
 R.h2('6-2. 권한 모델 [목표]')
 T(['역할', '부여', '할 수 있는 일'], [
-    ['익명 회원', '앱 첫 실행 — [현재] Firebase 익명 → [N3] API 익명 토큰', '제보, 기기 저장 기능'],
+    ['익명 회원', '앱 첫 실행 — [현재] API 익명 토큰 (2.15.0)', '제보, 기기 저장 기능'],
     ['회원 (member)', '카카오·이메일 연결 [N5]', '기록 동기화(동의 시), 글·댓글·좋아요, 메이트, PT 예약 요청'],
     ['운영자 (operator)', '사업자 확인 + 관리자 승인 [N7]', '운영자 포털: 자기 헬스장 정보·보유 기구(승인 후 반영), 견적·제보 현황 — 회원 건강 기록 열람 불가 (D-022)'],
     ['관리자 (admin)', '관리자 웹 계정 수동 지정 + 2차 인증 [N3]', '권한 단계(전체·운영·조회) — 헬스장·기구·제보·공지·신고 관리, 건강 기록은 집계 기본·개인은 사유 입력 후 제한 열람·기록 (D-022)'],
@@ -419,7 +420,7 @@ B(['**인증:** 모든 API는 토큰(JWT, 짧은 유효기간 + 갱신) 필수, 
    '**테스트:** CI의 PostgreSQL로 API 권한 허용·차단 사례 자동 테스트'], size=9)
 R.h2('6-4. 개인정보')
 T(['항목', '[현재]', '[목표]'], [
-    ['수집 항목', '익명 uid, 기구 제보(헬스장·기구·있음/없음·시각) — Firebase', '+ 카카오 회원 번호, 닉네임, 동의한 회원의 운동·체성분 기록 — NAVER Cloud (주문·배송 정보는 결제 재개 시)'],
+    ['수집 항목', '익명 사용자(기기 ID 해시·마지막 접속), 기구 제보(헬스장·기구·있음/없음·시각) — NAVER Cloud (2.15.0)', '+ 카카오 회원 번호, 닉네임, 동의한 회원의 운동·체성분 기록 — NAVER Cloud (주문·배송 정보는 결제 재개 시)'],
     ['위치', '기기 안에서 거리 계산, 서버 전송 없음', '같음'],
     ['건강 정보', '서버 전송 없음 (워치 데이터도 읽기만, 2.13.0)', '기기 안 보관 원칙, 서버 보관은 별도 동의 (Q-07), 관리자는 집계 기본·개인 제한 열람 (D-022)'],
     ['AI 전송', '없음', 'NAVER Cloud(국내) CLOVA — 자유 질문에 요약 기록만, 사진은 인식 실패 시에만, 결과지·음성은 처리 후 저장 안 함 (D-024)'],
@@ -436,7 +437,6 @@ R.h2('7-1. 저장소 구성')
 T(['폴더', '내용'], [
     ['lib/ · test/', 'Flutter 앱과 테스트 [현재]'],
     ['data/ · tool/data/', '헬스장·기구 CSV와 검사·생성 도구 [현재] → Cloud DB 가져오기 [N3]'],
-    ['firestore.rules', 'Firestore 보안 규칙 [현재] — N4 Firebase 종료 때 삭제'],
     ['web/', '웹 앱 껍데기, privacy.html [현재]'],
     ['android/ · ios/ · …', '플랫폼 폴더 (flutter create 생성), Android 서명 설정'],
     ['.github/workflows/', 'ci.yml(앱 + server 작업) · release.yml [현재] + NCP 배포(수동 실행) [목표 N2]'],
@@ -449,7 +449,7 @@ T(['환경', '[현재]', '[목표]'], [
     ['개발', '개발자 PC (flutter run -d chrome 등, server npm test)', '+ 노트북 PostgreSQL로 API 시험 (D-025)'],
     ['자동 테스트', 'GitHub Actions (앱 analyze·test·build web, server check·test·build)', '+ CI PostgreSQL로 API·권한 테스트'],
     ['클라우드 (한 벌)', '[진행 중] NCP N2 — VPC·서브넷, Cloud DB 생성 중', '출시 전 시험용 → N4부터 운영용 (D-025)'],
-    ['운영', 'Firebase fit-link-6922f(제보), GitHub Pages, GitHub Releases APK', 'NCP + Play 스토어 (5단계) — Firebase는 N4에 종료'],
+    ['운영', 'NCP(서버·관리자 웹), GitHub Pages, GitHub Releases APK', 'NCP + Play 스토어 (5단계)'],
 ], [2.4, 7.2, 7.4], size=8.5)
 R.h2('7-3. 자동화 (GitHub Actions)')
 T(['시점', '[현재]', '[목표]'], [
@@ -478,7 +478,7 @@ R.page_break()
 R.h1('8. 주요 처리 흐름')
 B(['[현재] = 2.13.0 동작 그대로 · [진행 중] = NCP에 만드는 중 · [목표] = 해당 단계(N번호) 완료 후 흐름 · [보류] = 재개 시 흐름'], size=9)
 flow('8-1. [현재] 회원 기구 제보 공유', 'F-SIG-6.3, F-SIG-6.4 · D-005, D-006', [
-    '앱 시작 → 화면 표시 후 Firebase 익명 로그인 → gear_reports 구독 시작 (오프라인이면 기기 저장만)',
+    '앱 시작 → 화면 표시 후 기기 ID로 익명 토큰 → 기준 데이터·공지 받기 → 제보 목록 조회 시작 (오프라인이면 기기 저장만)',
     '확정 화면에서 "있어요/없어요" → 내 기기에 즉시 반영 → gear_reports/{uid__gym__gear} 저장 (포인트 없음)',
     '연결 전에 한 제보는 연결 시 1회 업로드 — 모두 성공해야 완료 표시(uploadedLocal)',
     '매칭: 내 "없어요"는 나에게 즉시 제외, 다른 회원은 "없어요" 2명 이상 + "있어요"보다 많을 때 모두에게 제외, 운영자 등록 헬스장은 운영자 목록 우선',
@@ -490,10 +490,10 @@ flow('8-1-1. [완료] N2 서버 기반 시험 (2026-12-09)', '4번 4-13 · D-023
     '휴대폰·PC → API Gateway GET /health → health 함수 → Cloud DB에 SELECT 1 → {"db":"ok"}',
     '결과: {"db":"ok","ms":44} 성공 → API 서버는 Cloud Functions로 확정(D-026), 실제 사용액(Cloud DB 하루 9,750원)은 4번 4-13 마',
 ])
-flow('8-1-2. [목표] 기구 제보 한 번에 이전 (N4)', 'F-SIG-6.4 · D-023', [
-    'NCP 구현체를 넣은 새 앱 버전 준비 (최소 지원 버전 표시)',
-    'Firebase 제보 쓰기 중지 → Firestore 내보내기(Object Storage에 보관) → Cloud DB 가져오기 → 이전 전후 개수 비교',
-    '새 앱 버전 출시 → Firebase 즉시 종료 · 처리방침 위탁처 갱신',
+flow('8-1-2. [완료] 기구 제보 이전 (N4, 2026-12-11)', 'F-SIG-6.4 · D-023', [
+    'NCP 구현체·서버 기준 데이터·공지·업데이트 안내를 넣은 2.15.0 준비 — 제보 5건(사용자 4명, 모두 "있어요")은 옮기지 않기로(A안)',
+    '2.15.0 출시 → 업데이트한 기기가 처음 연결할 때 기기에 남은 내 제보를 새 서버에 다시 올림 (저장 키 uploadedLocal → uploadedNcp)',
+    '실기기 확인 후 Firebase 프로젝트 삭제 · 처리방침 위탁처 NAVER Cloud(국내)로 개정',
     '이전 버전 앱: 업데이트 전까지 제보 공유만 멈추고 기기 안 기능은 그대로',
 ])
 flow('8-2. [목표] 첫 실행 · 로그인 (N3 · N5)', 'F-APP-3, F-SYS-7 · Q-01, D-023', [

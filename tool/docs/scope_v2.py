@@ -118,6 +118,15 @@ OVR = {
                  target='서버 동기화 후 기기 간 유지', iface='badges(workoutLog) · AppState.programFinished · challengesDone', note='2026-12-03 실기기 확인'),
     '11.2': dict(does='참여 중 챌린지·식단 기록(실제 진행·오늘 합계, 2.14.0), 알림 설정(2.12.0), 찜한 헬스장·인식 이력·웨어러블(고정 표시), 운영자 전용관 바로가기, 개인정보 · 데이터',
                  left='찜한 헬스장·인식 이력·웨어러블은 고정 표시'),
+    '1.3': dict(name='서버 연결 (익명 토큰)', does='우리 서버(네이버클라우드)에 기기 ID(무작위, 서버에는 해시만)로 익명 토큰을 받고 → 기준 데이터·공지 받기 → 회원 제보 공유, 오프라인이면 기기 저장만 (2.15.0 — Firebase 제거)',
+                code='lib/main.dart (_connectCloud) · lib/services/gear_cloud_ncp.dart · lib/services/server_sync.dart', note='2026-12-11 실기기 확인'),
+    '3.3.3': dict(does='기구 12종 — 앱에 넣은 CSV가 기본값, 서버 판(관리자 웹 CSV 가져오기·수정)이 더 새로우면 받아 씀, 앱이 모르는 기구 종류는 건너뜀 (2.15.0)',
+                  code='data/gear_catalog.csv → lib/data/gym_data.dart · lib/data/catalog.dart · 서버 GET /catalog', note='2026-12-11 확인'),
+    '3.4.5': dict(does='강남 일대 가상 헬스장 7곳 — 앱 CSV가 기본값, 서버 판을 받아 씀(헬스장 이름이 바뀌면 내 제보·운영자 등록도 따라감, 2.15.0)',
+                  code='data/gyms.csv · data/gym_gear.csv · lib/data/catalog.dart · 서버 GET /catalog', note='2026-12-11 확인'),
+    '3.6.4': dict(does='우리 서버(Cloud DB)로 모든 사용자와 공유(5분마다·내가 쓰거나 지운 직후 갱신), 다른 회원의 익명 ID는 받지 않음, 다른 회원 2명 이상 "없어요"이고 "있어요"보다 많으면 모두에게서 제외 — 2.15.0에서 Firebase 제거, 옛 제보는 옮기지 않고 업데이트한 기기가 다시 올림(A안)',
+                  code='lib/services/gear_cloud.dart · lib/services/gear_cloud_ncp.dart · server/src/app-api.ts', note='2026-12-11 실기기 확인'),
+    '12.6': dict(name='악용 방지', does='서버 익명 토큰과 "2명 이상" 규칙으로 보호 (2.15.0)', left='API Gateway 호출 제한·기기 확인(Play Integrity 등) 필요'),
     '12.1': dict(does='정식 키 서명, 태그로 자동 빌드·업로드 (gymvia-X.Y.Z.apk · 앱 ID kr.gymvia.app · 2.2.0부터 휴대폰용 ARM만, 약 87MB)'),
     '12.2': dict(does='master에 합치면 자동 배포 (짐비아)'),
 }
@@ -130,6 +139,8 @@ NEW_ROWS = [
              '이용권이 있는 체인 선택 → 그 체인 지점만 기구 찾기·운동 찾기 결과에 표시, 저장', '체인·지점 데이터 목업(가상 체인)', '#/gear')),
     ('11.3', ('11.4', '내 기록 백업 · 불러오기', '마이 → 개인정보 · 데이터', '구현', '신규',
               '기록을 .json 파일로 공유(드라이브·메일 등) → 다른 기기에서 파일을 골라 요약 확인 후 불러오기, 잘못된 파일은 아무것도 안 바꿈 (2.11.0)', '눈바디 사진·기구 제보는 빠짐, 자동 백업 없음', '#/my')),
+    ('12.7', ('12.8', '서버 공지 · 업데이트 안내', '홈 맨 위 (관리자 웹에서 등록)', '구현', '신규',
+              '관리자 웹 공지(게시 기간 안)를 홈 맨 위에 표시, ✕로 닫으면 다시 안 보임 · 앱 설정 minAppVersion보다 낮은 앱에 업데이트 안내 + 받기 링크 (2.15.0)', '2.14.0 이하 앱은 안내 기능이 없음', '#/')),
     ('6.4', ('6.5', '헬스 소개팅', '—', '미구현', '',
              '—', '만 19세 이상 본인인증, 신고·차단, 연락처·위치 비공개 필수 — 법률 검토·운영 인력 확보 후 결정', '')),
 ]
@@ -141,6 +152,8 @@ NEW_X = {
             '현재 유지 (실제 체인·지점 데이터로 교체)', '3-2, 3-4', 'gyms.체인 · AppState.myChains', '—', '완료', 'D-018', ''),
     '11.4': (NEW_, 'lib/services/backup.dart · lib/state/app_state.dart (backupJson · readBackup · importBackup) · lib/screens/my_screen.dart',
              '회원 로그인 후 서버 동기화로 대체·병행 (D-020, NCP)', '3-2', 'AppState.toJson · share_plus · file_selector', '—', '완료', 'D-020', ''),
+    '12.8': (NEW_, 'lib/screens/home/notice_card.dart · lib/data/app_config.dart · lib/services/server_sync.dart',
+             '현재 유지 (푸시 알림은 N5 이후)', '3-4', 'API /app-config · 관리자 웹 공지·앱 설정', 'C-2', '완료', 'D-021, D-023', '2026-12-11 실기기 확인'),
     '6.5': (NEW_, '—', '조건 충족 시 소수 시험 운영 → 처리방침·약관·스토어 등급 갱신 후 공개', '3-3, 3-4, 3-6',
             '본인확인 서비스 · Firestore · 채팅', 'C-2', '미정', 'D-018', 'Q-22'),
 }
