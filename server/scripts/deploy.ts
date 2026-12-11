@@ -47,11 +47,30 @@ export async function updateCode(keys: NcpKeys, pkg: string, action: string, cod
   return { action, outcome: 'failed', detail: `${r.status} ${errorDetail(r.body)}`.trim() };
 }
 
+/** 액션이 없다고 할 때 — 모든 패키지(-)에서 같은 이름을 찾아 "패키지/이름 (플랫폼)"으로 알려 줌 */
+export async function whereIs(keys: NcpKeys, name: string, fetchFn?: Fetch): Promise<string> {
+  const found: string[] = [];
+  const names: string[] = [];
+  for (const platform of ['VPC', 'CLASSIC']) {
+    const r = await ncpRequest(keys, 'GET', host, `/api/v3/packages/-/actions?platform=${platform}&pageSize=100`, undefined, fetchFn);
+    if (r.status !== 200) continue;
+    const list: any[] = (r.body?.actions ?? r.body?.content ?? r.body?.actionList ?? (Array.isArray(r.body) ? r.body : [])) as any[];
+    for (const a of list) {
+      const label = `${a?.packageName ?? '?'}/${a?.name ?? a?.actionName ?? '?'} (${platform})`;
+      names.push(label);
+      if ((a?.name ?? a?.actionName) === name) found.push(label);
+    }
+  }
+  if (found.length) return `찾은 곳: ${found.join(', ')} — NCP_FUNCTIONS_PACKAGE를 이 패키지로`;
+  return names.length ? `'${name}' 없음. 있는 액션: ${names.slice(0, 20).join(', ')}` : '액션 목록을 못 읽음';
+}
+
 export type MigrateCheck = { ok: boolean; detail: string };
 
 /** migrate 액션 실행 → 결과 {ok:true, applied, version} 확인 (60초 넘게 걸리면 실행 기록을 10초마다 확인) */
 export async function runMigrate(keys: NcpKeys, pkg: string, fetchFn?: Fetch, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<MigrateCheck> {
   const r = await ncpRequest(keys, 'POST', host, `/api/v3/packages/${encodeURIComponent(pkg)}/actions/migrate/invoke?platform=VPC`, { parameters: {} }, fetchFn);
+  if (r.status === 404) return { ok: false, detail: `실행 요청 실패 404 ${errorDetail(r.body)} · ${await whereIs(keys, 'migrate', fetchFn)}` };
   if (r.status !== 200) return { ok: false, detail: `실행 요청 실패 ${r.status} ${errorDetail(r.body)}`.trim() };
   let act = r.body?.activation;
   for (let i = 0; act?.status === 'RUNNING' && i < 18; i++) {
