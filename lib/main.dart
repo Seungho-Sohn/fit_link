@@ -48,11 +48,24 @@ Future<void> main() async {
 /// 우리 서버(네이버클라우드, N4) 연결: 익명 토큰 → 기준 데이터·공지 받기 → 기구 제보 공유
 Future<void> _connectCloud() async {
   try {
-    final cloud = await NcpGearCloud.connect(deviceId: await _deviceId()).timeout(const Duration(seconds: 20));
+    final cloud = await NcpGearCloud.connect(deviceId: await _deviceId(), tokens: PrefsTokenStore()).timeout(const Duration(seconds: 20));
     AppState.I.attachCloud(cloud);
     await syncFromServer(cloud.api, AppState.I);
+    await AppState.I.attachApi(cloud.api); // 회원이면 동의 상태 확인 → 기록 동기화 (N5)
   } catch (e) {
     debugPrint('서버에 연결하지 못해 기기 저장만 씁니다: $e');
+  }
+}
+
+/// 회원 토큰 (N5) — 이 기기에만. 로그아웃·탈퇴하면 지운다.
+class PrefsTokenStore implements TokenStore {
+  static const key = 'gymvia.member_token';
+  @override
+  Future<String?> load() async => (await SharedPreferences.getInstance()).getString(key);
+  @override
+  Future<void> save(String? token) async {
+    final p = await SharedPreferences.getInstance();
+    token == null ? await p.remove(key) : await p.setString(key, token);
   }
 }
 

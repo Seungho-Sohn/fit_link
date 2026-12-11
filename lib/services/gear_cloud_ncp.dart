@@ -40,21 +40,84 @@ String newDeviceId([Random? random]) {
   return List.generate(32, (_) => hex[r.nextInt(16)]).join();
 }
 
+/// 회원 토큰 보관 (N5) — 앱은 SharedPreferences, 시험은 메모리
+abstract class TokenStore {
+  Future<String?> load();
+  Future<void> save(String? token);
+}
+
+class MemoryTokenStore implements TokenStore {
+  String? token;
+  MemoryTokenStore([this.token]);
+  @override
+  Future<String?> load() async => token;
+  @override
+  Future<void> save(String? t) async => token = t;
+}
+
 /// 앱 API를 부르는 작은 클라이언트 — 토큰이 만료되면(401) 한 번 다시 받는다.
+/// 회원으로 로그인했으면(N5) 회원 토큰을 [tokens]에 두고 앱을 열 때마다 새로 받는다 (30일).
+/// 회원 토큰이 거절되면(탈퇴 등) 버리고 익명으로 돌아간 뒤 [onMemberLost]를 부른다.
 class GymviaApi {
   final String base;
   final String deviceId;
   final http.Client _client;
   final Duration timeout;
+  final TokenStore? tokens;
+  void Function()? onMemberLost;
   String? _token;
   String? userId;
+  bool member = false;
 
-  GymviaApi(this.base, this.deviceId, {http.Client? client, this.timeout = const Duration(seconds: 20)}) : _client = client ?? http.Client();
+  GymviaApi(this.base, this.deviceId, {http.Client? client, this.timeout = const Duration(seconds: 20), this.tokens}) : _client = client ?? http.Client();
 
   Future<String> signIn() async {
+    final saved = await tokens?.load();
+    if (saved != null) {
+      _token = saved;
+      try {
+        final r = await _send('POST', '/auth/refresh');
+        await _member(r);
+        return userId!;
+      } on GymviaApiException catch (e) {
+        if (e.status != 401) rethrow;
+        await tokens?.save(null);
+        member = false;
+        onMemberLost?.call();
+      }
+    }
     final r = await _send('POST', '/auth/anonymous', body: {'deviceId': deviceId}, authed: false);
     _token = r['token'] as String;
+    member = false;
     return userId = r['userId'] as String;
+  }
+
+  Future<void> _member(Map<String, dynamic> r) async {
+    _token = r['token'] as String;
+    userId = r['userId'] as String;
+    member = true;
+    await tokens?.save(_token);
+  }
+
+  /// 카카오 ID 토큰으로 로그인 → 회원 정보(profile). 지금 익명 사용자에 연결되거나 기존 회원으로 들어간다.
+  Future<Map<String, dynamic>> loginKakao(String idToken, {String? nonce}) async {
+    final r = await call('POST', '/auth/kakao', body: {'idToken': idToken, 'nonce': ?nonce});
+    await _member(r);
+    return Map<String, dynamic>.from(r['profile'] as Map);
+  }
+
+  /// 로그아웃 — 회원 토큰을 버리고 이 기기의 새 익명 사용자로
+  Future<void> logout() async {
+    await tokens?.save(null);
+    member = false;
+    _token = null;
+    await signIn();
+  }
+
+  /// 탈퇴 — 서버의 내 정보·기록·제보를 지우고 익명으로
+  Future<void> withdraw() async {
+    await call('DELETE', '/me');
+    await logout();
   }
 
   Future<Map<String, dynamic>> call(String method, String path, {Map<String, dynamic>? body, Map<String, String>? query}) async {
@@ -98,17 +161,18 @@ class NcpGearCloud implements GearCloud {
   final GymviaApi api;
   final Duration refresh;
   final List<Gym> _gyms;
+  /// 내 사용자 ID — 로그인·로그아웃하면 바뀐다
   @override
-  final String uid;
+  String get uid => api.userId ?? '';
 
-  NcpGearCloud(this.api, this.uid, {this.refresh = const Duration(minutes: 5), List<Gym>? gymList}) : _gyms = gymList ?? gyms;
+  NcpGearCloud(this.api, {this.refresh = const Duration(minutes: 5), List<Gym>? gymList}) : _gyms = gymList ?? gyms;
 
   /// 익명 로그인 후 연결. 실패하면 예외 (호출하는 쪽에서 기기 저장만 쓰도록 처리).
-  static Future<NcpGearCloud> connect({required String deviceId, String base = gymviaApiBase, http.Client? client, Duration refresh = const Duration(minutes: 5), List<Gym>? gymList}) async {
+  static Future<NcpGearCloud> connect({required String deviceId, String base = gymviaApiBase, http.Client? client, Duration refresh = const Duration(minutes: 5), List<Gym>? gymList, TokenStore? tokens}) async {
     if (!deviceIdPattern.hasMatch(deviceId)) throw ArgumentError.value(deviceId, 'deviceId');
-    final api = GymviaApi(base, deviceId, client: client);
-    final uid = await api.signIn();
-    return NcpGearCloud(api, uid, refresh: refresh, gymList: gymList);
+    final api = GymviaApi(base, deviceId, client: client, tokens: tokens);
+    await api.signIn();
+    return NcpGearCloud(api, refresh: refresh, gymList: gymList);
   }
 
   String? _idOf(String name) {
