@@ -209,7 +209,7 @@ class AppState extends ChangeNotifier {
   /* ---------- 헬스장 보유 기구 (시그니처 기능 데이터 루프) ---------- */
   // 기본 데이터(gymGear) 위에 운영자 등록과 회원 제보를 얹어 매칭에 쓴다.
   // - 운영자 등록: 이 기기에만 저장 (운영자 인증이 생기기 전까지 공유하지 않음 — gear_cloud.dart)
-  // - 회원 제보: 기기에 저장하고, 서버([GearCloud], Firebase)가 연결되면 올린다.
+  // - 회원 제보: 기기에 저장하고, 서버([GearCloud], 네이버클라우드 — N4)가 연결되면 올린다.
   //   다른 회원들의 제보는 서버에서 받아 [sharedReports]에 둔다 (기기에는 저장하지 않음).
 
   /// B2B 화면을 쓰는 운영자의 헬스장 (데모: 운영 대시보드의 매장)
@@ -220,7 +220,9 @@ class AppState extends ChangeNotifier {
 
   final Map<String, List<String>> operatorGear = {}; // 내가 운영자로 등록한 헬스장 → 기구 id (기본 데이터를 대체)
   final Map<String, bool> gearReports = {}; // 내 제보 '헬스장|기구id' → 있음(true) / 없음(false)
-  bool _uploadedLocal = false; // 서버 연결 전에 쌓인 내 제보를 올렸는지
+  // 서버 연결 전에 쌓인 내 제보를 올렸는지. 2.15.0(N4)에서 서버를 Firebase → 네이버클라우드로 바꾸며 저장 키를
+  // uploadedLocal → uploadedNcp로 바꿨다 — 업데이트한 기기는 처음 연결할 때 내 제보를 새 서버에 한 번 다시 올린다 (A안).
+  bool _uploadedLocal = false;
 
   /* ---------- 내 이용권 (체인 이용권 모드, F-SIG-8) ---------- */
   /// 이용권이 있는 체인. 비어 있으면 모든 헬스장에서 찾는다.
@@ -751,7 +753,7 @@ class AppState extends ChangeNotifier {
         'likes': likeOverrides,
         'operatorGear': operatorGear,
         'gearReports': gearReports,
-        'uploadedLocal': _uploadedLocal,
+        'uploadedNcp': _uploadedLocal,
         'myChains': myChains.toList(),
         'logExercise': logExercise,
         'customExercises': [for (final e in customLogExercises) {'id': e.id, 'name': e.name, 'part': e.part, 'bodyweight': e.bodyweight, if (e.cardio) 'cardio': true}],
@@ -776,7 +778,7 @@ class AppState extends ChangeNotifier {
 
   /// 이 기기에만 의미가 있는 항목 — 백업에 넣지 않고, 불러올 때도 지금 값을 그대로 둔다.
   /// 눈바디 사진 파일은 백업에 들어가지 않고, 기구 제보는 서버 계정(익명)과 묶여 있다.
-  static const _deviceOnly = ['bodyPhotos', 'gearReports', 'uploadedLocal', 'catalog'];
+  static const _deviceOnly = ['bodyPhotos', 'gearReports', 'uploadedNcp', 'catalog'];
 
   /// 백업 파일 내용
   Map<String, Object?> backupJson() => {
@@ -823,7 +825,7 @@ class AppState extends ChangeNotifier {
     final merged = Map<String, dynamic>.from(data)
       ..['bodyPhotos'] = Map<String, String>.from(bodyPhotos)
       ..['gearReports'] = Map<String, bool>.from(gearReports)
-      ..['uploadedLocal'] = _uploadedLocal
+      ..['uploadedNcp'] = _uploadedLocal
       ..['catalog'] = _catalogJson;
     try {
       _restore(jsonDecode(jsonEncode(merged)) as Map<String, dynamic>);
@@ -865,7 +867,7 @@ class AppState extends ChangeNotifier {
         final i = k.indexOf('|');
         return i < 0 || !knownGym(k.substring(0, i)) || !knownGear(k.substring(i + 1));
       });
-    final uploaded = j['uploadedLocal'] as bool? ?? false;
+    final uploaded = j['uploadedNcp'] as bool? ?? false; // 옛 uploadedLocal(Firebase)은 읽지 않음 → 새 서버에 다시 올림
     final chains = [for (final c in j['myChains'] as List? ?? const []) if (cat.gyms.any((g) => g.chain.isNotEmpty && g.chain == c)) c as String]; // 데이터에서 사라진 체인은 버림
     // 온보딩 2·3단계 답: 2.1.0 이하 저장본에는 없다
     int? option(Object? v) => v is int && v >= 0 && v <= 2 ? v : null;
