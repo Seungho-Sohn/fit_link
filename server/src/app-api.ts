@@ -1,32 +1,15 @@
-// 앱용 API (구축 계획서 4-14 라) — 익명 토큰 · 기구 제보 · 기준 데이터 · 앱 설정
+// 앱용 API (구축 계획서 4-14 라) — 익명 토큰 · 기구 제보 · 기준 데이터 · 앱 설정 (+ 회원: member-api.ts)
+export { tokenDays, type Deps } from './app-auth.ts';
 import { catalogVersion, idPattern, loadCatalog } from './catalog.ts';
 import { errorCode } from './db.ts';
 import { findIn, HttpError, json, run, type Found, type Handler as H, type Http, type Req, type Route } from './http.ts';
-import { deviceHash, signToken, verifyToken, type TokenClaims } from './jwt.ts';
-import type { Sql } from './sql.ts';
+import { auth, issue, type Deps } from './app-auth.ts';
+import { deviceHash } from './jwt.ts';
+import { memberRoutes } from './member-api.ts';
 
-export interface Deps {
-  sql: Sql;
-  secret: string; // JWT_SECRET
-  now: () => Date;
-}
-
-export const tokenDays = 30;
 const devicePattern = /^[A-Za-z0-9_-]{16,128}$/;
 
 type Handler = H<Deps>;
-
-/* ---------- 인증 ---------- */
-
-/** Authorization: Bearer 토큰 → 사용자 (지워진 사용자면 401) */
-async function auth(req: Req, deps: Deps): Promise<TokenClaims> {
-  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '');
-  const claims = m ? verifyToken(m[1], deps.secret, Math.floor(deps.now().getTime() / 1000)) : undefined;
-  if (!claims) throw new HttpError(401, 'unauthenticated', '로그인 정보가 없거나 만료됐어요. 앱을 다시 열어 주세요.');
-  const { rows } = await deps.sql.query('UPDATE users SET last_seen = now() WHERE id = $1 RETURNING id', [claims.sub]);
-  if (rows.length === 0) throw new HttpError(401, 'unknown-user', '사용자 정보를 찾을 수 없어요. 앱을 다시 열어 주세요.');
-  return claims;
-}
 
 /* ---------- 처리 ---------- */
 
@@ -38,10 +21,9 @@ const anonymous: Handler = async (req, _vars, deps) => {
      ON CONFLICT (device_hash) DO UPDATE SET last_seen = now() RETURNING id`,
     [deviceHash(deviceId, deps.secret)],
   );
-  const iat = Math.floor(deps.now().getTime() / 1000);
-  const exp = iat + tokenDays * 86400;
-  return json(200, { token: signToken({ sub: rows[0].id, role: 'anonymous', iat, exp }, deps.secret), userId: rows[0].id, expiresAt: new Date(exp * 1000).toISOString() });
+  return json(200, issue(rows[0].id, 'anonymous', deps));
 };
+
 
 const listReports: Handler = async (req, _vars, deps) => {
   const me = await auth(req, deps);
@@ -115,6 +97,7 @@ const appConfig: Handler = async (_req, _vars, deps) => {
 
 // 긴 경로를 먼저 (끝부분으로 맞추므로 '/gear-reports/mine'이 '/gear-reports'보다 먼저)
 export const routes: Route<Deps>[] = [
+  ...memberRoutes,
   { method: 'post', path: '/auth/anonymous', handler: anonymous },
   { method: 'put', path: '/gear-reports/:gym/:gear', handler: putReport },
   { method: 'delete', path: '/gear-reports/mine', handler: deleteMine },

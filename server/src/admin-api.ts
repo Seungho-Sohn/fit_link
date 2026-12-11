@@ -16,6 +16,7 @@ import { bumpCatalog, checkId, exerciseIn, gearIn, gearList, gymIn, loadCatalog,
 import { errorCode } from './db.ts';
 import { findIn, HttpError, json, run, type Found, type Http, type Req, type Route } from './http.ts';
 import { signJwt, verifyJwt } from './jwt.ts';
+import { kakaoSettingsError } from './kakao.ts';
 import type { Sql } from './sql.ts';
 
 export interface AdminDeps {
@@ -246,10 +247,13 @@ const dashboard: Handler = async (req, _v, deps) => {
             (SELECT count(*) FROM gear_reports WHERE at > $2)::int AS "reports7d",
             (SELECT count(*) FROM gyms)::int AS gyms,
             (SELECT count(*) FROM gear_catalog)::int AS gear,
-            (SELECT version FROM catalog_meta)::int AS "catalogVersion"`,
+            (SELECT version FROM catalog_meta)::int AS "catalogVersion",
+            (SELECT count(*) FROM users WHERE kind = 'member')::int AS members,
+            (SELECT count(*) FROM users WHERE records_consent_at IS NOT NULL)::int AS "recordsConsent"`,
     [day, week],
   );
-  return json(200, rows[0]);
+  const { rows: miss } = await deps.sql.query<{ value: unknown }>("SELECT value FROM login_settings WHERE key = 'kakaoKeyMiss'");
+  return json(200, { ...rows[0], kakaoKeyMiss: miss[0]?.value ?? null });
 };
 
 /* ---------- 기준 데이터 ---------- */
@@ -501,6 +505,77 @@ const deleteConfig: Handler = async (req, v, deps) => {
   return json(200, { ok: true });
 };
 
+/* ---------- 회원 (N5, D-022: 개인 기록 내용은 보지 않음 — 개수만) ---------- */
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const listMembers: Handler = async (req, _v, deps) => {
+  await session(req, deps, 'view');
+  const q = (req.query.q ?? '').trim().toLowerCase();
+  if (q && !uuidPattern.test(q)) throw bad('회원 ID(UUID) 전체를 넣어 주세요.');
+  const { rows } = await deps.sql.query<Record<string, unknown>>(
+    `SELECT u.id, u.created_at, u.last_seen, u.records_consent_at,
+            (SELECT array_agg(provider ORDER BY provider) FROM user_logins WHERE user_id = u.id) AS providers,
+            (SELECT count(*) FROM user_records WHERE user_id = u.id AND data IS NOT NULL)::int AS records,
+            (SELECT count(*) FROM gear_reports WHERE user_id = u.id)::int AS reports
+     FROM users u WHERE u.kind = 'member' ${q ? 'AND u.id = $1' : ''} ORDER BY u.created_at DESC LIMIT 100`,
+    q ? [q] : [],
+  );
+  return json(200, {
+    members: rows.map((r) => ({
+      id: r.id,
+      providers: (r.providers as string[] | null) ?? [],
+      createdAt: iso(r.created_at as string),
+      lastSeen: iso(r.last_seen as string),
+      recordsConsent: r.records_consent_at !== null,
+      records: r.records,
+      reports: r.reports,
+    })),
+  });
+};
+
+/** 탈퇴 처리 (문의로 요청받았을 때) — 로그인 수단·기록·제보가 함께 지워진다 */
+const deleteMember: Handler = async (req, v, deps) => {
+  const a = await session(req, deps, 'full');
+  if (!uuidPattern.test(v.id)) throw bad('회원 ID가 올바르지 않아요.');
+  const why = reason(req);
+  await tx(deps.sql, async () => {
+    const { rows } = await deps.sql.query("DELETE FROM users WHERE id = $1 AND kind = 'member' RETURNING id", [v.id]);
+    if (rows.length === 0) throw new HttpError(404, 'not-found', '회원을 찾을 수 없어요.');
+    await audit(deps.sql, a.id, 'member.delete', v.id, why);
+  });
+  return json(200, { ok: true });
+};
+
+/* ---------- 로그인 설정 (full만) ---------- */
+
+const getLoginSettings: Handler = async (req, _v, deps) => {
+  await session(req, deps, 'full');
+  const { rows } = await deps.sql.query<{ key: string; value: unknown; updated_at: string }>('SELECT key, value, updated_at FROM login_settings ORDER BY key');
+  const get = (k: string) => rows.find((r) => r.key === k);
+  return json(200, {
+    kakao: get('kakao') ? { ...(get('kakao')!.value as object), updatedAt: iso(get('kakao')!.updated_at) } : null,
+    kakaoKeyMiss: get('kakaoKeyMiss')?.value ?? null,
+  });
+};
+
+const putKakaoSettings: Handler = async (req, _v, deps) => {
+  const a = await session(req, deps, 'full');
+  const v = req.body.value as { appKeys?: string[]; jwks?: { keys?: { kid?: string }[] } };
+  const err = kakaoSettingsError(v);
+  if (err) throw bad(err);
+  const value = { appKeys: v.appKeys, jwks: v.jwks };
+  await tx(deps.sql, async () => {
+    await deps.sql.query(
+      `INSERT INTO login_settings (key, value) VALUES ('kakao', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [JSON.stringify(value)],
+    );
+    await deps.sql.query("DELETE FROM login_settings WHERE key = 'kakaoKeyMiss'");
+    await audit(deps.sql, a.id, 'login.kakao.set', 'kakao', reason(req, false), { appKeys: v.appKeys!.length, kids: v.jwks!.keys!.map((k) => k.kid) });
+  });
+  return json(200, { ok: true });
+};
+
 /* ---------- 관리자 계정 (full만) · 감사 기록 ---------- */
 
 const adminRow = (a: AdminRow, deps: AdminDeps) => ({
@@ -617,6 +692,10 @@ export const adminRoutes: Route<AdminDeps>[] = [
   { method: 'put', path: '/admin/config/:key', handler: putConfig },
   { method: 'delete', path: '/admin/config/:key', handler: deleteConfig },
   { method: 'put', path: '/admin/admins/:id', handler: updateAdmin },
+  { method: 'delete', path: '/admin/members/:id', handler: deleteMember },
+  { method: 'put', path: '/admin/login-settings/kakao', handler: putKakaoSettings },
+  { method: 'get', path: '/admin/login-settings', handler: getLoginSettings },
+  { method: 'get', path: '/admin/members', handler: listMembers },
   { method: 'post', path: '/admin/bootstrap', handler: bootstrap },
   { method: 'post', path: '/admin/login', handler: login },
   { method: 'post', path: '/admin/password', handler: changePassword },
