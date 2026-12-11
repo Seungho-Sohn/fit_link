@@ -15,6 +15,8 @@ class DashboardScreen extends StatelessWidget {
     builder: (context, d, reload) {
       final tiles = <(String, Object?, String)>[
         ('사용자 (익명 포함)', d['users'], '앱을 한 번이라도 연 기기'),
+        ('회원', d['members'], '카카오로 로그인'),
+        ('기록 보관 동의', d['recordsConsent'], '서버에 기록을 두는 회원'),
         ('오늘 활성', d['active1d'], '최근 24시간'),
         ('7일 활성', d['active7d'], '최근 7일'),
         ('기구 제보', d['reports'], '전체'),
@@ -30,6 +32,16 @@ class DashboardScreen extends StatelessWidget {
             subtitle: '숫자 집계만 보여요 — 개인 기록은 보여 주지 않아요',
             actions: [IconButton(onPressed: reload, icon: const Icon(Icons.refresh), tooltip: '새로고침')],
           ),
+          if (d['kakaoKeyMiss'] != null)
+            Card(
+              margin: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: const ListTile(
+                leading: Icon(Icons.warning_amber),
+                title: Text('카카오 로그인이 안 되고 있어요 — 카카오가 공개키를 바꾼 것 같아요'),
+                subtitle: Text('로그인 설정 → [카카오 설정 바꾸기]에서 공개키를 다시 붙여 넣어 주세요.'),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: Wrap(

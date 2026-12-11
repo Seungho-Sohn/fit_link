@@ -11,6 +11,8 @@ import 'screens/config.dart';
 import 'screens/dashboard.dart';
 import 'screens/import.dart';
 import 'screens/login.dart';
+import 'screens/login_settings.dart';
+import 'screens/members.dart';
 import 'screens/notices.dart';
 import 'screens/reports.dart';
 import 'session.dart';
@@ -52,8 +54,10 @@ final _sections = <_Section>[
   _Section('헬스장 · 기구', Icons.fitness_center, (s) => CatalogScreen(session: s)),
   _Section('CSV 가져오기', Icons.upload_file, (s) => ImportScreen(session: s), visible: (me) => me.canEdit),
   _Section('제보 검토', Icons.fact_check_outlined, (s) => ReportsScreen(session: s)),
+  _Section('회원', Icons.people_outline, (s) => MembersScreen(session: s)),
   _Section('공지', Icons.campaign_outlined, (s) => NoticesScreen(session: s)),
   _Section('앱 설정', Icons.tune, (s) => ConfigScreen(session: s)),
+  _Section('로그인 설정', Icons.key_outlined, (s) => LoginSettingsScreen(session: s), visible: (me) => me.isFull),
   _Section('관리자 계정', Icons.admin_panel_settings_outlined, (s) => AdminsScreen(session: s), visible: (me) => me.isFull),
   _Section('감사 기록', Icons.history, (s) => AuditScreen(session: s), visible: (me) => me.canEdit),
   _Section('내 계정', Icons.person_outline, (s) => AccountScreen(session: s)),
