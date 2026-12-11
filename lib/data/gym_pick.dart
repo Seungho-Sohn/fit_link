@@ -48,9 +48,11 @@ List<GymPick> pickGyms(
   GymSort sort, {
   required LatLng here,
   required DateTime at,
-  List<Gym> from = gyms,
-  Map<String, List<String>> gear = gymGear,
+  List<Gym>? from,
+  Map<String, List<String>>? gear,
 }) {
+  from ??= gyms;
+  gear ??= gymGear;
   final list = <GymPick>[
     for (final g in from)
       (

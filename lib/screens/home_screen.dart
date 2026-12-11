@@ -52,6 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       Expanded(
         child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 20), children: [
+          const NoticeCard(),
           _goalCard(),
           _heroScan(),
           _coachLaunch(),

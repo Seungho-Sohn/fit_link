@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
-import 'firebase_options.dart';
 import 'services/notifications.dart';
-import 'services/gear_cloud.dart';
+import 'services/gear_cloud_ncp.dart';
+import 'services/server_sync.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'services/naver_map.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -45,17 +45,26 @@ Future<void> main() async {
   unawaited(initNaverMap());
 }
 
-/// Firebase 연결 (익명 로그인 → 헬스장 기구 등록·제보 공유)
+/// 우리 서버(네이버클라우드, N4) 연결: 익명 토큰 → 기준 데이터·공지 받기 → 기구 제보 공유
 Future<void> _connectCloud() async {
-  final options = firebaseOptions;
-  if (options == null) return;
   try {
-    await Firebase.initializeApp(options: options);
-    final cloud = await FirestoreGearCloud.connect().timeout(const Duration(seconds: 20));
+    final cloud = await NcpGearCloud.connect(deviceId: await _deviceId()).timeout(const Duration(seconds: 20));
     AppState.I.attachCloud(cloud);
+    await syncFromServer(cloud.api, AppState.I);
   } catch (e) {
     debugPrint('서버에 연결하지 못해 기기 저장만 씁니다: $e');
   }
+}
+
+/// 이 기기의 ID — 처음 한 번 무작위로 만들어 저장 (서버에는 해시만 남는다). 앱을 지우면 새 ID가 된다.
+Future<String> _deviceId() async {
+  const key = 'gymvia.device_id';
+  final prefs = await SharedPreferences.getInstance();
+  final saved = prefs.getString(key);
+  if (saved != null && deviceIdPattern.hasMatch(saved)) return saved;
+  final id = newDeviceId();
+  await prefs.setString(key, id);
+  return id;
 }
 
 /// 내장 글꼴(SIL OFL)의 라이선스를 앱의 오픈소스 라이선스 화면에 등록

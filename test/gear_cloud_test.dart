@@ -1,7 +1,6 @@
+import 'dart:convert';
 import 'dart:async';
 
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fit_link/data/equipment.dart';
@@ -137,6 +136,18 @@ void main() {
     expect(server.reports, isEmpty);
   });
 
+  test('2.14.0 이하(Firebase 때) 이미 올린 기기도 새 서버(NCP)에는 한 번 다시 올린다 (A안)', () async {
+    final store = MemoryStore();
+    AppState.fresh()
+      ..attachStore(store)
+      ..reportGear(gym, gear, present: false);
+    final old = jsonDecode(store.data!) as Map<String, dynamic>
+      ..remove('uploadedNcp')
+      ..['uploadedLocal'] = true; // Firebase 시절 저장본
+    await device('me', store: MemoryStore(jsonEncode(old)));
+    expect(server.reports.keys, ['me|$gym|$gear']);
+  });
+
   test('처음 올리기가 실패하면(규칙이 막는 등) 다음 실행에서 다시 올린다', () async {
     final store = MemoryStore();
     AppState.fresh()
@@ -179,22 +190,5 @@ void main() {
       expect(offline.myReportCount, 1);
       expect(server.reports, isNotEmpty);
     });
-  });
-
-  test('Firestore 저장소: 익명 로그인 후 제보를 쓰고, 모든 회원의 제보로 다시 읽는다', () async {
-    final db = FakeFirebaseFirestore();
-    final cloud = await FirestoreGearCloud.connect(auth: MockFirebaseAuth(mockUser: MockUser(isAnonymous: true, uid: 'u1')), db: db);
-    expect(cloud.uid, 'u1');
-    await cloud.report('A/B 짐', gear, present: false);
-    await FirestoreGearCloud(db, 'u2').report(gym, gear, present: true);
-
-    expect((await db.collection('gear_reports').doc('u1__A∕B 짐__$gear').get()).exists, isTrue);
-    final s = await cloud.watch().first;
-    expect({for (final r in s) (r.uid, r.gym, r.present)}, {('u1', 'A/B 짐', false), ('u2', gym, true)});
-    expect(s.every((r) => r.at != null), isTrue);
-
-    expect(await cloud.deleteMine(), 1); // 내 제보만
-    final left = await db.collection('gear_reports').get();
-    expect([for (final d in left.docs) d.data()['uid']], ['u2']);
   });
 }

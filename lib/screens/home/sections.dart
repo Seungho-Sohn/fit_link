@@ -1,5 +1,6 @@
 // 홈 화면 하단 섹션들 (home_screen.dart에서 사용)
 export 'news_section.dart';
+export 'notice_card.dart';
 export 'reminder_card.dart';
 export 'routine_card.dart';
 export 'workout_log_section.dart';

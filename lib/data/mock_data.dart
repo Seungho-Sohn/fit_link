@@ -1,9 +1,9 @@
 // HTML <script> 안의 하드코딩 데이터를 그대로 옮긴 목업 데이터
 import 'package:latlong2/latlong.dart';
 
-import 'gym_data.dart';
+import 'catalog.dart';
 
-export 'gym_data.dart' show gyms;
+export 'catalog.dart' show gyms;
 
 String won(num n) {
   final s = n.round().toString();

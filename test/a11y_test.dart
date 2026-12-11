@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:fit_link/data/app_config.dart';
 import 'package:fit_link/main.dart';
 import 'package:fit_link/screens/calorie_screen.dart';
 import 'package:fit_link/screens/gear_flow.dart';
@@ -36,6 +37,10 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     await check('온보딩');
     final s = AppState.I..finishOnboard(0);
+    // 홈 맨 위 공지·업데이트 안내도 함께 검사 (서버 앱 설정, N4)
+    s
+      ..currentVersion = '2.14.0'
+      ..applyServerConfig(const ServerConfig(minAppVersion: '2.15.0', notices: [AppNotice(1, '점검 안내', '오늘 밤 12시부터 30분 동안 서버를 점검해요. 그동안 기구 제보가 잠시 멈춰요.')]));
     Future<void> at(String where) async {
       await t.pump(const Duration(milliseconds: 500));
       await check(where);

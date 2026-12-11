@@ -38,7 +38,7 @@ void main() {
     final data = (jsonDecode(file) as Map)['data'] as Map;
     expect(data.keys, isNot(contains('bodyPhotos')));
     expect(data.keys, isNot(contains('gearReports')));
-    expect(data.keys, isNot(contains('uploadedLocal')));
+    expect(data.keys, isNot(contains('uploadedNcp')));
 
     customLogExercises.clear();
     final b = AppState.fresh()..now = (() => now);
