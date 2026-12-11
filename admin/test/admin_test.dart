@@ -7,6 +7,8 @@ import 'package:gymvia_admin/api.dart';
 import 'package:gymvia_admin/csv_import.dart';
 import 'package:gymvia_admin/main.dart';
 import 'package:gymvia_admin/screens/import.dart';
+import 'package:gymvia_admin/screens/login_settings.dart';
+import 'package:gymvia_admin/screens/members.dart';
 import 'package:gymvia_admin/session.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -168,5 +170,74 @@ void main() {
     final applied = jsonDecode(server.requests.last.body) as Json;
     expect(applied['reason'], '제휴 헬스장 데이터 반영');
     expect(applied.containsKey('dryRun'), isFalse);
+  });
+
+  testWidgets('회원 — 개수만 표시, 탈퇴 처리는 사유와 함께 (full)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const id = '6f1c2a5e-0000-4000-8000-000000000abc';
+    final server = FakeServer({
+      'GET /admin/members': (r) => {
+        'members': [
+          {'id': id, 'providers': ['kakao'], 'createdAt': '2026-12-12T01:00:00Z', 'lastSeen': '2026-12-12T02:00:00Z', 'recordsConsent': true, 'records': 12, 'reports': 3},
+        ],
+      },
+      'DELETE /admin/members/$id': (r) => {'ok': true},
+    });
+    final session = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-1', const Admin('a1', 'full@gymvia.kr', 'full'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: MembersScreen(session: session))));
+    await tester.pumpAndSettle();
+    expect(find.text(id), findsOneWidget);
+    expect(find.textContaining('기록 보관 동의 · 기록 12줄 · 기구 제보 3건'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), id);
+    await tester.tap(find.text('찾기'));
+    await tester.pumpAndSettle();
+    expect(server.requests.last.url.queryParameters['q'], id);
+
+    await tester.tap(find.byTooltip('탈퇴 처리'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '사유 (감사 기록에 남아요)'), '본인 요청 (문의 12-12)');
+    await tester.tap(find.widgetWithText(FilledButton, '탈퇴 처리'));
+    await tester.pumpAndSettle();
+    expect(find.text('탈퇴 처리했어요'), findsOneWidget);
+    final del = server.requests.firstWhere((r) => r.method == 'DELETE');
+    expect((jsonDecode(del.body) as Json)['reason'], '본인 요청 (문의 12-12)');
+  });
+
+  testWidgets('로그인 설정 — 키 교체 알림, 앱 키·공개키 붙여 넣기', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = FakeServer({
+      'GET /admin/login-settings': (r) => {
+        'kakao': null,
+        'kakaoKeyMiss': {'kid': 'kid-new', 'at': '2026-12-12T01:00:00Z'},
+      },
+      'PUT /admin/login-settings/kakao': (r) => {'ok': true},
+    });
+    final session = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-1', const Admin('a1', 'full@gymvia.kr', 'full'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: LoginSettingsScreen(session: session))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('공개키를 바꾼 것 같아요'), findsOneWidget);
+    expect(find.textContaining('kid-new'), findsOneWidget);
+
+    await tester.tap(find.text('카카오 설정 넣기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '앱 키 (영문 소문자·숫자 32자)'), '0123456789abcdef0123456789abcdef');
+    await tester.enterText(find.widgetWithText(TextField, '카카오 공개키 ({"keys":[ … ]})'), 'not json');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('글 전체를 붙여 넣어 주세요'), findsOneWidget);
+    expect(server.requests.where((r) => r.method == 'PUT'), isEmpty);
+
+    await tester.enterText(find.widgetWithText(TextField, '카카오 공개키 ({"keys":[ … ]})'), '{"keys":[{"kid":"k1","kty":"RSA","n":"abc","e":"AQAB"}]}');
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    final put = jsonDecode(server.requests.firstWhere((r) => r.method == 'PUT').body) as Json;
+    expect((put['value'] as Json)['appKeys'], ['0123456789abcdef0123456789abcdef']);
+    expect((((put['value'] as Json)['jwks'] as Json)['keys'] as List).single['kid'], 'k1');
+    expect(parseJwks('{"keys":[]}'), isNull);
   });
 }
