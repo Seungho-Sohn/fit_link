@@ -26,6 +26,14 @@ export function actionZip(action: string, dist = join(root, 'dist')): Buffer {
 
 const errorCode = (body: any): string => body?.error?.errorCode ?? body?.errorCode ?? body?.error?.code ?? '';
 
+/** 실패 이유 — 오류 코드와 메시지, 형식을 모르면 응답 앞부분 (NCP 응답에는 키가 들어 있지 않음) */
+export function errorDetail(body: any): string {
+  const code = errorCode(body);
+  const msg = body?.error?.message ?? body?.message ?? body?.error?.details ?? '';
+  const text = code || msg ? [code, msg].filter(Boolean).join(' ') : typeof body === 'string' ? body : JSON.stringify(body ?? '');
+  return String(text).replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
 export async function updateCode(keys: NcpKeys, pkg: string, action: string, code: Buffer, fetchFn?: Fetch): Promise<CodeResult> {
   const type = actionTypes[action];
   if (!type) return { action, outcome: 'failed', detail: '모르는 액션' };
@@ -34,7 +42,7 @@ export async function updateCode(keys: NcpKeys, pkg: string, action: string, cod
   if (r.status === 200) return { action, outcome: 'updated' };
   const code409 = errorCode(r.body);
   if (r.status === 409 && code409 !== 'ConcurrentAccess') return { action, outcome: 'encrypted', detail: code409 || 'Conflict' };
-  return { action, outcome: 'failed', detail: `${r.status} ${code409}`.trim() };
+  return { action, outcome: 'failed', detail: `${r.status} ${errorDetail(r.body)}`.trim() };
 }
 
 export type MigrateCheck = { ok: boolean; detail: string };
@@ -42,7 +50,7 @@ export type MigrateCheck = { ok: boolean; detail: string };
 /** migrate 액션 실행 → 결과 {ok:true, applied, version} 확인 (60초 넘게 걸리면 실행 기록을 10초마다 확인) */
 export async function runMigrate(keys: NcpKeys, pkg: string, fetchFn?: Fetch, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<MigrateCheck> {
   const r = await ncpRequest(keys, 'POST', host, `/api/v3/packages/${encodeURIComponent(pkg)}/actions/migrate/invoke?platform=VPC`, { parameters: {} }, fetchFn);
-  if (r.status !== 200) return { ok: false, detail: `실행 요청 실패 ${r.status} ${errorCode(r.body)}`.trim() };
+  if (r.status !== 200) return { ok: false, detail: `실행 요청 실패 ${r.status} ${errorDetail(r.body)}`.trim() };
   let act = r.body?.activation;
   for (let i = 0; act?.status === 'RUNNING' && i < 18; i++) {
     await wait(10_000);

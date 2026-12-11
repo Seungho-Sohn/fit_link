@@ -76,6 +76,11 @@ test('migrate 실행 — 성공 · 60초 넘으면 기록 확인 · 실패 이�
   assert.equal((await runMigrate(keys, 'gymvia', slow.fetchFn, async () => {})).ok, true);
   assert.match(slow.calls[2].url, /\/api\/v3\/activations\/b{32}\?platform=VPC$/);
 
+  const denied = fakeNcp([{ status: 403, body: { error: { errorCode: '210', message: 'Permission Denied' } } }]);
+  assert.deepEqual(await runMigrate(keys, 'gymvia', denied.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 403 210 Permission Denied' });
+  const html = fakeNcp([{ status: 403, body: '<html>\n  Forbidden\n</html>' }]);
+  assert.deepEqual(await runMigrate(keys, 'gymvia', html.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 403 <html> Forbidden </html>' });
+
   const bad = fakeNcp([{ status: 200, body: { activation: { status: 'SUCCEEDED', result: { ok: false, error: 'password' } } } }]);
   assert.deepEqual(await runMigrate(keys, 'gymvia', bad.fetchFn, async () => {}), { ok: false, detail: 'migrate 실패: password' });
   const crashed = fakeNcp([{ status: 200, body: { activation: { status: 'FAILED', failureTypeCode: 'DEVELOPER' } } }]);
