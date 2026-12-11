@@ -57,20 +57,21 @@ class GymviaApi {
     return userId = r['userId'] as String;
   }
 
-  Future<Map<String, dynamic>> call(String method, String path, {Map<String, dynamic>? body}) async {
+  Future<Map<String, dynamic>> call(String method, String path, {Map<String, dynamic>? body, Map<String, String>? query}) async {
     if (_token == null) await signIn();
     try {
-      return await _send(method, path, body: body);
+      return await _send(method, path, body: body, query: query);
     } on GymviaApiException catch (e) {
       if (e.status != 401) rethrow;
       await signIn();
-      return _send(method, path, body: body);
+      return _send(method, path, body: body, query: query);
     }
   }
 
-  Future<Map<String, dynamic>> _send(String method, String path, {Map<String, dynamic>? body, bool authed = true}) async {
+  Future<Map<String, dynamic>> _send(String method, String path, {Map<String, dynamic>? body, Map<String, String>? query, bool authed = true}) async {
     final root = base.replaceAll(RegExp(r'/+$'), '');
-    final req = http.Request(method, Uri.parse('$root$path'))
+    final uri = Uri.parse('$root$path');
+    final req = http.Request(method, query == null || query.isEmpty ? uri : uri.replace(queryParameters: query))
       ..headers['X-Gymvia-Path'] = path
       ..headers['Accept'] = 'application/json';
     if (authed && _token != null) req.headers['Authorization'] = 'Bearer $_token';

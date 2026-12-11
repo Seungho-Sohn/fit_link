@@ -1,5 +1,6 @@
 // 온보딩 답(목표 · 빈도 · 관심 운동)으로 만드는 홈 맞춤 루틴 (F-HOME-11, F-APP-1.2/1.3).
 // AI가 아니라 정해진 규칙이다. 분할은 온보딩 미리보기(obSteps)의 약속을 따른다.
+import 'catalog.dart';
 import 'equipment.dart';
 import 'mock_data.dart';
 
@@ -264,7 +265,8 @@ final List<LogExercise> logExercises = () {
   return [
     ...weight,
     // 여러 기구 중 하나로 하는 묶음 운동(등 당기기)은 종목이 아니므로 뺀다
-    for (final e in exercises)
+    // 종목 ID는 저장 키라 앱에 넣은 데이터로만 만든다 (서버 판이 바뀌어도 그대로)
+    for (final e in Catalog.bundledCatalog.exercises)
       if (e.needs.length == 1 && !ids.contains(e.id)) LogExercise(e.id, e.name, e.part),
     for (final e in _home.entries)
       for (final p in e.value) LogExercise(p.id, p.name, e.key.label, bodyweight: true),

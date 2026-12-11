@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../data/app_config.dart';
 import '../data/body.dart';
+import '../data/catalog.dart';
 import '../data/challenge.dart';
 import '../data/meals.dart';
 import '../data/reminders.dart';
@@ -287,7 +289,44 @@ class AppState extends ChangeNotifier {
   bool operatorListed(String gym) => operatorGear.containsKey(gym);
 
   /// 운영자 등록 → 기본 데이터 순으로 정한 보유 목록
-  List<String> listedGear(String gym) => operatorGear[gym] ?? gymGear[gym] ?? const [];
+  List<String> listedGear(String gym) {
+    final ids = operatorGear[gym] ?? gymGear[gym] ?? const <String>[];
+    // 서버 판에서 빠진 기구는 운영자 등록에 남아 있어도 보이지 않게
+    return operatorGear.containsKey(gym) ? [for (final id in ids) if (gearCatalog.any((m) => m.id == id)) id] : ids;
+  }
+
+  /* ---------- 기준 데이터 (서버 판, N4) ---------- */
+  Map<String, dynamic>? _catalogJson; // 서버에서 받은 판 원본 (기기에 저장, 다음 실행에도 씀)
+
+  /// 서버에서 받은 기준 데이터를 쓴다. 지금 판보다 새롭지 않거나 형식이 틀리면 그대로 두고 false.
+  /// 이름이 바뀐 헬스장은 앱 안 저장(제보·운영자 등록)의 키도 새 이름으로 옮긴다.
+  bool applyCatalog(Map<String, dynamic> json) {
+    final Catalog next;
+    try {
+      next = Catalog.fromServer(json, order: Catalog.current.gyms);
+    } catch (e) {
+      debugPrint('서버 기준 데이터를 읽지 못했어요: $e');
+      return false;
+    }
+    if (next.version <= Catalog.current.version) return false;
+    final renamed = renamedGyms(Catalog.current, next);
+    if (renamed.isNotEmpty) {
+      String move(String gym) => renamed[gym] ?? gym;
+      final reports = {for (final e in gearReports.entries) '${move(_splitKey(e.key).$1)}|${_splitKey(e.key).$2}': e.value};
+      final op = {for (final e in operatorGear.entries) move(e.key): e.value};
+      gearReports
+        ..clear()
+        ..addAll(reports);
+      operatorGear
+        ..clear()
+        ..addAll(op);
+    }
+    Catalog.current = next;
+    _catalogJson = json;
+    notifyListeners();
+    return true;
+  }
+
 
   /// 기구 하나의 제보 수 (나 + 다른 회원)
   ({int present, int missing}) reportCount(String gym, String gearId) {
@@ -601,6 +640,29 @@ class AppState extends ChangeNotifier {
   /// 워치 연동 (F-HOME-19): Health Connect 연결을 켰는지. 읽은 기록은 저장하지 않는다.
   bool healthLinked = false;
 
+  /// 서버의 앱 설정·공지 (N4) — 실행할 때마다 받으므로 저장하지 않는다. 닫은 공지 id만 저장.
+  ServerConfig serverConfig = ServerConfig.none;
+  final Set<int> dismissedNotices = {};
+
+  void applyServerConfig(ServerConfig c) {
+    serverConfig = c;
+    notifyListeners();
+  }
+
+  /// 홈에 보일 공지 (닫은 것 빼고)
+  List<AppNotice> get visibleNotices => [for (final n in serverConfig.notices) if (!dismissedNotices.contains(n.id)) n];
+
+  /// 이 앱의 버전 (테스트에서 바꿀 수 있게)
+  String currentVersion = appVersion;
+
+  /// 서버가 정한 최소 버전보다 낮은 앱인지
+  bool get updateNeeded => needsUpdate(currentVersion, serverConfig.minAppVersion);
+
+  void dismissNotice(int id) {
+    dismissedNotices.add(id);
+    notifyListeners();
+  }
+
   void setHealthLinked(bool on) {
     healthLinked = on;
     notifyListeners();
@@ -701,6 +763,8 @@ class AppState extends ChangeNotifier {
         'bodyPhotos': bodyPhotos,
         'reminders': reminders.toJson(),
         'healthLinked': healthLinked,
+        if (_catalogJson != null) 'catalog': _catalogJson,
+        if (dismissedNotices.isNotEmpty) 'dismissedNotices': dismissedNotices.toList(),
         'workouts': {
           for (final e in workoutLog.entries)
             e.key: {for (final d in e.value.entries) d.key: [for (final s in d.value) s.toJson()]},
@@ -712,7 +776,7 @@ class AppState extends ChangeNotifier {
 
   /// 이 기기에만 의미가 있는 항목 — 백업에 넣지 않고, 불러올 때도 지금 값을 그대로 둔다.
   /// 눈바디 사진 파일은 백업에 들어가지 않고, 기구 제보는 서버 계정(익명)과 묶여 있다.
-  static const _deviceOnly = ['bodyPhotos', 'gearReports', 'uploadedLocal'];
+  static const _deviceOnly = ['bodyPhotos', 'gearReports', 'uploadedLocal', 'catalog'];
 
   /// 백업 파일 내용
   Map<String, Object?> backupJson() => {
@@ -759,7 +823,8 @@ class AppState extends ChangeNotifier {
     final merged = Map<String, dynamic>.from(data)
       ..['bodyPhotos'] = Map<String, String>.from(bodyPhotos)
       ..['gearReports'] = Map<String, bool>.from(gearReports)
-      ..['uploadedLocal'] = _uploadedLocal;
+      ..['uploadedLocal'] = _uploadedLocal
+      ..['catalog'] = _catalogJson;
     try {
       _restore(jsonDecode(jsonEncode(merged)) as Map<String, dynamic>);
     } catch (e) {
@@ -779,9 +844,18 @@ class AppState extends ChangeNotifier {
         e.key as String: [for (final c in e.value as List) Comment.mine(c as Map<String, dynamic>)],
     };
     final likes = (j['likes'] as Map? ?? const {}).cast<String, bool>();
-    // 기구 데이터: 예전 저장본에는 없다. 목업에서 사라진 헬스장·기구는 버린다
-    bool knownGym(Object? g) => gyms.any((x) => x.name == g);
-    bool knownGear(Object? id) => gearCatalog.any((m) => m.id == id);
+    // 서버에서 받은 기준 데이터(2.15.0~): 읽지 못하면 앱에 넣은 데이터로
+    final savedCatalog = j['catalog'] is Map ? Map<String, dynamic>.from(j['catalog'] as Map) : null;
+    Catalog? parsed;
+    try {
+      parsed = savedCatalog == null ? null : Catalog.fromServer(savedCatalog, order: Catalog.bundledCatalog.gyms);
+    } catch (_) {
+      parsed = null;
+    }
+    final cat = parsed ?? Catalog.bundledCatalog;
+    // 기구 데이터: 예전 저장본에는 없다. 기준 데이터에서 사라진 헬스장·기구는 버린다
+    bool knownGym(Object? g) => cat.gyms.any((x) => x.name == g);
+    bool knownGear(Object? id) => cat.gear.any((m) => m.id == id);
     final opGear = {
       for (final e in (j['operatorGear'] as Map? ?? const {}).entries)
         if (knownGym(e.key)) e.key as String: [for (final id in e.value as List) if (knownGear(id)) id as String],
@@ -792,7 +866,7 @@ class AppState extends ChangeNotifier {
         return i < 0 || !knownGym(k.substring(0, i)) || !knownGear(k.substring(i + 1));
       });
     final uploaded = j['uploadedLocal'] as bool? ?? false;
-    final chains = [for (final c in j['myChains'] as List? ?? const []) if (gymChains.contains(c)) c as String]; // 데이터에서 사라진 체인은 버림
+    final chains = [for (final c in j['myChains'] as List? ?? const []) if (cat.gyms.any((g) => g.chain.isNotEmpty && g.chain == c)) c as String]; // 데이터에서 사라진 체인은 버림
     // 온보딩 2·3단계 답: 2.1.0 이하 저장본에는 없다
     int? option(Object? v) => v is int && v >= 0 && v <= 2 ? v : null;
     final savedFreq = option(j['freq']), savedInterest = option(j['interest']);
@@ -874,6 +948,8 @@ class AppState extends ChangeNotifier {
     likeOverrides
       ..clear()
       ..addEntries(likes.entries.where((e) => ids.contains(e.key)));
+    Catalog.current = cat;
+    _catalogJson = parsed == null ? null : savedCatalog;
     operatorGear
       ..clear()
       ..addAll(opGear);
@@ -905,5 +981,8 @@ class AppState extends ChangeNotifier {
       ..addAll(photos);
     reminders = savedReminders;
     healthLinked = j['healthLinked'] == true; // 2.12.0 이하 저장본에는 없다
+    dismissedNotices
+      ..clear()
+      ..addAll([for (final n in j['dismissedNotices'] as List? ?? const []) if (n is int) n]); // 2.14.0 이하 저장본에는 없다
   }
 }

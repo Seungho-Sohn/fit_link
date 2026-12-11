@@ -1,12 +1,13 @@
 // 시그니처 기능(기구 → 같은 기구가 있는 헬스장)의 데이터와 매칭 규칙.
 //
-// 데이터([gearCatalog] · [gymGear] · 헬스장 목록)는 data/*.csv 에서 만든 gym_data.dart 에 있다
+// 데이터([gearCatalog] · [gymGear] · 헬스장 목록)는 data/*.csv 에서 만든 gym_data.dart 가 기본값,
+// 서버에서 받은 더 새로운 판이 있으면 그것 (catalog.dart)
 // (지금은 목업, 제휴 헬스장 데이터가 오면 CSV만 바꾼다 — data/README.md).
 // 매칭 규칙([matchLevel] · [matchGyms])은 데이터가 바뀌어도 그대로 쓴다.
-import 'gym_data.dart';
+import 'catalog.dart';
 import 'mock_data.dart';
 
-export 'gym_data.dart' show gearCatalog, gymGear, exercises;
+export 'catalog.dart' show gearCatalog, gymGear, exercises;
 
 /// 기구 종류
 enum GearCategory {
@@ -76,9 +77,10 @@ MatchLevel? matchLevel(GearModel target, GearModel other) {
 typedef GymMatch = ({Gym gym, MatchLevel level, GearModel gear});
 
 /// [target]을 보유했거나 비슷한 기구가 있는 헬스장들 (일치 정도가 높은 순, 같으면 [gyms] 순서)
-List<GymMatch> matchGyms(GearModel target, {List<Gym> from = gyms, Map<String, List<String>> gear = gymGear}) {
+List<GymMatch> matchGyms(GearModel target, {List<Gym>? from, Map<String, List<String>>? gear}) {
+  gear ??= gymGear;
   final result = <GymMatch>[];
-  for (final gym in from) {
+  for (final gym in from ?? gyms) {
     GymMatch? best;
     for (final id in gear[gym.name] ?? const <String>[]) {
       final g = gearById(id);
@@ -103,7 +105,9 @@ typedef RoutineMatch = ({Gym gym, List<Exercise> ok, List<Exercise> missing});
 
 /// 루틴([plan])의 운동을 하나라도 할 수 있는 헬스장들. 할 수 있는 운동이 많은 순 (같으면 [from] 순서).
 /// 보유 기구는 [gear] (앱에서는 운영자 등록·회원 제보를 반영한 `AppState.gymGearNow`).
-List<RoutineMatch> routineGyms(List<Exercise> plan, {List<Gym> from = gyms, Map<String, List<String>> gear = gymGear}) {
+List<RoutineMatch> routineGyms(List<Exercise> plan, {List<Gym>? from, Map<String, List<String>>? gear}) {
+  gear ??= gymGear;
+  from ??= gyms;
   final result = <RoutineMatch>[];
   for (final gym in from) {
     final have = {for (final id in gear[gym.name] ?? const <String>[]) gearById(id).category};
