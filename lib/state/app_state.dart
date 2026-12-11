@@ -8,7 +8,10 @@ import '../data/challenge.dart';
 import '../data/meals.dart';
 import '../data/reminders.dart';
 import '../data/equipment.dart';
+import '../data/record_sync.dart';
 import '../services/gear_cloud.dart';
+import '../services/gear_cloud_ncp.dart' show GymviaApi, GymviaApiException;
+import '../services/kakao_auth.dart';
 import '../data/mock_data.dart';
 import '../data/routine.dart';
 import '../data/workout.dart';
@@ -708,6 +711,200 @@ class AppState extends ChangeNotifier {
     old.take(days.length - max).forEach(days.remove);
   }
 
+  /* ---------- 회원 · 기록 서버 보관 (N5, D-030 · D-031) ---------- */
+  // 로그인은 마이에서 (안 해도 모든 기능을 쓸 수 있다). 기록 서버 보관은 따로 동의한 회원만 — 철회하면 서버 기록 삭제.
+  // 동기화: 날짜별 줄로 나눠 바뀐 날만 올리고 받는다 (data/record_sync.dart). 이 기기의 기록은 지우지 않는다.
+
+  /// 동의문 판 — 문구를 바꾸면 올린다
+  static const recordsConsentVersion = '2026-12';
+  GymviaApi? _api;
+  KakaoAuth kakao = const NoKakaoAuth();
+  bool member = false;
+  bool recordsConsent = false;
+  String? syncSince;
+  Map<String, String> syncBase = {};
+  String? lastSyncedAt;
+  bool syncing = false;
+  Timer? _syncTimer;
+  String? _recordsPrint;
+
+  bool get serverReady => _api != null;
+
+  /// 서버 연결 후 (main._connectCloud). 회원이면 동의 상태를 받고, 동의했으면 동기화한다.
+  Future<void> attachApi(GymviaApi api) async {
+    _api = api;
+    api.onMemberLost = () {
+      _clearMember();
+      toast('로그인이 끝났어요. 기록을 서버에 보관하려면 다시 로그인해 주세요');
+    };
+    if (member != api.member) {
+      member = api.member;
+      if (!member) _clearMember();
+      notifyListeners();
+    }
+    if (!member) return;
+    try {
+      _applyAccount(await api.call('GET', '/me'));
+      if (recordsConsent) await syncRecords();
+    } catch (e) {
+      debugPrint('회원 정보를 받지 못했어요: $e');
+    }
+  }
+
+  void _applyAccount(Map<String, dynamic> p) {
+    member = p['member'] == true;
+    final consent = (p['consent'] as Map?)?['records'] == true;
+    if (!consent && recordsConsent) {
+      syncSince = null;
+      syncBase = {};
+    }
+    recordsConsent = consent;
+    notifyListeners();
+  }
+
+  void _clearMember() {
+    member = false;
+    recordsConsent = false;
+    syncSince = null;
+    syncBase = {};
+    lastSyncedAt = null;
+    _syncTimer?.cancel();
+    notifyListeners();
+  }
+
+  String _errorText(Object e, String fallback) => e is GymviaApiException && e.status < 500 ? e.message : fallback;
+
+  /// 카카오로 로그인 (지금 익명 사용자에 연결 — 기구 제보는 그대로)
+  Future<void> loginKakao() async {
+    final api = _api;
+    if (api == null) return toast('서버에 연결되지 않았어요. 인터넷 연결을 확인하고 앱을 다시 열어 주세요');
+    if (!kakao.available) return toast('카카오 로그인은 준비 중이에요');
+    try {
+      final r = await kakao.login();
+      if (r == null) return;
+      _applyAccount(await api.loginKakao(r.idToken, nonce: r.nonce));
+      toast(recordsConsent ? '로그인했어요 · 서버의 기록을 받아 올게요' : '로그인했어요');
+      if (recordsConsent) await syncRecords();
+    } catch (e) {
+      toast(_errorText(e, '로그인하지 못했어요. 잠시 후 다시 시도해 주세요'));
+    }
+  }
+
+  /// 기록 서버 보관 동의 / 철회 (철회하면 서버 기록 삭제, 이 기기 기록은 그대로)
+  Future<bool> setRecordsConsent(bool on) async {
+    final api = _api;
+    if (api == null || !member) return false;
+    try {
+      final r = await api.call('PUT', '/me/consent', body: {'records': on, if (on) 'version': recordsConsentVersion});
+      syncSince = null;
+      syncBase = {};
+      lastSyncedAt = null;
+      _applyAccount(r);
+      if (on) {
+        await syncRecords();
+      } else {
+        toast('서버에 보관한 기록을 지웠어요 (이 휴대폰의 기록은 그대로예요)');
+      }
+      return true;
+    } catch (e) {
+      toast(_errorText(e, '바꾸지 못했어요. 잠시 후 다시 시도해 주세요'));
+      return false;
+    }
+  }
+
+  /// 기록 동기화: 받기 → (이 기기에서 안 바뀐 날만) 반영 → 바뀐 날 올리기
+  Future<bool> syncRecords({bool quiet = true}) async {
+    final api = _api;
+    if (api == null || !member || !recordsConsent || syncing) return false;
+    syncing = true;
+    notifyListeners();
+    try {
+      final got = await api.call('GET', '/me/records', query: {'since': ?syncSince});
+      final remote = [
+        for (final r in got['records'] as List? ?? const [])
+          if (r case {'kind': final String kind, 'key': final String key}) (kind: kind, key: key, data: r['data']),
+      ];
+      final m = mergeRemote(splitRecords(toJson()), syncBase, remote);
+      var base = m.base;
+      if (m.changed) {
+        final next = applyRecords(toJson(), m.local);
+        try {
+          _restore(jsonDecode(jsonEncode(next)) as Map<String, dynamic>);
+        } catch (e) {
+          debugPrint('받은 기록을 반영하지 못했어요: $e');
+        }
+      }
+      final local = splitRecords(toJson());
+      final up = pendingUploads(local, base);
+      for (var i = 0; i < up.length; i += 500) {
+        final chunk = up.sublist(i, i + 500 > up.length ? up.length : i + 500);
+        await api.call('PUT', '/me/records', body: {
+          'records': [for (final r in chunk) {'kind': r.kind, 'key': r.key, 'data': r.data}],
+        });
+        base = Map.of(base);
+        for (final r in chunk) {
+          final k = '${r.kind}|${r.key}';
+          if (r.data == null) {
+            base.remove(k);
+          } else {
+            base[k] = fingerprint(r.data);
+          }
+        }
+        syncBase = base;
+      }
+      syncBase = base;
+      syncSince = got['serverTime'] as String?;
+      lastSyncedAt = now().toIso8601String();
+      if (!quiet) toast('동기화했어요');
+      return true;
+    } catch (e) {
+      debugPrint('기록 동기화 실패: $e');
+      if (!quiet) toast(_errorText(e, '동기화하지 못했어요. 인터넷 연결을 확인해 주세요'));
+      return false;
+    } finally {
+      syncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// 기록이 바뀌면 잠시 뒤 동기화 (연속 입력은 한 번으로)
+  void _scheduleSync() {
+    if (!member || !recordsConsent || _api == null) return;
+    final print = canonicalJson(splitRecords(toJson()));
+    if (print == _recordsPrint) return;
+    _recordsPrint = print;
+    _syncTimer?.cancel();
+    _syncTimer = Timer(const Duration(seconds: 10), () => syncRecords());
+  }
+
+  /// 로그아웃 — 이 휴대폰의 기록은 그대로, 서버 기록은 다시 로그인하면 이어짐
+  Future<void> logout() async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await kakao.logout().catchError((_) {});
+      await api.logout();
+      _clearMember();
+      toast('로그아웃했어요');
+    } catch (e) {
+      toast(_errorText(e, '로그아웃하지 못했어요. 인터넷 연결을 확인해 주세요'));
+    }
+  }
+
+  /// 탈퇴 — 서버의 내 정보·보관 기록·기구 제보 삭제 (이 휴대폰의 기록은 그대로)
+  Future<void> withdraw() async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      await api.withdraw();
+      await kakao.logout().catchError((_) {});
+      _clearMember();
+      toast('탈퇴했어요. 서버의 내 정보와 기록을 지웠어요');
+    } catch (e) {
+      toast(_errorText(e, '탈퇴하지 못했어요. 인터넷 연결을 확인해 주세요'));
+    }
+  }
+
   /* ---------- 저장 · 복원 ---------- */
   // 저장 대상: 사용자가 쌓은 데이터(온보딩·커뮤니티 글·운영자 등록·기구 제보·물 섭취·운동 기록). 화면 위치는 저장하지 않는다.
   // 예전 저장본의 포인트·미션·장바구니·찜 항목은 읽지 않고 버린다 (다음 저장 때 사라짐).
@@ -738,6 +935,7 @@ class AppState extends ChangeNotifier {
     if (data == _lastSaved) return; // 화면 이동 등 저장 대상이 그대로면 건너뜀
     _lastSaved = data;
     store.write(data).catchError((Object e) => debugPrint('상태 저장 실패: $e'));
+    _scheduleSync();
   }
 
   Map<String, Object?> toJson() => {
@@ -767,6 +965,14 @@ class AppState extends ChangeNotifier {
         'healthLinked': healthLinked,
         if (_catalogJson != null) 'catalog': _catalogJson,
         if (dismissedNotices.isNotEmpty) 'dismissedNotices': dismissedNotices.toList(),
+        if (member)
+          'account': {
+            'member': true,
+            'recordsConsent': recordsConsent,
+            'syncSince': ?syncSince,
+            'syncBase': syncBase,
+            'lastSyncedAt': ?lastSyncedAt,
+          },
         'workouts': {
           for (final e in workoutLog.entries)
             e.key: {for (final d in e.value.entries) d.key: [for (final s in d.value) s.toJson()]},
@@ -778,7 +984,7 @@ class AppState extends ChangeNotifier {
 
   /// 이 기기에만 의미가 있는 항목 — 백업에 넣지 않고, 불러올 때도 지금 값을 그대로 둔다.
   /// 눈바디 사진 파일은 백업에 들어가지 않고, 기구 제보는 서버 계정(익명)과 묶여 있다.
-  static const _deviceOnly = ['bodyPhotos', 'gearReports', 'uploadedNcp', 'catalog'];
+  static const _deviceOnly = ['bodyPhotos', 'gearReports', 'uploadedNcp', 'catalog', 'account'];
 
   /// 백업 파일 내용
   Map<String, Object?> backupJson() => {
@@ -826,7 +1032,8 @@ class AppState extends ChangeNotifier {
       ..['bodyPhotos'] = Map<String, String>.from(bodyPhotos)
       ..['gearReports'] = Map<String, bool>.from(gearReports)
       ..['uploadedNcp'] = _uploadedLocal
-      ..['catalog'] = _catalogJson;
+      ..['catalog'] = _catalogJson
+      ..['account'] = toJson()['account'];
     try {
       _restore(jsonDecode(jsonEncode(merged)) as Map<String, dynamic>);
     } catch (e) {
@@ -922,6 +1129,10 @@ class AppState extends ChangeNotifier {
       for (final e in (j['water'] as Map? ?? const {}).entries)
         if (isDayKey(e.key) && (e.value as int) > 0) e.key as String: (e.value as int).clamp(0, waterGoal),
     };
+    // 회원·동기화 상태: 2.15.0 이하 저장본에는 없다 (회원 토큰은 따로 — 여기에는 없음)
+    final acc = j['account'] is Map ? j['account'] as Map : const {};
+    final accMember = acc['member'] == true;
+    final accBase = accMember && acc['syncBase'] is Map ? {for (final e in (acc['syncBase'] as Map).entries) if (e.value case final String v) '${e.key}': v} : <String, String>{};
     final workouts = {
       for (final e in (j['workouts'] as Map? ?? const {}).entries)
         e.key as String: {
@@ -983,6 +1194,11 @@ class AppState extends ChangeNotifier {
       ..addAll(photos);
     reminders = savedReminders;
     healthLinked = j['healthLinked'] == true; // 2.12.0 이하 저장본에는 없다
+    member = accMember;
+    recordsConsent = accMember && acc['recordsConsent'] == true;
+    syncSince = accMember && acc['syncSince'] is String ? acc['syncSince'] as String : null;
+    syncBase = accBase;
+    lastSyncedAt = accMember && acc['lastSyncedAt'] is String ? acc['lastSyncedAt'] as String : null;
     dismissedNotices
       ..clear()
       ..addAll([for (final n in j['dismissedNotices'] as List? ?? const []) if (n is int) n]); // 2.14.0 이하 저장본에는 없다

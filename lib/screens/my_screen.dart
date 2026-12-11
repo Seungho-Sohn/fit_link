@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../data/app_config.dart' show appVersion;
 import '../data/badges.dart';
 import '../data/challenge.dart' show challengeGoal, ddayLabel;
 import '../data/mock_data.dart' show comma;
@@ -91,6 +92,22 @@ class MyScreen extends StatelessWidget {
         menu('알림 설정', _s.reminders.any ? '${[if (_s.reminders.workout) '운동 ${daysLabel(_s.reminders.days)}', if (_s.reminders.water) '물'].join(' · ')} ›' : '꺼짐 ›', onTap: () => editReminders(context)),
         const SectHead('헬스장 운영자', top: 22),
         menu('🏢 헬스장 운영자 전용관', '보유 기구 등록 · 견적 ›', gold: true, onTap: () => _s.go(AppPage.b2b)),
+        const SectHead('회원 · 기록 보관', top: 22),
+        if (!_s.member) ...[
+          menu('회원 로그인', _s.kakao.available ? '카카오로 로그인 ›' : '준비 중', onTap: _s.loginKakao),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('로그인하지 않아도 모든 기능을 쓸 수 있어요. 로그인하고 "기록 서버 보관"에 동의하면 휴대폰을 바꿔도 운동·인바디·물·식단 기록이 이어져요.',
+                style: F.inter(size: 10, color: C.textFaint, h: 1.55)),
+          ),
+        ] else ...[
+          menu('카카오 계정', '로그인됨'),
+          menu('기록 서버 보관', _s.recordsConsent ? '켜짐 ›' : '꺼짐 · 켜기 ›', gold: !_s.recordsConsent, onTap: () => _consentSheet(context)),
+          if (_s.recordsConsent)
+            menu('지금 동기화', _s.syncing ? '동기화 중…' : _syncLabel(), onTap: _s.syncing ? null : () => _s.syncRecords(quiet: false)),
+          menu('로그아웃', '›', onTap: () => _confirm(context, '로그아웃', '이 휴대폰의 기록은 그대로 남아요. 다시 로그인하면 서버의 기록이 이어져요.', '로그아웃', _s.logout)),
+          menu('회원 탈퇴', '›', onTap: () => _confirm(context, '회원 탈퇴', '서버에 있는 내 회원 정보, 보관한 기록, 기구 제보를 모두 지워요. 되돌릴 수 없어요. 이 휴대폰의 기록은 그대로 남아요.', '탈퇴하기', _s.withdraw)),
+        ],
         const SectHead('개인정보 · 데이터', top: 22),
         menu('개인정보 처리방침', '›', onTap: _openPrivacy),
         menu('내 기구 제보 지우기', _s.myReportCount == 0 ? '없음' : '${_s.myReportCount}건 ›', onTap: () => _confirmDelete(context)),
@@ -98,9 +115,14 @@ class MyScreen extends StatelessWidget {
         menu('백업 불러오기', '파일 고르기 ›', onTap: () => _importBackup(context)),
         Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: Text('기구 제보("있어요/없어요")만 익명으로 서버에 저장돼 다른 회원과 공유돼요. 운동·인바디 기록, 글·댓글 등 나머지는 이 기기에만 저장돼요. 휴대폰을 바꾸기 전에 "내 기록 백업하기"로 파일을 드라이브 등에 보관하세요 (눈바디 사진은 백업에 들어가지 않아요).',
+          child: Text(
+              _s.recordsConsent
+                  ? '운동·인바디·물·식단 기록과 루틴 설정을 서버에 보관해요. 기구 제보는 다른 회원과 공유돼요. 눈바디 사진, 글·댓글은 이 기기에만 있어요.'
+                  : '기구 제보("있어요/없어요")만 서버에 저장돼 다른 회원과 공유돼요. 운동·인바디 기록, 글·댓글 등 나머지는 이 기기에만 저장돼요. 휴대폰을 바꾸기 전에 "내 기록 백업하기"로 파일을 드라이브 등에 보관하세요 (눈바디 사진은 백업에 들어가지 않아요).',
               style: F.inter(size: 10, color: C.textFaint, h: 1.55)),
         ),
+        const SizedBox(height: 14),
+        menu('앱 버전', appVersion.isEmpty ? '개발판' : appVersion),
       ],
     );
   }
@@ -145,6 +167,54 @@ class MyScreen extends StatelessWidget {
         GoldButton('불러오기', upper: false, onTap: () {
           Navigator.of(ctx).pop();
           _s.toast(_s.importBackup(b.data!) ? '백업을 불러왔어요' : '백업 파일이 손상돼 불러오지 못했어요');
+        }),
+        GoldButton('취소', ghost: true, upper: false, margin: const EdgeInsets.only(top: 10), onTap: () => Navigator.of(ctx).pop()),
+      ]),
+    );
+  }
+
+  String _syncLabel() {
+    final at = DateTime.tryParse(_s.lastSyncedAt ?? '')?.toLocal();
+    if (at == null) return '아직 안 함 ›';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${at.month}/${at.day} ${two(at.hour)}:${two(at.minute)} ›';
+  }
+
+  /// 기록 서버 보관 동의 (따로 받는 동의 — D-031)
+  void _consentSheet(BuildContext context) {
+    final on = _s.recordsConsent;
+    showGoldSheet<void>(
+      context,
+      title: on ? '기록 서버 보관 끄기' : '기록을 서버에 보관할까요?',
+      body: (ctx, setS) => Text(
+        on
+            ? '끄면 서버에 보관한 기록을 모두 지워요. 이 휴대폰의 기록은 그대로 남아요. 다시 켜면 이 휴대폰의 기록을 새로 올려요.'
+            : '보관하는 것: 운동 기록(세트·무게·유산소), 인바디 측정값, 물 섭취, 식단, 루틴·프로그램 설정, 직접 만든 종목, 챌린지\n'
+                '보관하지 않는 것: 눈바디 사진, 글·댓글, 워치 데이터\n'
+                '어디에: 네이버클라우드 (대한민국)\n'
+                '언제까지: 끄거나 탈퇴할 때까지 — 끄면 바로 지워요\n\n'
+                '체성분 같은 건강 정보가 들어 있어 따로 동의를 받아요. 동의하지 않아도 앱은 그대로 쓸 수 있어요. 관리자는 기록 내용을 보지 않고 개수만 봐요.',
+        style: F.inter(size: 12, color: C.textDim, h: 1.65),
+      ),
+      foot: (ctx, setS) => Column(children: [
+        GoldButton(on ? '끄고 서버 기록 지우기' : '동의하고 보관하기', upper: false, onTap: () {
+          Navigator.of(ctx).pop();
+          _s.setRecordsConsent(!on);
+        }),
+        GoldButton('취소', ghost: true, upper: false, margin: const EdgeInsets.only(top: 10), onTap: () => Navigator.of(ctx).pop()),
+      ]),
+    );
+  }
+
+  void _confirm(BuildContext context, String title, String text, String action, Future<void> Function() run) {
+    showGoldSheet<void>(
+      context,
+      title: title,
+      body: (ctx, setS) => Text(text, style: F.inter(size: 12, color: C.textDim, h: 1.65)),
+      foot: (ctx, setS) => Column(children: [
+        GoldButton(action, upper: false, onTap: () {
+          Navigator.of(ctx).pop();
+          run();
         }),
         GoldButton('취소', ghost: true, upper: false, margin: const EdgeInsets.only(top: 10), onTap: () => Navigator.of(ctx).pop()),
       ]),
