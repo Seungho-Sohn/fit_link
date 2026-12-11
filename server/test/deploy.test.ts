@@ -76,6 +76,20 @@ test('migrate 실행 — 성공 · 60초 넘으면 기록 확인 · 실패 이�
   assert.equal((await runMigrate(keys, 'gymvia', slow.fetchFn, async () => {})).ok, true);
   assert.match(slow.calls[2].url, /\/api\/v3\/activations\/b{32}\?platform=VPC$/);
 
+  const denied = fakeNcp([{ status: 403, body: { error: { errorCode: '210', message: 'Permission Denied' } } }]);
+  assert.deepEqual(await runMigrate(keys, 'gymvia', denied.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 403 210 Permission Denied' });
+  const need = fakeNcp([{ status: 403, body: { error: { errorCode: 'Forbidden', message: 'no permission', detail: 'Change/invokeAction' } } }]);
+  assert.deepEqual(await runMigrate(keys, 'gymvia', need.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 403 Forbidden no permission Change/invokeAction' });
+  const lost = fakeNcp([
+    { status: 404, body: { error: { errorCode: 'ActionNotFound', message: 'The action does not exist.' } } },
+    { status: 200, body: { actions: [{ packageName: 'gymvia', name: 'migrate' }, { packageName: 'gymvia', name: 'api' }] } },
+    { status: 400, body: { error: { errorCode: 'InvalidParameter' } } },
+  ]);
+  assert.deepEqual(await runMigrate(keys, 'default', lost.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 404 ActionNotFound The action does not exist. · 찾은 곳: gymvia/migrate (VPC) — NCP_FUNCTIONS_PACKAGE를 이 패키지로' });
+  assert.match(lost.calls[1].url, /\/api\/v3\/packages\/-\/actions\?platform=VPC&pageSize=100$/);
+  const html = fakeNcp([{ status: 403, body: '<html>\n  Forbidden\n</html>' }]);
+  assert.deepEqual(await runMigrate(keys, 'gymvia', html.fetchFn, async () => {}), { ok: false, detail: '실행 요청 실패 403 <html> Forbidden </html>' });
+
   const bad = fakeNcp([{ status: 200, body: { activation: { status: 'SUCCEEDED', result: { ok: false, error: 'password' } } } }]);
   assert.deepEqual(await runMigrate(keys, 'gymvia', bad.fetchFn, async () => {}), { ok: false, detail: 'migrate 실패: password' });
   const crashed = fakeNcp([{ status: 200, body: { activation: { status: 'FAILED', failureTypeCode: 'DEVELOPER' } } }]);

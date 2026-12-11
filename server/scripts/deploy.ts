@@ -26,6 +26,16 @@ export function actionZip(action: string, dist = join(root, 'dist')): Buffer {
 
 const errorCode = (body: any): string => body?.error?.errorCode ?? body?.errorCode ?? body?.error?.code ?? '';
 
+/** 실패 이유 — 오류 코드와 메시지, 형식을 모르면 응답 앞부분 (NCP 응답에는 키가 들어 있지 않음) */
+export function errorDetail(body: any): string {
+  const code = errorCode(body);
+  const msg = body?.error?.message ?? body?.message ?? '';
+  const more = body?.error?.detail ?? body?.error?.details ?? body?.detail ?? body?.details ?? ''; // 403이면 빠진 권한 이름
+  const extra = typeof more === 'string' ? more : JSON.stringify(more);
+  const text = code || msg || extra ? [code, msg, extra].filter(Boolean).join(' ') : typeof body === 'string' ? body : JSON.stringify(body ?? '');
+  return String(text).replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
 export async function updateCode(keys: NcpKeys, pkg: string, action: string, code: Buffer, fetchFn?: Fetch): Promise<CodeResult> {
   const type = actionTypes[action];
   if (!type) return { action, outcome: 'failed', detail: '모르는 액션' };
@@ -34,7 +44,25 @@ export async function updateCode(keys: NcpKeys, pkg: string, action: string, cod
   if (r.status === 200) return { action, outcome: 'updated' };
   const code409 = errorCode(r.body);
   if (r.status === 409 && code409 !== 'ConcurrentAccess') return { action, outcome: 'encrypted', detail: code409 || 'Conflict' };
-  return { action, outcome: 'failed', detail: `${r.status} ${code409}`.trim() };
+  return { action, outcome: 'failed', detail: `${r.status} ${errorDetail(r.body)}`.trim() };
+}
+
+/** 액션이 없다고 할 때 — 모든 패키지(-)에서 같은 이름을 찾아 "패키지/이름 (플랫폼)"으로 알려 줌 */
+export async function whereIs(keys: NcpKeys, name: string, fetchFn?: Fetch): Promise<string> {
+  const found: string[] = [];
+  const names: string[] = [];
+  for (const platform of ['VPC', 'CLASSIC']) {
+    const r = await ncpRequest(keys, 'GET', host, `/api/v3/packages/-/actions?platform=${platform}&pageSize=100`, undefined, fetchFn);
+    if (r.status !== 200) continue;
+    const list: any[] = (r.body?.actions ?? r.body?.content ?? r.body?.actionList ?? (Array.isArray(r.body) ? r.body : [])) as any[];
+    for (const a of list) {
+      const label = `${a?.packageName ?? '?'}/${a?.name ?? a?.actionName ?? '?'} (${platform})`;
+      names.push(label);
+      if ((a?.name ?? a?.actionName) === name) found.push(label);
+    }
+  }
+  if (found.length) return `찾은 곳: ${found.join(', ')} — NCP_FUNCTIONS_PACKAGE를 이 패키지로`;
+  return names.length ? `'${name}' 없음. 있는 액션: ${names.slice(0, 20).join(', ')}` : '액션 목록을 못 읽음';
 }
 
 export type MigrateCheck = { ok: boolean; detail: string };
@@ -42,7 +70,8 @@ export type MigrateCheck = { ok: boolean; detail: string };
 /** migrate 액션 실행 → 결과 {ok:true, applied, version} 확인 (60초 넘게 걸리면 실행 기록을 10초마다 확인) */
 export async function runMigrate(keys: NcpKeys, pkg: string, fetchFn?: Fetch, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<MigrateCheck> {
   const r = await ncpRequest(keys, 'POST', host, `/api/v3/packages/${encodeURIComponent(pkg)}/actions/migrate/invoke?platform=VPC`, { parameters: {} }, fetchFn);
-  if (r.status !== 200) return { ok: false, detail: `실행 요청 실패 ${r.status} ${errorCode(r.body)}`.trim() };
+  if (r.status === 404) return { ok: false, detail: `실행 요청 실패 404 ${errorDetail(r.body)} · ${await whereIs(keys, 'migrate', fetchFn)}` };
+  if (r.status !== 200) return { ok: false, detail: `실행 요청 실패 ${r.status} ${errorDetail(r.body)}`.trim() };
   let act = r.body?.activation;
   for (let i = 0; act?.status === 'RUNNING' && i < 18; i++) {
     await wait(10_000);
