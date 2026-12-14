@@ -35,6 +35,16 @@ export type DbErrorReason = 'timeout' | 'refused' | 'dns' | 'password' | 'access
 export const errorCode = (e: unknown): string =>
   typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
 
+/** 응답에 넣는 짧은 원인 표시 — 'password', 'other:42P01'(PostgreSQL 오류 코드), 'other:TypeError'처럼. 접속 정보·오류 원문은 넣지 않는다. */
+export function errorTag(e: unknown): string {
+  const reason = dbErrorReason(e);
+  if (reason !== 'other') return reason;
+  const code = errorCode(e);
+  if (/^[0-9A-Z]{5}$/.test(code)) return `other:${code}`;
+  const name = e instanceof Error ? e.name : typeof e;
+  return `other:${/^[A-Za-z]{1,40}$/.test(name) ? name : 'unknown'}`;
+}
+
 export function dbErrorReason(e: unknown): DbErrorReason {
   const code = errorCode(e);
   const msg = e instanceof Error ? e.message.toLowerCase() : '';
