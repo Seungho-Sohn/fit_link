@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { defaultAiSettings } from '../src/ai.ts';
 import assert from 'node:assert/strict';
 import { runApi } from '../src/api-action.ts';
 import { handle, tokenDays, type Deps } from '../src/app-api.ts';
@@ -188,7 +189,7 @@ test('앱 설정 — 설정값과 지금 보이는 공지만 (토큰 없이)', a
     `);
     const r = await call('get', '/app-config');
     assert.equal(r.status, 200);
-    assert.deepEqual(r.body.config, { features: { ncpReports: false }, minAppVersion: '2.15.0' });
+    assert.deepEqual(r.body.config, { ai: defaultAiSettings, features: { ncpReports: false }, minAppVersion: '2.15.0' }); // ai: 004_ai.sql의 처음 값
     assert.deepEqual(r.body.notices.map((n: { title: string }) => n.title), ['지금 공지']);
   } finally {
     await db.close();

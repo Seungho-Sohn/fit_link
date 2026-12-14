@@ -6,6 +6,7 @@ import { findIn, HttpError, json, run, type Found, type Handler as H, type Http,
 import { auth, issue, type Deps } from './app-auth.ts';
 import { deviceHash } from './jwt.ts';
 import { memberRoutes } from './member-api.ts';
+import { aiRoutes } from './ai-api.ts';
 
 const devicePattern = /^[A-Za-z0-9_-]{16,128}$/;
 
@@ -98,6 +99,7 @@ const appConfig: Handler = async (_req, _vars, deps) => {
 // 긴 경로를 먼저 (끝부분으로 맞추므로 '/gear-reports/mine'이 '/gear-reports'보다 먼저)
 export const routes: Route<Deps>[] = [
   ...memberRoutes,
+  ...aiRoutes,
   { method: 'post', path: '/auth/anonymous', handler: anonymous },
   { method: 'put', path: '/gear-reports/:gym/:gear', handler: putReport },
   { method: 'delete', path: '/gear-reports/mine', handler: deleteMine },
