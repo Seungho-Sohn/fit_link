@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../data/body.dart';
 import '../data/workout.dart';
+import '../services/ai_service.dart';
+import '../services/photo_picker.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -123,14 +125,39 @@ class InbodyScreen extends StatelessWidget {
       );
 }
 
+/// 결과지 사진 — 글자가 읽히는 크기면 충분 (서버 한도 약 730KB 안으로)
+Future<PickedPhoto?> _pickSheet(BuildContext context) => pickPhoto(context, maxEdge: 1280);
+
 /// 측정값 입력·고치기 시트. [day]가 있으면 그 날 기록을 고친다.
-void editBody(BuildContext context, {String? day}) {
+/// AI가 켜져 있으면 '결과지 사진으로 채우기' — 읽은 숫자를 칸에 넣기만 하고, 저장은 회원이 확인한 뒤에 (N6, F-INB-1).
+void editBody(BuildContext context, {String? day, PhotoPick pick = _pickSheet}) {
   final today = dayKey(_s.now());
   var on = day ?? today;
   final old = _s.bodyLog[on];
   String t(double? v) => v == null ? '' : kgLabel(v);
   final w = TextEditingController(text: t(old?.weight)), m = TextEditingController(text: t(old?.muscle)), f = TextEditingController(text: t(old?.fatPct));
-  String? error;
+  String? error, note;
+  var reading = false;
+
+  Future<void> readSheet(BuildContext ctx, StateSetter setS) async {
+    final p = await pick(ctx);
+    if (p == null) return;
+    setS(() {
+      reading = true;
+      error = note = null;
+    });
+    try {
+      final r = await _s.ai.inbody(p.bytes, p.mediaType);
+      final found = [r.weight, r.muscle, r.fatPct].where((v) => v != null).length;
+      if (r.weight != null) w.text = t(r.weight);
+      if (r.muscle != null) m.text = t(r.muscle);
+      if (r.fatPct != null) f.text = t(r.fatPct);
+      note = found == 0 ? '숫자를 찾지 못했어요. 결과지 윗부분이 잘 보이게 다시 찍거나 직접 적어 주세요' : '결과지에서 $found개를 읽었어요. 맞는지 확인하고 저장해 주세요';
+    } on AiException catch (e) {
+      note = e.message;
+    }
+    if (ctx.mounted) setS(() => reading = false);
+  }
 
   Widget field(String label, String unit, TextEditingController c, StateSetter setS, {String? hint}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
@@ -195,6 +222,11 @@ void editBody(BuildContext context, {String? day}) {
               child: Text('날짜 바꾸기', style: F.inter(size: 11, color: C.goldBright)),
             ),
           ]),
+          const SizedBox(height: 12),
+        ],
+        if (_s.ai.ready && _s.serverConfig.aiOn('inbody')) ...[
+          LineButton(reading ? '결과지를 읽고 있어요…' : '📷 결과지 사진으로 채우기', expand: true, onTap: reading ? null : () => readSheet(ctx, setS)),
+          if (note != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(note!, style: F.inter(size: 10.5, color: C.textDim, h: 1.5))),
           const SizedBox(height: 12),
         ],
         field('체중', 'kg', w, setS, hint: '꼭 적어 주세요'),

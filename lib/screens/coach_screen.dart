@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../data/body.dart';
+import '../data/coach_context.dart';
 import '../data/coach_match.dart';
 import '../data/gym_pick.dart';
 import '../data/mock_data.dart';
 import '../data/workout_stats.dart';
+import '../services/ai_service.dart';
 import '../services/location.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -51,6 +53,7 @@ class _CoachScreenState extends State<CoachScreen> {
   final input = TextEditingController();
   final scroll = ScrollController();
   MyLocation loc = (pos: gangnamStation, real: false);
+  bool thinking = false; // AI 답을 기다리는 중
 
   @override
   void initState() {
@@ -105,17 +108,45 @@ class _CoachScreenState extends State<CoachScreen> {
         real: loc.real,
       );
 
-  void send() {
+  bool get _aiOn => _s.ai.ready && _s.serverConfig.aiOn('coach');
+
+  Future<void> send() async {
     final v = input.text.trim();
-    if (v.isEmpty) return;
+    if (v.isEmpty || thinking) return;
+    if (v.length > 500) return _s.toast('질문은 500자까지 쓸 수 있어요');
     input.clear();
     add('me', v);
+    if (_aiOn) {
+      setState(() => thinking = true);
+      _toBottom();
+      try {
+        final ctx = _s.aiRecords
+            ? coachContext(log: _s.workoutLog, now: _s.now(), goal: _s.goal, freq: _s.freq, interest: _s.interest, body: _s.latestBody)
+            : const <String, Object>{};
+        final r = await _s.ai.coach(v, ctx);
+        if (!mounted) return;
+        setState(() => thinking = false);
+        add('bot', r.answer);
+        if (r.remaining <= 2) _s.toast(r.remaining == 0 ? '오늘 AI 질문을 모두 썼어요 · 내일 다시 쓸 수 있어요' : '오늘 AI 질문이 ${r.remaining}번 남았어요');
+        return;
+      } on AiException catch (e) {
+        if (!mounted) return;
+        setState(() => thinking = false);
+        if (e.limitReached || e.code == 'ai-busy') _s.toast(e.message);
+        debugPrint('AI 코치 답을 받지 못해 기본 답으로: ${e.code}');
+      }
+    }
+    _ruleReply(v);
+  }
+
+  /// AI를 쓸 수 없을 때 — 핵심 단어 규칙 답 (data/coach_match.dart)
+  void _ruleReply(String v) {
     if (coachMatch(v) case final k?) {
       _reply(k);
       return;
     }
     Future.delayed(const Duration(milliseconds: 400),
-        () => add('bot', '좋은 질문이에요! 실제 앱에서는 회원님의 운동 기록·눈바디·근육 밸런스를 분석해 맞춤 답변을 드려요. 아래 추천 질문도 눌러보세요 👇'));
+        () => add('bot', '지금은 AI 답변을 받을 수 없어서 정해진 답만 드릴 수 있어요. 아래 추천 질문을 눌러 보세요 👇'));
   }
 
   @override
@@ -150,8 +181,8 @@ class _CoachScreenState extends State<CoachScreen> {
         child: ListView.builder(
           controller: scroll,
           padding: const EdgeInsets.all(18),
-          itemCount: _coachLog.length,
-          itemBuilder: (_, i) => _bubble(_coachLog[i]),
+          itemCount: _coachLog.length + (thinking ? 1 : 0),
+          itemBuilder: (_, i) => i < _coachLog.length ? _bubble(_coachLog[i]) : _thinkingRow(),
         ),
       ),
       Container(
@@ -167,6 +198,21 @@ class _CoachScreenState extends State<CoachScreen> {
           ]),
         ),
       ),
+      if (_aiOn)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+          child: Row(children: [
+            Expanded(child: Text('AI 답변은 일반 정보예요 · 몸 상태는 전문가와 상의하세요', style: F.inter(size: 9.5, color: C.textFaint))),
+            TapArea(
+              label: '내 기록 요약 함께 보내기',
+              selected: _s.aiRecords,
+              minSize: 36,
+              alignment: Alignment.centerRight,
+              onTap: () => setState(() => _s.setAiRecords(!_s.aiRecords)),
+              child: Text(_s.aiRecords ? '내 기록 참고 ✓' : '내 기록 참고 안 함', style: F.inter(size: 10, color: _s.aiRecords ? C.goldBright : C.textDim)),
+            ),
+          ]),
+        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
         child: Row(children: [
@@ -186,9 +232,14 @@ class _CoachScreenState extends State<CoachScreen> {
             ),
           ),
           const SizedBox(width: 9),
-          GestureDetector(
-            onTap: send,
-            child: Container(width: 42, height: 42, alignment: Alignment.center, decoration: const BoxDecoration(gradient: goldGradient), child: Text('↑', style: F.inter(size: 16, color: C.ink))),
+          Semantics(
+            button: true,
+            label: '질문 보내기',
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: send,
+              child: Container(width: 42, height: 42, alignment: Alignment.center, decoration: const BoxDecoration(gradient: goldGradient), child: Text('↑', style: F.inter(size: 16, color: C.ink))),
+            ),
           ),
         ]),
       ),
@@ -223,6 +274,16 @@ class _CoachScreenState extends State<CoachScreen> {
       ),
     );
   }
+
+  Widget _thinkingRow() => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(color: C.panel, border: Border.all(color: C.hairlineSoft)),
+          child: Text('AI 코치가 답을 쓰고 있어요…', style: F.inter(size: 11.5, color: C.textDim)),
+        ),
+      );
 
   Widget _report() {
     Widget rg(String l, String v, String u) => Box(

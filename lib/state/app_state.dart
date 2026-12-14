@@ -10,6 +10,7 @@ import '../data/reminders.dart';
 import '../data/equipment.dart';
 import '../data/record_sync.dart';
 import '../services/gear_cloud.dart';
+import '../services/ai_service.dart';
 import '../services/gear_cloud_ncp.dart' show GymviaApi, GymviaApiException;
 import '../services/kakao_auth.dart';
 import '../data/mock_data.dart';
@@ -642,6 +643,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// AI (N6) — 서버에 연결되면 ServerAi. 실패하면 화면이 규칙 답·직접 입력으로 돌아간다.
+  AiService ai = const NoAi();
+
+  /// AI 코치에게 '내 기록' 요약(숫자만)을 함께 보낼지 — 코치 화면에서 끌 수 있다
+  bool aiRecords = true;
+
+  void setAiRecords(bool on) {
+    aiRecords = on;
+    notifyListeners();
+  }
+
   /// 워치 연동 (F-HOME-19): Health Connect 연결을 켰는지. 읽은 기록은 저장하지 않는다.
   bool healthLinked = false;
 
@@ -733,6 +745,7 @@ class AppState extends ChangeNotifier {
   /// 서버 연결 후 (main._connectCloud). 회원이면 동의 상태를 받고, 동의했으면 동기화한다.
   Future<void> attachApi(GymviaApi api) async {
     _api = api;
+    ai = ServerAi(api);
     api.onMemberLost = () {
       _clearMember();
       toast('로그인이 끝났어요. 기록을 서버에 보관하려면 다시 로그인해 주세요');
@@ -963,6 +976,7 @@ class AppState extends ChangeNotifier {
         'bodyPhotos': bodyPhotos,
         'reminders': reminders.toJson(),
         'healthLinked': healthLinked,
+        if (!aiRecords) 'aiRecords': false,
         if (_catalogJson != null) 'catalog': _catalogJson,
         if (dismissedNotices.isNotEmpty) 'dismissedNotices': dismissedNotices.toList(),
         if (member)
@@ -1194,6 +1208,7 @@ class AppState extends ChangeNotifier {
       ..addAll(photos);
     reminders = savedReminders;
     healthLinked = j['healthLinked'] == true; // 2.12.0 이하 저장본에는 없다
+    aiRecords = j['aiRecords'] != false; // 2.15.0 이하 저장본에는 없다 (켜짐)
     member = accMember;
     recordsConsent = accMember && acc['recordsConsent'] == true;
     syncSince = accMember && acc['syncSince'] is String ? acc['syncSince'] as String : null;

@@ -14,10 +14,17 @@ class AppNotice {
   const AppNotice(this.id, this.title, this.body);
 }
 
+/// AI 기능 설정 (서버 app_config의 ai, N6) — 켜짐과 사람별 하루 횟수. 모르면 켜진 것으로 보고 서버가 판단한다.
+typedef AiFeatureConfig = ({bool on, int perUser});
+
 class ServerConfig {
   final String? minAppVersion;
   final List<AppNotice> notices;
-  const ServerConfig({this.minAppVersion, this.notices = const []});
+  final Map<String, AiFeatureConfig> ai; // coach · inbody · gear
+  const ServerConfig({this.minAppVersion, this.notices = const [], this.ai = const {}});
+
+  /// 서버가 이 AI 기능을 끄지 않았는지 (설정을 못 받았으면 true — 서버가 'ai-off'로 답함)
+  bool aiOn(String feature) => ai[feature]?.on ?? true;
 
   static const none = ServerConfig();
 
@@ -27,6 +34,11 @@ class ServerConfig {
     final min = config['minAppVersion'];
     return ServerConfig(
       minAppVersion: min is String && parseVersion(min) != null ? min : null,
+      ai: {
+        if (config['ai'] case final Map ai)
+          for (final e in ai.entries)
+            if (e case MapEntry(key: final String k, value: {'on': final bool on, 'perUser': final int perUser})) k: (on: on, perUser: perUser),
+      },
       notices: [
         for (final n in j['notices'] as List? ?? const [])
           if (n case {'id': final int id, 'title': final String title, 'body': final String body}) AppNotice(id, title, body),
