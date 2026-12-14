@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { defaultAiSettings } from '../src/ai.ts';
 import assert from 'node:assert/strict';
 import { handleAdmin, lockMinutes, sessionHours, type AdminDeps } from '../src/admin-api.ts';
 import { runAdmin } from '../src/admin-action.ts';
@@ -261,6 +262,7 @@ test('제보 정리 · 공지 · 앱 설정 · 감사 기록', async () => {
     assert.equal((await call('put', '/admin/config/features', { token: t, body: { value: { ncpReports: true } } })).status, 200);
     assert.equal((await call('put', '/admin/config/1bad', { token: t, body: { value: 1 } })).body.code, 'invalid-argument');
     assert.deepEqual((await call('get', '/admin/config', { token: t })).body.config.map((c: { key: string; value: unknown }) => [c.key, c.value]), [
+      ['ai', defaultAiSettings], // 004_ai.sql의 처음 값
       ['features', { ncpReports: true }],
       ['minAppVersion', '2.15.0'],
     ]);

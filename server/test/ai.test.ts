@@ -1,0 +1,230 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { handleAdmin, type AdminDeps } from '../src/admin-api.ts';
+import { defaultAiSettings, kstDay, parseAiSettings, parseGear, parseInbody, type AiEnv } from '../src/ai.ts';
+import { readAiEnv, runApi } from '../src/api-action.ts';
+import { handle, type Deps } from '../src/app-api.ts';
+import type { Req } from '../src/http.ts';
+import { signJwt } from '../src/jwt.ts';
+import { migrate } from '../src/migrate.ts';
+import { migrationFiles } from '../src/migrations.gen.ts';
+import { freshDb } from './support/db.ts';
+
+const secret = 'test-secret-0123456789-abcdefghijklmnop';
+const adminSecret = 'admin-secret-0123456789-abcdefghijklmn';
+const t0 = new Date('2026-12-14T03:00:00Z'); // 한국 12:00
+const image = 'A'.repeat(400);
+
+const words = (s: string) => s.split(/\s+/).filter(Boolean).map((text) => ({ text, lineBreak: false }));
+
+test('인바디 결과지 글자 → 체중·골격근량·체지방률 (표준 범위·체중조절은 건너뜀)', () => {
+  const sheet = words(`InBody 체성분분석 체중 (kg) 72.3 (55.0~74.4) 골격근량 (kg) 33.1 ( 27.0~33.0 ) 체지방량 15.2
+    체지방률 (%) 21.0 (10.0~20.0) 체중조절 목표체중 68.0 체중조절 -4.3`);
+  assert.deepEqual(parseInbody(sheet), { weight: 72.3, muscle: 33.1, fatPct: 21 });
+  assert.deepEqual(parseInbody(words('Weight 80.5kg SMM 35.2kg PBF 18.4%')), { weight: 80.5, muscle: 35.2, fatPct: 18.4 });
+  assert.deepEqual(parseInbody(words('체중72.3 골격근량 없음')), { weight: 72.3, muscle: null, fatPct: null });
+  assert.deepEqual(parseInbody(words('체중 999 체지방률 1')), { weight: null, muscle: null, fatPct: null }); // 말이 안 되는 값
+  assert.deepEqual(parseInbody([]), { weight: null, muscle: null, fatPct: null });
+});
+
+test('기구 답 해석 — 목록에 있는 ID만, 중복 없이 최대 3개', () => {
+  const known = new Set(['a', 'b', 'c', 'd']);
+  assert.deepEqual(parseGear('결과: {"candidates":[{"id":"a","confidence":0.9},{"id":"x","confidence":0.8},{"id":"a"},{"id":"b","confidence":7},{"id":"c"},{"id":"d"}]}', known), [
+    { id: 'a', confidence: 0.9 },
+    { id: 'b', confidence: 1 },
+    { id: 'c', confidence: 0 },
+  ]);
+  assert.deepEqual(parseGear('모르겠어요', known), []);
+  assert.deepEqual(parseGear('{"candidates": "a"}', known), []);
+});
+
+test('AI 설정 — 빠지거나 이상한 값은 처음 값, 한국 날짜', () => {
+  assert.deepEqual(parseAiSettings(undefined), defaultAiSettings);
+  const s = parseAiSettings({ coach: { on: false, perUser: 2 }, gear: { perUser: -1, dailyCap: 'x' } });
+  assert.deepEqual(s.coach, { on: false, perUser: 2, dailyCap: 1000 });
+  assert.deepEqual(s.gear, defaultAiSettings.gear);
+  assert.equal(kstDay(new Date('2026-12-14T14:59:00Z')), '2026-12-14');
+  assert.equal(kstDay(new Date('2026-12-14T15:00:00Z')), '2026-12-15');
+  assert.equal(readAiEnv({ DB_HOST: 'x' }), undefined);
+  assert.equal(readAiEnv({ CLOVA_API_KEY: ' k ' })?.apiKey, 'k');
+});
+
+/** 가짜 CLOVA Studio · OCR — 보낸 요청을 기록 */
+function fakeAi(reply: { chat?: unknown; ocr?: unknown; status?: number; throws?: boolean } = {}) {
+  const sent: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+  const fetcher = (async (url: string, init: RequestInit) => {
+    sent.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+    if (reply.throws) throw new TypeError('fetch failed');
+    const body = url.includes('ocr') ? reply.ocr : reply.chat;
+    return new Response(JSON.stringify(body), { status: reply.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+  }) as unknown as typeof fetch;
+  const env: AiEnv = { chatUrl: 'https://gw.example/clova/dev/chat', apiKey: 'nv-test-key', ocrUrl: 'https://gw.example/custom/v1/1/ocr/general', ocrSecret: 'ocr-secret', fetch: fetcher };
+  return { env, sent };
+}
+
+const chatOk = (content: string) => ({ status: { code: '20000', message: 'OK' }, result: { message: { role: 'assistant', content }, usage: { promptTokens: 120, completionTokens: 30, totalTokens: 150 } } });
+
+async function setup(ai?: AiEnv) {
+  const db = await freshDb();
+  await migrate(db.sql, migrationFiles);
+  await db.sql.exec(`
+    INSERT INTO gear_catalog VALUES ('hs-pl-pulldown', 'Hammer Strength', 'Plate-Loaded', '프론트 풀다운', 'Front Pulldown', '랫풀다운', '플레이트 로디드', '광배근');
+    INSERT INTO gear_catalog VALUES ('lf-ins-pulldown', 'Life Fitness', 'Insignia', '풀다운', 'Pulldown', '랫풀다운', '셀렉터라이즈드', '광배근');
+    INSERT INTO admins (id, email, password_hash, role, password_changed_at) VALUES ('00000000-0000-4000-8000-000000000002', 'view@gymvia.kr', 'x', 'view', '2026-01-01');
+  `);
+  let clock = t0;
+  const deps: Deps = { sql: db.sql, secret, now: () => clock, ai };
+  const req = (method: string, path: string, body: object = {}, token?: string): Req => ({
+    method, path, query: {}, headers: token ? { authorization: `Bearer ${token}` } : {}, body: body as Record<string, unknown>,
+  });
+  const call = async (method: string, path: string, body: object = {}, token?: string) => {
+    const r = await handle(req(method, path, body, token), deps);
+    return { status: r.statusCode, body: JSON.parse(r.body) };
+  };
+  const anon = async (deviceId: string) => (await call('post', '/auth/anonymous', { deviceId })).body.token as string;
+  const admin = async (path: string) => {
+    const s = Math.floor(clock.getTime() / 1000);
+    const token = signJwt({ kind: 'admin', stage: 'session', sub: '00000000-0000-4000-8000-000000000002', iat: s, exp: s + 3600 }, adminSecret);
+    const adeps: AdminDeps = { sql: db.sql, secret: adminSecret, now: () => clock };
+    const r = await handleAdmin(req('get', path, {}, token), adeps);
+    return { status: r.statusCode, body: JSON.parse(r.body) };
+  };
+  const setConfig = (v: object) => db.sql.query(`UPDATE app_config SET value = $1::jsonb WHERE key = 'ai'`, [JSON.stringify(v)]);
+  const tick = (ms: number) => (clock = new Date(clock.getTime() + ms));
+  return { db, call, anon, admin, setConfig, tick };
+}
+
+test('AI 코치 — 기록 요약과 함께 보내고, 하루 5회 뒤 막힘, 한국 자정에 다시', async () => {
+  const { env, sent } = fakeAi({ chat: chatOk('  가볍게 하체부터 시작해 보세요.  ') });
+  const { db, call, anon, admin, tick } = await setup(env);
+  try {
+    const t = await anon('device-ai-coach-00000');
+    assert.equal((await call('post', '/ai/coach', { question: '오늘 뭐 할까요?' })).status, 401);
+    assert.equal((await call('post', '/ai/coach', { question: '' }, t)).body.code, 'invalid-argument');
+    assert.equal((await call('post', '/ai/coach', { question: 'x'.repeat(501) }, t)).body.code, 'invalid-argument');
+    assert.equal((await call('post', '/ai/coach', { question: '질문', context: { a: { nested: 1 } } }, t)).body.code, 'invalid-argument');
+
+    const r = await call('post', '/ai/coach', { question: '오늘 뭐 할까요?', context: { 이번주세트: 12, 연속주: 3, 최근체중: '72.3kg' } }, t);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body, { answer: '가볍게 하체부터 시작해 보세요.', remaining: 4 });
+    const s = sent[0];
+    assert.equal(s.url, env.chatUrl);
+    assert.equal(s.headers.Authorization, 'Bearer nv-test-key');
+    assert.equal(s.headers['x-ncp-apigw-api-key'], undefined);
+    const msgs = s.body.messages as { role: string; content: string }[];
+    assert.equal(msgs[0].role, 'system');
+    assert.match(msgs[0].content, /진단/);
+    assert.match(msgs[1].content, /- 이번주세트: 12[\s\S]*\[질문\]\n오늘 뭐 할까요\?/);
+
+    for (let i = 3; i >= 0; i--) assert.equal((await call('post', '/ai/coach', { question: 'q' }, t)).body.remaining, i);
+    const over = await call('post', '/ai/coach', { question: 'q' }, t);
+    assert.equal(over.status, 429);
+    assert.equal(over.body.code, 'ai-limit');
+    assert.equal(sent.length, 5); // 막힌 요청은 CLOVA로 안 감
+
+    tick(15 * 3600_000); // 한국 다음 날 03:00
+    assert.equal((await call('post', '/ai/coach', { question: 'q' }, t)).body.remaining, 4);
+
+    // 관리자: 횟수·토큰만 (질문 내용 없음)
+    const u = await admin('/admin/ai-usage');
+    assert.equal(u.status, 200);
+    assert.deepEqual(u.body.days.map((d: { day: string; feature: string; calls: number; promptTokens: number }) => [d.day, d.feature, d.calls, d.promptTokens]), [
+      ['2026-12-15', 'coach', 1, 120],
+      ['2026-12-14', 'coach', 5, 600],
+    ]);
+    assert.equal(JSON.stringify(u.body).includes('뭐 할까요'), false);
+    assert.equal((await admin('/admin/dashboard')).body.aiToday, 1);
+  } finally {
+    await db.close();
+  }
+});
+
+test('AI 실패 → 횟수 돌려줌·실패 기록 · 전체 상한 · 끄기 · 키 없음', async () => {
+  const down = fakeAi({ throws: true });
+  const { db, call, anon, admin, setConfig } = await setup(down.env);
+  try {
+    const t = await anon('device-ai-fail-000000');
+    const r = await call('post', '/ai/coach', { question: '질문' }, t);
+    assert.equal(r.status, 502);
+    assert.equal(r.body.code, 'ai-failed');
+    const { rows } = await db.sql.query<{ count: number }>('SELECT count FROM ai_usage');
+    assert.equal(rows[0].count, 0); // 돌려줌
+    assert.equal((await admin('/admin/ai-usage')).body.days[0].failures, 1);
+
+    await setConfig({ coach: { on: true, perUser: 5, dailyCap: 1 } }); // 시도 1회가 이미 있음
+    assert.equal((await call('post', '/ai/coach', { question: '질문' }, t)).body.code, 'ai-busy');
+    assert.equal((await db.sql.query<{ count: number }>('SELECT count FROM ai_usage')).rows[0].count, 0);
+
+    await setConfig({ coach: { on: false } });
+    assert.equal((await call('post', '/ai/coach', { question: '질문' }, t)).body.code, 'ai-off');
+    assert.equal((await call('post', '/ai/gear', { image, format: 'jpg' }, t)).body.code, 'ai-off'); // 기구는 처음에 꺼짐
+  } finally {
+    await db.close();
+  }
+
+  const none = await setup(undefined);
+  try {
+    const t = await none.anon('device-ai-none-000000');
+    assert.equal((await none.call('post', '/ai/coach', { question: '질문' }, t)).body.code, 'ai-not-ready');
+  } finally {
+    await none.db.close();
+  }
+
+  const badKey = fakeAi({ chat: { status: { code: '40100' } }, status: 401 });
+  const k = await setup(badKey.env);
+  try {
+    const t = await k.anon('device-ai-badkey-0000');
+    assert.equal((await k.call('post', '/ai/coach', { question: '질문' }, t)).body.code, 'ai-failed');
+  } finally {
+    await k.db.close();
+  }
+});
+
+test('인바디 결과지 — OCR로 보내 숫자만 돌려줌, 사진 검사', async () => {
+  const ocrReply = {
+    version: 'V2',
+    images: [{ inferResult: 'SUCCESS', fields: words('체중 72.3 (55.0~74.4) 골격근량 33.1 체지방률 21.0').map((f, i, a) => ({ inferText: f.text, lineBreak: i === a.length - 1 })) }],
+  };
+  const { env, sent } = fakeAi({ ocr: ocrReply });
+  const { db, call, anon } = await setup(env);
+  try {
+    const t = await anon('device-ai-inbody-0000');
+    assert.equal((await call('post', '/ai/inbody', { image, format: 'gif' }, t)).body.code, 'invalid-argument');
+    assert.equal((await call('post', '/ai/inbody', { image: '!!' + image, format: 'jpg' }, t)).body.code, 'invalid-argument');
+    assert.equal((await call('post', '/ai/inbody', { image: 'A'.repeat(1_000_004), format: 'jpg' }, t)).body.code, 'invalid-argument');
+    const r = await call('post', '/ai/inbody', { image, format: 'jpg' }, t);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body, { values: { weight: 72.3, muscle: 33.1, fatPct: 21 }, found: 3, remaining: 2 });
+    assert.equal(sent[0].headers['X-OCR-SECRET'], 'ocr-secret');
+    const img = (sent[0].body.images as { format: string; data: string }[])[0];
+    assert.deepEqual([img.format, img.data.length], ['jpg', 400]);
+  } finally {
+    await db.close();
+  }
+});
+
+test('기구 사진 — 켜면 HCX-005에 사진+목록, 목록에 있는 후보만', async () => {
+  const { env, sent } = fakeAi({ chat: chatOk('{"candidates":[{"id":"lf-ins-pulldown","confidence":0.8},{"id":"made-up","confidence":0.5}]}') });
+  const { db, call, anon, setConfig } = await setup({ ...env, gatewayKey: 'gw-key' });
+  try {
+    await setConfig({ gear: { on: true, perUser: 10, dailyCap: 500 } });
+    const t = await anon('device-ai-gear-000000');
+    const r = await call('post', '/ai/gear', { image, format: 'png' }, t);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body, { candidates: [{ id: 'lf-ins-pulldown', confidence: 0.8 }], remaining: 9 });
+    assert.equal(sent[0].headers['x-ncp-apigw-api-key'], 'gw-key');
+    const content = (sent[0].body.messages as { content: { type: string; dataUri?: { data: string }; text?: string }[] }[])[0].content;
+    assert.equal(content[0].dataUri?.data, image);
+    assert.match(content[1].text ?? '', /hs-pl-pulldown \| Hammer Strength \| 프론트 풀다운/);
+  } finally {
+    await db.close();
+  }
+});
+
+test('api 액션 — AI 설정값이 없어도 다른 주소는 그대로', async () => {
+  const r = await runApi({ __ow_method: 'post', __ow_path: '/', __ow_headers: { 'x-gymvia-path': '/ai/coach' } }, async () => {
+    throw new Error('DB까지 가면 안 됨');
+  });
+  assert.equal(r.statusCode, 500); // DB 설정이 없어서 — AI 설정은 필수가 아님
+  assert.equal(JSON.parse(r.body).code, 'not-configured');
+});

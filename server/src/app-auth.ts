@@ -1,12 +1,14 @@
 // 앱 토큰 확인·발급 — app-api(익명·제보)와 member-api(회원)가 함께 쓴다
 import { HttpError, type Req } from './http.ts';
 import { signToken, verifyToken, type TokenClaims } from './jwt.ts';
+import type { AiEnv } from './ai.ts';
 import type { Sql } from './sql.ts';
 
 export interface Deps {
   sql: Sql;
   secret: string; // JWT_SECRET
   now: () => Date;
+  ai?: AiEnv; // N6 — 없으면 AI 주소는 'ai-not-ready'
 }
 
 export const tokenDays = 30;

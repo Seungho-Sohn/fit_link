@@ -1,5 +1,7 @@
 // api 액션 (구축 계획서 4-14) — API Gateway의 앱용 경로가 모두 여기로 온다. 웹 액션.
 // 디폴트 파라미터(암호화, D-027): DB_HOST · DB_PORT · DB_NAME · DB_USER · DB_PASSWORD · JWT_SECRET
+// N6 AI (없으면 AI만 'ai-not-ready'): CLOVA_CHAT_URL · CLOVA_API_KEY · (CLOVA_GW_KEY) · OCR_URL · OCR_SECRET
+import type { AiEnv } from './ai.ts';
 import { handle, findRoute } from './app-api.ts';
 import { dbErrorReason, errorCode, readDbConfig, withPg, type DbConfig } from './db.ts';
 import { fail, json, parseRequest, withReceived, type Http } from './http.ts';
@@ -8,7 +10,22 @@ import type { Sql } from './sql.ts';
 
 export type Connect = <T>(config: DbConfig, work: (sql: Sql) => Promise<T>) => Promise<T>;
 
-export async function runApi(params: Record<string, unknown>, connect: Connect = withPg, now = () => new Date()): Promise<Http> {
+const str = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined);
+
+/** AI 설정값 → AiEnv (하나도 없으면 undefined) */
+export function readAiEnv(params: Record<string, unknown>, fetcher: typeof fetch = fetch): AiEnv | undefined {
+  const env: AiEnv = {
+    chatUrl: str(params.CLOVA_CHAT_URL),
+    apiKey: str(params.CLOVA_API_KEY),
+    gatewayKey: str(params.CLOVA_GW_KEY),
+    ocrUrl: str(params.OCR_URL),
+    ocrSecret: str(params.OCR_SECRET),
+    fetch: fetcher,
+  };
+  return env.chatUrl || env.apiKey || env.ocrUrl || env.ocrSecret ? env : undefined;
+}
+
+export async function runApi(params: Record<string, unknown>, connect: Connect = withPg, now = () => new Date(), fetcher: typeof fetch = fetch): Promise<Http> {
   const req = parseRequest(params);
   if (req.method === 'options') return json(200, {}); // CORS 사전 확인 (웹 데모)
   const found = findRoute(req);
@@ -22,7 +39,7 @@ export async function runApi(params: Record<string, unknown>, connect: Connect =
     return fail(500, 'not-configured', '서버 설정이 끝나지 않았어요.');
   }
   try {
-    return await connect(config, (sql) => handle(req, { sql, secret: secret as string, now }, found));
+    return await connect(config, (sql) => handle(req, { sql, secret: secret as string, now, ai: readAiEnv(params, fetcher) }, found));
   } catch (e) {
     const reason = dbErrorReason(e);
     console.error('api: error', req.method, found.route.path, reason, errorCode(e));

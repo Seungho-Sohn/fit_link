@@ -1,5 +1,6 @@
 // 관리자 API (구축 계획서 4-8 다 · 4-14 라·마) — 관리자 웹 v1이 쓴다. 모든 변경은 audit_logs에.
 // 로그인: 이메일·비밀번호 → (처음이면 OTP 등록) → OTP 6자리 → 8시간 토큰. 권한: view(보기) < ops(운영) < full(전체 + 관리자 계정).
+import { kstDay, parseAiSettings } from './ai.ts';
 import {
   base32,
   checkTotp,
@@ -249,11 +250,47 @@ const dashboard: Handler = async (req, _v, deps) => {
             (SELECT count(*) FROM gear_catalog)::int AS gear,
             (SELECT version FROM catalog_meta)::int AS "catalogVersion",
             (SELECT count(*) FROM users WHERE kind = 'member')::int AS members,
-            (SELECT count(*) FROM users WHERE records_consent_at IS NOT NULL)::int AS "recordsConsent"`,
-    [day, week],
+            (SELECT count(*) FROM users WHERE records_consent_at IS NOT NULL)::int AS "recordsConsent",
+            (SELECT coalesce(sum(calls), 0) FROM ai_daily WHERE day = $3::date)::int AS "aiToday"`,
+    [day, week, kstDay(deps.now())],
   );
   const { rows: miss } = await deps.sql.query<{ value: unknown }>("SELECT value FROM login_settings WHERE key = 'kakaoKeyMiss'");
   return json(200, { ...rows[0], kakaoKeyMiss: miss[0]?.value ?? null });
+};
+
+/* ---------- AI 사용량 (N6) — 횟수·토큰만 (질문·사진은 저장하지 않음) ---------- */
+
+const aiUsage: Handler = async (req, _v, deps) => {
+  await session(req, deps, 'view');
+  const today = kstDay(deps.now());
+  const from = kstDay(new Date(deps.now().getTime() - 13 * 86400_000));
+  const [cfg, days, users] = await Promise.all([
+    deps.sql.query<{ value: unknown }>("SELECT value FROM app_config WHERE key = 'ai'"),
+    deps.sql.query<{ day: string; feature: string; calls: number; failures: number; prompt_tokens: string | number; completion_tokens: string | number }>(
+      "SELECT to_char(day, 'YYYY-MM-DD') AS day, feature, calls, failures, prompt_tokens, completion_tokens FROM ai_daily WHERE day >= $1::date ORDER BY day DESC, feature",
+      [from],
+    ),
+    deps.sql.query<{ feature: string; n: number; full: number }>(
+      `SELECT u.feature, count(*)::int AS n,
+              count(*) FILTER (WHERE u.count >= coalesce((c.value -> u.feature ->> 'perUser')::int, 0))::int AS full
+         FROM ai_usage u LEFT JOIN app_config c ON c.key = 'ai'
+        WHERE u.day = $1::date GROUP BY u.feature ORDER BY u.feature`,
+      [today],
+    ),
+  ]);
+  return json(200, {
+    today,
+    settings: parseAiSettings(cfg.rows[0]?.value),
+    days: days.rows.map((r) => ({
+      day: r.day,
+      feature: r.feature,
+      calls: r.calls,
+      failures: r.failures,
+      promptTokens: Number(r.prompt_tokens),
+      completionTokens: Number(r.completion_tokens),
+    })),
+    usersToday: users.rows.map((r) => ({ feature: r.feature, users: r.n, reachedLimit: r.full })),
+  });
 };
 
 /* ---------- 기준 데이터 ---------- */
@@ -701,6 +738,7 @@ export const adminRoutes: Route<AdminDeps>[] = [
   { method: 'post', path: '/admin/password', handler: changePassword },
   { method: 'get', path: '/admin/me', handler: me },
   { method: 'get', path: '/admin/dashboard', handler: dashboard },
+  { method: 'get', path: '/admin/ai-usage', handler: aiUsage },
   { method: 'get', path: '/admin/catalog', handler: getCatalog },
   { method: 'get', path: '/admin/reports', handler: listReports },
   { method: 'get', path: '/admin/notices', handler: listNotices },
