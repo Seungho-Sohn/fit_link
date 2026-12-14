@@ -1,4 +1,4 @@
-// AI 코치(데모): 직접 입력한 질문도 추천 질문과 같은 답을 한다.
+// AI 코치: AI를 쓸 수 없을 때(서버 연결 전·실패) 직접 입력한 질문도 추천 질문과 같은 답을 한다. AI 답은 ai_test.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -73,13 +73,13 @@ void main() {
       await type(t, '지금 헬스장 가도 돼');
       expect(find.text('지금 헬스장 가도 돼'), findsOneWidget);
       expect(find.textContaining('스틸핏 강남점(290m'), findsOneWidget);
-      expect(find.textContaining('좋은 질문이에요'), findsNothing);
+      expect(find.textContaining('추천 질문을 눌러 보세요'), findsNothing);
     });
 
-    testWidgets('모르는 질문에는 데모 안내문', (t) async {
+    testWidgets('AI 없이 모르는 질문에는 추천 질문 안내', (t) async {
       await open(t);
       await type(t, '어깨가 아파');
-      expect(find.textContaining('좋은 질문이에요'), findsOneWidget);
+      expect(find.textContaining('추천 질문을 눌러 보세요'), findsOneWidget);
     });
   });
 }
