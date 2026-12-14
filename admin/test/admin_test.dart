@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymvia_admin/api.dart';
 import 'package:gymvia_admin/csv_import.dart';
+import 'package:gymvia_admin/screens/ai_usage.dart';
 import 'package:gymvia_admin/main.dart';
 import 'package:gymvia_admin/screens/import.dart';
 import 'package:gymvia_admin/screens/login_settings.dart';
@@ -204,6 +205,51 @@ void main() {
     expect(find.text('탈퇴 처리했어요'), findsOneWidget);
     final del = server.requests.firstWhere((r) => r.method == 'DELETE');
     expect((jsonDecode(del.body) as Json)['reason'], '본인 요청 (문의 12-12)');
+  });
+
+  testWidgets('AI 사용량 — 횟수·토큰만, 설정 저장 (ops 이상)', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = FakeServer({
+      'GET /admin/ai-usage': (r) => {
+        'today': '2026-12-14',
+        'settings': {
+          'coach': {'on': true, 'perUser': 5, 'dailyCap': 1000},
+          'inbody': {'on': true, 'perUser': 3, 'dailyCap': 300},
+          'gear': {'on': false, 'perUser': 10, 'dailyCap': 500},
+        },
+        'days': [
+          {'day': '2026-12-14', 'feature': 'coach', 'calls': 42, 'failures': 1, 'promptTokens': 51000, 'completionTokens': 9000},
+          {'day': '2026-12-13', 'feature': 'inbody', 'calls': 7, 'failures': 0, 'promptTokens': 0, 'completionTokens': 0},
+        ],
+        'usersToday': [
+          {'feature': 'coach', 'users': 12, 'reachedLimit': 3},
+        ],
+      },
+      'PUT /admin/config/ai': (r) => {'ok': true},
+    });
+    final session = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-1', const Admin('a1', 'ops@gymvia.kr', 'ops'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AiUsageScreen(session: session))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('오늘 42 / 1000회 (실패 1)'), findsOneWidget);
+    expect(find.textContaining('쓴 사람 12명 · 한도까지 쓴 사람 3명'), findsOneWidget);
+    expect(find.text('51000'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, '사람별 하루').first, '7');
+    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.pumpAndSettle();
+    final put = server.requests.firstWhere((r) => r.method == 'PUT');
+    expect((jsonDecode(put.body) as Json)['value'], {
+      'coach': {'on': true, 'perUser': 7, 'dailyCap': 1000},
+      'inbody': {'on': true, 'perUser': 3, 'dailyCap': 300},
+      'gear': {'on': false, 'perUser': 10, 'dailyCap': 500},
+    });
+
+    await tester.enterText(find.widgetWithText(TextField, '전체 하루 상한').first, '-1');
+    await tester.tap(find.widgetWithText(FilledButton, '저장'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('0~100000으로'), findsOneWidget);
   });
 
   testWidgets('로그인 설정 — 키 교체 알림, 앱 키·공개키 붙여 넣기', (tester) async {

@@ -12,6 +12,7 @@ import 'screens/dashboard.dart';
 import 'screens/import.dart';
 import 'screens/login.dart';
 import 'screens/login_settings.dart';
+import 'screens/ai_usage.dart';
 import 'screens/members.dart';
 import 'screens/notices.dart';
 import 'screens/reports.dart';
@@ -55,6 +56,7 @@ final _sections = <_Section>[
   _Section('CSV 가져오기', Icons.upload_file, (s) => ImportScreen(session: s), visible: (me) => me.canEdit),
   _Section('제보 검토', Icons.fact_check_outlined, (s) => ReportsScreen(session: s)),
   _Section('회원', Icons.people_outline, (s) => MembersScreen(session: s)),
+  _Section('AI 사용량', Icons.auto_awesome_outlined, (s) => AiUsageScreen(session: s)),
   _Section('공지', Icons.campaign_outlined, (s) => NoticesScreen(session: s)),
   _Section('앱 설정', Icons.tune, (s) => ConfigScreen(session: s)),
   _Section('로그인 설정', Icons.key_outlined, (s) => LoginSettingsScreen(session: s), visible: (me) => me.isFull),

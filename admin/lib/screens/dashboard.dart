@@ -17,6 +17,7 @@ class DashboardScreen extends StatelessWidget {
         ('사용자 (익명 포함)', d['users'], '앱을 한 번이라도 연 기기'),
         ('회원', d['members'], '카카오로 로그인'),
         ('기록 보관 동의', d['recordsConsent'], '서버에 기록을 두는 회원'),
+        ('오늘 AI 사용', d['aiToday'], '코치·결과지·기구 (한국 날짜)'),
         ('오늘 활성', d['active1d'], '최근 24시간'),
         ('7일 활성', d['active7d'], '최근 7일'),
         ('기구 제보', d['reports'], '전체'),
