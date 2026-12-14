@@ -228,3 +228,15 @@ test('api 액션 — AI 설정값이 없어도 다른 주소는 그대로', asyn
   assert.equal(r.statusCode, 500); // DB 설정이 없어서 — AI 설정은 필수가 아님
   assert.equal(JSON.parse(r.body).code, 'not-configured');
 });
+
+test('api 액션 — DB·처리 오류는 503 + 원인 코드만 (원문 없음)', async () => {
+  const params = { __ow_method: 'get', __ow_path: '/app-config', DB_HOST: 'h', DB_PORT: '5432', DB_NAME: 'd', DB_USER: 'u', DB_PASSWORD: 'p', JWT_SECRET: 'x'.repeat(40) };
+  const fail = (e: unknown) => runApi(params, async () => { throw e; });
+  const body = async (e: unknown) => JSON.parse((await fail(e)).body);
+  assert.deepEqual(await body(Object.assign(new Error('password authentication failed for user "secret-user"'), { code: '28P01' })), {
+    code: 'unavailable', message: '잠시 후 다시 시도해 주세요.', reason: 'password',
+  });
+  assert.equal((await body(Object.assign(new Error('relation "x" does not exist'), { code: '42P01' }))).reason, 'other:42P01');
+  assert.equal((await body(new TypeError('Cannot read properties of undefined'))).reason, 'other:TypeError');
+  assert.equal(JSON.stringify(await body(new Error('secret-host.example'))).includes('secret'), false);
+});

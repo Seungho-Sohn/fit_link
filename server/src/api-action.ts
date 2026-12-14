@@ -3,7 +3,7 @@
 // N6 AI (없으면 AI만 'ai-not-ready'): CLOVA_CHAT_URL · CLOVA_API_KEY · (CLOVA_GW_KEY) · OCR_URL · OCR_SECRET
 import type { AiEnv } from './ai.ts';
 import { handle, findRoute } from './app-api.ts';
-import { dbErrorReason, errorCode, readDbConfig, withPg, type DbConfig } from './db.ts';
+import { errorCode, errorTag, readDbConfig, withPg, type DbConfig } from './db.ts';
 import { fail, json, parseRequest, withReceived, type Http } from './http.ts';
 import { minSecretLength } from './jwt.ts';
 import type { Sql } from './sql.ts';
@@ -41,9 +41,10 @@ export async function runApi(params: Record<string, unknown>, connect: Connect =
   try {
     return await connect(config, (sql) => handle(req, { sql, secret: secret as string, now, ai: readAiEnv(params, fetcher) }, found));
   } catch (e) {
-    const reason = dbErrorReason(e);
+    const reason = errorTag(e);
     console.error('api: error', req.method, found.route.path, reason, errorCode(e));
-    return fail(503, 'unavailable', '잠시 후 다시 시도해 주세요.');
+    // 원인 코드만 함께 (콘솔에서 로그를 보기 어려워서 — 2026-12-14 장애 때 추가)
+    return json(503, { code: 'unavailable', message: '잠시 후 다시 시도해 주세요.', reason });
   }
 }
 
