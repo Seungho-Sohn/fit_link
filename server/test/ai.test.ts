@@ -25,9 +25,21 @@ test('인바디 결과지 글자 → 체중·골격근량·체지방률 (표준 
   // 실제 OCR(2026-12-15): 값과 범위가 붙어 읽힘 → 다음 칸 값을 가져오면 안 됨
   assert.deepEqual(parseInbody(words('체중 (kg) 72.3(55.0~74.4) 골격근량 (kg) 33.1(27.0~33.0) 체지방률 (%) 21.0(10.0~20.0)')), { weight: 72.3, muscle: 33.1, fatPct: 21 });
   assert.deepEqual(parseInbody(words('체중 (kg) 골격근량 33.1')), { weight: null, muscle: 33.1, fatPct: null }); // 체중 칸이 비면 옆 칸 값을 쓰지 않음
+  // OCR이 이름표·단위·값을 한 조각으로 읽는 경우
+  assert.deepEqual(parseInbody(words('체중(kg)72.3(55.0~74.4) 골격근량(kg)33.1 체지방률(%)21.0')), { weight: 72.3, muscle: 33.1, fatPct: 21 });
+  assert.deepEqual(parseInbody(words('체중(kg) 72.3kg(55.0~74.4) 골격근량 (kg) 33.1')), { weight: 72.3, muscle: 33.1, fatPct: null });
   assert.deepEqual(parseInbody(words('체중72.3 골격근량 없음')), { weight: 72.3, muscle: null, fatPct: null });
   assert.deepEqual(parseInbody(words('체중 999 체지방률 1')), { weight: null, muscle: null, fatPct: null }); // 말이 안 되는 값
   assert.deepEqual(parseInbody([]), { weight: null, muscle: null, fatPct: null });
+
+  // 실제 OCR(2026-12-15): 표를 열 순서로 읽음 — 이름표들이 먼저, 값들이 나중. 위치(같은 줄 오른쪽)로 찾는다.
+  const at = (text: string, x: number, y: number) => ({ text, lineBreak: false, box: { x1: x, x2: x + 80, y1: y, y2: y + 40 } });
+  const table = [
+    at('체성분', 30, 30), at('분석', 150, 30),
+    at('체중', 30, 120), at('(kg)', 120, 120), at('골격근량', 30, 210), at('(kg)', 190, 210), at('체지방률', 30, 300), at('(%)', 190, 300),
+    at('72.3', 400, 122), at('(55.0~74.4)', 560, 121), at('33.1', 400, 212), at('(27.0~33.0)', 560, 211), at('21.0', 400, 302),
+  ];
+  assert.deepEqual(parseInbody(table), { weight: 72.3, muscle: 33.1, fatPct: 21 });
 });
 
 test('기구 답 해석 — 목록에 있는 ID만, 중복 없이 최대 3개', () => {
@@ -186,7 +198,14 @@ test('AI 실패 → 횟수 돌려줌·실패 기록 · 전체 상한 · 끄기 �
 test('인바디 결과지 — OCR로 보내 숫자만 돌려줌, 사진 검사', async () => {
   const ocrReply = {
     version: 'V2',
-    images: [{ inferResult: 'SUCCESS', fields: words('체중 72.3 (55.0~74.4) 골격근량 33.1 체지방률 21.0').map((f, i, a) => ({ inferText: f.text, lineBreak: i === a.length - 1 })) }],
+    // 실제처럼 열 순서 + 위치(boundingPoly)
+    images: [{
+      inferResult: 'SUCCESS',
+      fields: [['체중', 30, 120], ['골격근량', 30, 210], ['체지방률', 30, 300], ['72.3', 400, 121], ['(55.0~74.4)', 560, 121], ['33.1', 400, 211], ['21.0', 400, 301]].map(([t, x, y]) => ({
+        inferText: t, lineBreak: false,
+        boundingPoly: { vertices: [{ x, y }, { x: (x as number) + 80, y }, { x: (x as number) + 80, y: (y as number) + 40 }, { x, y: (y as number) + 40 }] },
+      })),
+    }],
   };
   const { env, sent } = fakeAi({ ocr: ocrReply });
   const { db, call, anon } = await setup(env);

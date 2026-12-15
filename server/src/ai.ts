@@ -119,6 +119,15 @@ export async function chat(env: AiEnv, messages: ChatMessage[], opts: { maxToken
 export interface OcrField {
   text: string;
   lineBreak: boolean;
+  box?: { x1: number; x2: number; y1: number; y2: number }; // 글자 위치 (OCR V2 boundingPoly)
+}
+
+function boxOf(poly: unknown): OcrField['box'] {
+  const v = (poly as { vertices?: { x?: unknown; y?: unknown }[] })?.vertices;
+  if (!Array.isArray(v) || v.length === 0) return undefined;
+  const xs = v.map((p) => Number(p?.x)), ys = v.map((p) => Number(p?.y));
+  if (![...xs, ...ys].every(Number.isFinite)) return undefined;
+  return { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
 }
 
 export async function ocr(env: AiEnv, image: Image): Promise<OcrField[]> {
@@ -129,10 +138,12 @@ export async function ocr(env: AiEnv, image: Image): Promise<OcrField[]> {
     timestamp: Date.now(),
     lang: 'ko',
     images: [{ format: image.format, name: 'image', data: image.data }],
-  })) as { images?: { inferResult?: string; fields?: { inferText?: unknown; lineBreak?: unknown }[] }[] };
+  })) as { images?: { inferResult?: string; fields?: { inferText?: unknown; lineBreak?: unknown; boundingPoly?: unknown }[] }[] };
   const img = r?.images?.[0];
   if (img?.inferResult !== 'SUCCESS' || !Array.isArray(img.fields)) throw new AiError(`ocr-${String(img?.inferResult ?? 'unknown')}`);
-  return img.fields.filter((f) => typeof f.inferText === 'string').map((f) => ({ text: f.inferText as string, lineBreak: f.lineBreak === true }));
+  return img.fields
+    .filter((f) => typeof f.inferText === 'string')
+    .map((f) => ({ text: f.inferText as string, lineBreak: f.lineBreak === true, box: boxOf(f.boundingPoly) }));
 }
 
 /* ---------- 사진 입력 ---------- */
@@ -213,31 +224,42 @@ const targets: { key: keyof InbodyValues; label: RegExp; min: number; max: numbe
   { key: 'fatPct', label: /^(체지방률|percentbodyfat|pbf)/i, min: 2, max: 75 },
 ];
 
-/** 결과지 글자 조각들에서 체중·골격근량·체지방률을 찾는다 — 못 찾으면 null (앱은 미리 채우기만, 회원이 확인) */
+/** 같은 줄(세로로 절반 이상 겹침)에서 [label]보다 오른쪽에 있는 조각들, 왼쪽부터 */
+function sameRow(fields: OcrField[], label: OcrField): OcrField[] {
+  const a = label.box!;
+  return fields
+    .filter((f) => {
+      const b = f.box;
+      if (!b || f === label || b.x1 < a.x1) return false;
+      const overlap = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1);
+      return overlap >= 0.5 * Math.min(a.y2 - a.y1, b.y2 - b.y1);
+    })
+    .sort((p, q) => p.box!.x1 - q.box!.x1);
+}
+
+/** 결과지 글자 조각들에서 체중·골격근량·체지방률을 찾는다 — 못 찾으면 null (앱은 미리 채우기만, 회원이 확인)
+ *  OCR은 표를 '이름표들 먼저, 값들 나중'(열 순서)으로 읽기도 해서, 위치가 있으면 같은 줄 오른쪽에서 찾는다 (2026-12-15 실제 확인). */
 export function parseInbody(fields: OcrField[]): InbodyValues {
   const words = fields.map((f) => f.text.replace(/\s+/g, ''));
+  const bare = (x: string) => x.replace(/[()（）]/g, '');
+  const isLabel = (x: string) => targets.some((o) => o.label.test(bare(x)));
   const out: InbodyValues = { weight: null, muscle: null, fatPct: null };
   for (const t of targets) {
     for (let i = 0; i < words.length && out[t.key] === null; i++) {
       const w = words[i];
-      if (!t.label.test(w.replace(/[()（）]/g, '')) || skipLabel.test(w)) continue;
-      // 이름표 바로 뒤 몇 조각에서 첫 숫자 — 표준 범위('55.0~74.4')는 건너뜀, 다음 이름표가 나오면 멈춤
-      const inline = w.replace(t.label, '');
-      const look = [inline, ...words.slice(i + 1, i + 7)];
-      for (const [j, x] of look.entries()) {
-        if (j > 0 && targets.some((o) => o.label.test(x.replace(/[()（）]/g, '')))) break;
-        const glued = /^(\d{1,3}(?:\.\d{1,2})?)(?:kg|%)?\(/i.exec(x); // '72.3(55.0~74.4)'처럼 붙어 읽힌 경우
-        if (glued) {
-          const n = Number(glued[1]);
-          if (n >= t.min && n <= t.max) {
-            out[t.key] = n;
-            break;
-          }
-          continue;
-        }
-        if (/~|\d-\d/.test(x)) continue;
-        const m = /^\(?(\d{1,3}(?:\.\d{1,2})?)(kg|%)?\)?$/i.exec(x);
-        if (!m) continue;
+      if (!t.label.test(bare(w)) || skipLabel.test(w)) continue;
+      // 이름표 뒤 글자들을 이어 붙여 본다 (OCR은 '체중(kg)72.3(55.0~74.4)'처럼 붙여 읽기도, 따로 읽기도 함) — 다음 이름표에서 멈춤
+      const tail: string[] = [w.replace(/^[(（]/, '').replace(t.label, '')]; // 괄호는 남겨 둠 (지우면 '72.3(55.0'이 한 숫자로 붙음)
+      const next = fields[i].box ? sameRow(fields, fields[i]).map((f) => f.text.replace(/\s+/g, '')) : words.slice(i + 1);
+      for (const x of next.slice(0, 8)) {
+        if (isLabel(x)) break;
+        tail.push(x);
+      }
+      const text = tail
+        .join(' ')
+        .replace(/[(（]\s*(kg|%)\s*[)）]/gi, ' ') // 단위 표시
+        .replace(/[(（]?\d+(?:\.\d+)?\s*[~∼～-]\s*\d+(?:\.\d+)?[)）]?/g, ' '); // 표준 범위
+      for (const m of text.matchAll(/(?<![\d.])(\d{1,3}(?:\.\d{1,2})?)(?![\d.])/g)) {
         const n = Number(m[1]);
         if (n >= t.min && n <= t.max) {
           out[t.key] = n;
