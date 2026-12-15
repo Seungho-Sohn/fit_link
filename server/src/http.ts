@@ -26,15 +26,19 @@ export const json = (statusCode: number, body: unknown): Http => ({
 });
 
 /** 오류 응답: code(영문, 앱이 구분) + message(한국어, 사람이 읽음) — DB 주소·오류 원문은 넣지 않는다 */
-export const fail = (statusCode: number, code: string, message: string): Http => json(statusCode, { code, message });
+export const fail = (statusCode: number, code: string, message: string, reason?: string): Http =>
+  json(statusCode, reason ? { code, message, reason } : { code, message });
 
 export class HttpError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string, message: string) {
+  /** 원인 코드만 (원문·키 없음) — 예: AI 실패 'http-400:40063' */
+  readonly reason?: string;
+  constructor(status: number, code: string, message: string, reason?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -125,7 +129,7 @@ export async function run<D>(found: Found<D> | Http, req: Req, deps: D): Promise
   try {
     return await found.route.handler(req, found.vars, deps);
   } catch (e) {
-    if (e instanceof HttpError) return fail(e.status, e.code, e.message);
+    if (e instanceof HttpError) return fail(e.status, e.code, e.message, e.reason);
     throw e;
   }
 }

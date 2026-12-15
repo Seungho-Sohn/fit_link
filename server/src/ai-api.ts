@@ -63,7 +63,7 @@ async function metered<T extends object>(
     await deps.sql.query('UPDATE ai_daily SET failures = failures + 1 WHERE day = $1 AND feature = $2', [day, feature]);
     console.error('ai: failed', feature, e.reason); // 이유 코드만 (키·원문 없음)
     if (e.reason === 'not-configured') throw new HttpError(503, 'ai-not-ready', 'AI 기능을 준비하고 있어요.');
-    throw new HttpError(502, 'ai-failed', 'AI가 지금 답하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    throw new HttpError(502, 'ai-failed', 'AI가 지금 답하지 못했어요. 잠시 후 다시 시도해 주세요.', e.reason);
   }
 }
 
