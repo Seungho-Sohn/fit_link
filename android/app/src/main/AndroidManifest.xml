@@ -42,6 +42,17 @@
             </intent-filter>
         </activity>
         <!-- 같은 링크 (Android 14+) -->
+        <!-- 카카오 로그인이 끝나면 돌아오는 주소 kakao{네이티브 앱 키}://oauth (N5) -->
+        <activity
+            android:name="com.kakao.sdk.flutter.auth.AuthCodeHandlerActivity"
+            android:exported="true">
+            <intent-filter android:label="flutter_web_auth">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kakao359303aaa33f146fee45aa13ebaa40ea" android:host="oauth"/>
+            </intent-filter>
+        </activity>
         <activity-alias
             android:name="ViewPermissionUsageActivity"
             android:exported="true"

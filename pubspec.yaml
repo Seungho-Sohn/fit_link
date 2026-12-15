@@ -20,6 +20,7 @@ dependencies:
   health: ^14.0.0
   http: ^1.7.0
   image_picker: ^1.2.4
+  kakao_flutter_sdk_user: 2.1.0
   latlong2: ^0.10.1
   path_provider: ^2.1.6
   share_plus: ^13.3.1
