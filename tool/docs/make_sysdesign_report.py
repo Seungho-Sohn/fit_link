@@ -40,7 +40,7 @@ R.meta([
     ['기준 버전', '짐비아 2.13.0 (2026-12-04 배포) — [현재] 구조와 [목표] 구조(네이버클라우드, D-020~D-025)를 함께 기록'],
     ['시점 표시', '[현재] = 2.15.0에 있음 · [진행 중] = NCP에 만드는 중 (2026-12-11) · [목표] = 앞으로 만들 것 — NCP 단계 N2~N9(4번 4-7) 또는 로드맵 단계 병기 · [보류] = 마켓·배달·포인트 재개 시 (D-010)'],
     ['참조 표기', '"→ 4-2" = 4번 구축 계획서 2장 · "D-004" = 결정 · "Q-01" = 미결정 · "C-2" = 비용 항목 · "F-SIG-6.4" = 기능 ID · "N3" = 4번 4-7의 NCP 단계'],
-    ['문서 체계', ['1 서비스·기능 정의서 r2', '2 버전 보고서 v2.15.0', '**3 시스템 설계서 r2 (이 문서)**', '4 구축 계획서 r2', '5 기능 추적표 r2']],
+    ['문서 체계', ['1 서비스·기능 정의서 r2', '2 버전 보고서 v2.16.0', '**3 시스템 설계서 r2 (이 문서)**', '4 구축 계획서 r2', '5 기능 추적표 r2']],
     ['코드와의 관계', '클래스·필드의 세부는 코드가 원천 — 이 문서는 구조·규칙과 파일 경로만 기록'],
 ])
 R.toc()
@@ -56,6 +56,7 @@ T(['판', '날짜', '내용'], [
                              '[진행 중] NCP N1 계정·보안 완료, N2 VPC·서브넷 생성(2026-12-07)·Cloud DB 생성 중, server/ health 코드']],
     ['r2 보완', '2026-12-11', ['2.15.0 — N3(앱 API·관리자 웹 v1)·N4(기구 제보 이전) 완료 반영: [현재] 서버 = NCP API Gateway + Cloud Functions + Cloud DB, Firebase 종료',
                              '앱 코드 구조(gear_cloud_ncp · catalog · server_sync · notice_card), 첫 실행·이전 흐름(8장)을 실제대로 갱신 — 이전은 A안(옮기지 않고 기기가 다시 올림)']],
+    ['r2 보완', '2026-12-15', ['2.16.0 — N6 AI 1차 [현재]: /ai/coach·/ai/inbody(켜짐)·/ai/gear(꺼짐), CLOVA Studio는 API Gateway "clova" 경유, 사용량 표 ai_usage·ai_daily · 처리 흐름 8-7 · N5 회원 API는 준비 완료(카카오 등록 대기)']],
 ], [1.6, 2.2, 13.2], size=9)
 R.page_break()
 
@@ -151,7 +152,7 @@ T(['항목', '내용'], [
     ['상태 관리', '[현재] AppState(ChangeNotifier) 단일 상태 → [목표 1단계] 기능별 상태 분리(회원·헬스장 찾기·커뮤니티 등)'],
     ['화면 이동', '[현재] go_router — 화면 ↔ 웹 주소 동기화, 딥링크, Android 뒤로 가기 (5-5 주소 목록)'],
     ['로컬 저장', '[현재] shared_preferences(JSON 한 덩어리) + 눈바디 사진 파일(앱 문서 폴더) → [목표] + 보안 저장소(API 토큰), 오프라인 대기열'],
-    ['서버 연동', '[현재] HTTPS API 클라이언트(익명 JWT, X-Gymvia-Path 머리글, 2.15.0) → [목표] 회원 로그인(N5), FCM 푸시, Play Integrity — Firebase는 2.15.0에서 제거'],
+    ['서버 연동', '[현재] HTTPS API 클라이언트(익명 JWT, X-Gymvia-Path 머리글, 2.15.0) · AI 코치·결과지 읽기(AiService → /ai/*, 2.16.0) · 회원 로그인·기록 동기화 코드(카카오 등록 전이라 꺼짐, 2.16.0) → [목표] FCM 푸시, Play Integrity — Firebase는 2.15.0에서 제거'],
     ['휴대폰 안 AI', '[목표 3단계] ML Kit 글자 인식·포즈 감지, 음식 분류 모델(TFLite) — 안 되는 것만 서버 NCP CLOVA (D-024)'],
     ['기기 기능', '[현재] 카메라·앨범(image_picker), 위치(geolocator), 외부 링크(url_launcher — 네이버 지도 앱), 기기 안 알림(2.12.0), Health Connect 읽기(2.13.0), 공유·파일 선택(백업, 2.11.0)'],
     ['지도', '[현재] Android: flutter_naver_map(NCP Maps, 야간 지도, 2.2.0) · 웹·대체: flutter_map + OpenStreetMap — GymMap이 선택 (D-016)'],
@@ -224,14 +225,13 @@ T(['API (예정)', '종류', '하는 일', 'NCP 단계', '기능 ID'], [
     ['GET /catalog', '호출', '헬스장·기구·운동·체인 기준 데이터 (버전 비교 후 내려받기)', 'N3', 'F-SIG-3.3, F-SIG-4.5'],
     ['GET /app-config', '호출', '공지, 최소 지원 버전, 기능 켜기·끄기', 'N3', 'F-SYS'],
     ['/admin/*', '호출 (관리자 웹)', '대시보드 집계, 헬스장·기구·제보·공지·앱 설정, 관리자 계정·감사 기록', 'N3 (v1)', '4번 4-8'],
-    ['POST /auth/kakao · /auth/email', '호출', '카카오 토큰 확인·이메일 → 익명 계정과 연결', 'N5', 'F-SYS-7, F-APP-3'],
-    ['DELETE /me', '호출', '회원 데이터·사진·제보 삭제', 'N5', 'F-SYS-7'],
-    ['PUT /me/records', '호출', '동의한 회원의 운동·유산소·체성분·물 기록 동기화', 'N5', 'F-HOME-12.4, F-INB-1, D-031'],
-    ['POST /ai/coach', '호출', 'AI 코치 자유 질문 — 숫자 기록 요약 → CLOVA Studio(HyperCLOVA X, API Gateway "clova" 경유), 하루 횟수 제한(D-033)', 'N6', 'F-COACH-2'],
-    ['POST /ai/inbody', '호출', '인바디 결과지 사진 → CLOVA OCR → 체중·골격근량·체지방률 (사진 저장 안 함)', 'N6', 'F-INB-1'],
-    ['POST /ai/gear', '호출', '기구 사진 → HCX-005 → 카탈로그 기구 후보 (정확도 시험 전까지 꺼짐)', 'N6', 'F-SIG-2'],
-    ['POST /ocr/inbody', '호출', '인바디 결과지 사진 → 숫자 (CLOVA OCR), 사진은 저장 안 함', 'N6', 'F-INB-1'],
-    ['POST /recognize/gear · /recognize/food', '호출', '휴대폰 안 인식 실패 시 사진 → 후보 (CLOVA Studio HCX-005)', 'N6 · N8', 'F-SIG-2.1, F-CAL-2'],
+    ['POST /auth/kakao · /auth/refresh', '호출', '카카오 ID 토큰(OIDC)을 공개키로 서버에서 확인 → 익명 계정과 연결 · 토큰 새로 받기 (이메일은 도메인 후, D-032)', 'N5 (준비 완료)', 'F-SYS-7, F-APP-3'],
+    ['GET · DELETE /me · PUT /me/consent', '호출', '내 정보 · 탈퇴(회원 데이터·제보 삭제) · 기록 서버 보관 동의(철회하면 기록 삭제)', 'N5 (준비 완료)', 'F-SYS-7'],
+    ['GET · PUT /me/records', '호출', '동의한 회원의 날짜별 운동·체성분·물·식단·프로필 기록 동기화', 'N5 (준비 완료)', 'F-HOME-12.4, F-INB-1, D-031'],
+    ['POST /ai/coach', '호출', 'AI 코치 자유 질문 — 숫자 기록 요약 → CLOVA Studio(HyperCLOVA X, API Gateway "clova" 경유), 하루 횟수 제한(D-033)', 'N6 [현재 2.16.0]', 'F-COACH-2'],
+    ['POST /ai/inbody', '호출', '인바디 결과지 사진 → CLOVA OCR → 체중·골격근량·체지방률 (사진 저장 안 함)', 'N6 [현재 2.16.0]', 'F-INB-1'],
+    ['POST /ai/gear', '호출', '기구 사진 → HCX-005 → 카탈로그 기구 후보 (정확도 시험 전까지 꺼짐)', 'N6 (꺼짐)', 'F-SIG-2.1'],
+    ['POST /recognize/food', '호출', '음식 사진 → 후보 (CLOVA Studio HCX-005)', 'N8', 'F-CAL-2'],
     ['POST /business/verify', '호출', '국세청 진위확인 → 운영자 신청(관리자 승인 대기)', 'N7', 'F-B2B-2.1'],
     ['/operator/*', '호출 (운영자 포털)', '내 헬스장 정보·보유 기구 등록(승인 후 반영), 제보 현황, PT 예약 요청', 'N7', 'F-B2B-2'],
     ['POST /quotes', '호출', 'B2B 견적 요청 접수·담당자 알림', 'N7', 'F-B2B-3.2'],
@@ -340,9 +340,9 @@ T(['API', '입력', '출력', '주요 오류'], [
     ['PUT /gear-reports/{gym}/{gear}', 'present', 'ok', 'invalid-argument'],
     ['DELETE /gear-reports/mine', '없음', 'deleted', '—'],
     ['GET /catalog', 'version', 'gyms, gear, exercises, chains (바뀐 경우만)', '—'],
-    ['POST /coach/ask', 'question, contextFlags', 'answer, remainingToday', 'resource-exhausted(횟수 초과)'],
-    ['POST /recognize/gear · /food', '이미지', 'candidates[{gearId 또는 foodCode, confidence}]', 'not-found'],
-    ['POST /ocr/inbody', '이미지', 'weight, muscle, fatPct', 'not-readable'],
+    ['POST /ai/coach', 'question(1~500자), context(숫자·짧은 글 20개까지)', 'answer, remaining', 'ai-limit(429) · ai-off · ai-busy · ai-not-ready(503) · ai-failed(502)'],
+    ['POST /ai/gear · /recognize/food', 'image(base64 jpg·png), format', 'candidates[{gearId 또는 foodCode, confidence}], remaining', 'ai-off(정확도 시험 전) · 위와 같음'],
+    ['POST /ai/inbody', 'image, format', 'values{weight, muscle, fatPct}, found, remaining', 'ai-limit · ai-failed (못 읽은 칸은 null)'],
     ['POST /business/verify', 'bizNo, ownerName, openDate, gymId', 'status(승인 대기)', 'not-matched, closed-business'],
     ['POST /quotes', '상호·연락처·오픈 유형·규모·품목·요청 사항', 'quoteId', 'invalid-argument'],
     ['POST /bookings', 'trainerId, slot', 'bookingId, status(요청됨)', 'slot-taken'],
@@ -357,10 +357,10 @@ T(['구분', '[현재] 2.15.0', '[목표 N5~]'], [
     ['코드 인터페이스', 'GearCloud { uid, watch(), report(gym, gear, present), deleteMine() } — lib/services/gear_cloud.dart (NcpGearCloud, 2.15.0)', '기능별 저장소 인터페이스 (N5 기록 동기화)'],
     ['검사', 'API 서버 토큰·입력 검사 + 허용·차단 자동 테스트 (6-1)', '회원·운영자 권한 추가'],
 ], [2.6, 7.0, 7.4], size=8.5)
-R.h2('5-3. 서버 ↔ 외부 서비스 [목표]')
+R.h2('5-3. 서버 ↔ 외부 서비스 ([현재] CLOVA 2개 · 나머지 [목표])')
 T(['외부 서비스', '호출 주체·시점', '인터페이스', '주고받는 데이터', '비용'], [
-    ['NCP CLOVA Studio', '/coach/ask, /recognize/*, 주간 리포트', 'CLOVA Studio API (키는 디폴트 파라미터 암호화, D-027)', '질문·요약된 기록·사진 → 답변·후보', 'C-1'],
-    ['NCP CLOVA OCR', '/ocr/inbody', 'CLOVA OCR API', '결과지 사진 → 글자·숫자', 'C-1'],
+    ['NCP CLOVA Studio [현재 2.16.0]', '/ai/coach (켜짐) · /ai/gear (꺼짐, 정확도 시험 후) · 주간 리포트 [목표]', 'CLOVA Studio v3 chat-completions HCX-005 — VPC 함수가 직접 닿지 않아 API Gateway API "clova"(HTTP(S) 엔드포인트)를 거침, 키는 디폴트 파라미터 암호화(D-027)', '질문·숫자 기록 요약·사진 → 답변·후보 (저장 안 함)', 'C-1'],
+    ['NCP CLOVA OCR [현재 2.16.0]', '/ai/inbody', 'CLOVA OCR General (호출 주소가 API Gateway)', '결과지 사진 → 글자·위치 → 체중·골격근량·체지방률 (사진 저장 안 함)', 'C-1'],
     ['NCP CLOVA Speech · Voice [N8]', '음성 질문·코칭 음성', 'CLOVA Speech·Voice API', '음성 ↔ 글자', 'C-1'],
     ['NCP SENS', '예약 요청·운영자 승인', 'SENS API', '수신 번호·내용 → 발송 결과', 'C-2'],
     ['토스페이먼츠 [보류]', '앱: 결제창 / 서버: 결제 승인·취소', '결제창 SDK + 승인·취소 API(비밀키)', 'orderId·금액 → 승인 결과', 'C-3, C-4'],
@@ -506,7 +506,7 @@ flow('8-2. [목표] 첫 실행 · 로그인 (N3 · N5)', 'F-APP-3, F-SYS-7 · D-
 ])
 flow('8-3. [목표] 시그니처: 기구 사진 → 헬스장 (3단계)', 'F-SIG-1 ~ F-SIG-6 · D-008', [
     '사진 선택 → 휴대폰 안 ML Kit로 로고 글자 판독 → 카탈로그 브랜드 대조',
-    '판독 실패 시만 POST /recognize/gear (API 서버 → CLOVA Studio HCX-005, N6)',
+    '판독 실패 시만 POST /ai/gear (API 서버 → CLOVA Studio HCX-005, N6 — 정확도 시험 후 켬)',
     '후보 화면에서 사용자가 기구 확정 (사람 확인 유지)',
     '헬스장 매칭: 운영자 등록 > 기본 데이터 + 회원 제보 규칙(8-1)으로 점수 계산',
     '지도 → 확정 → 네이버 지도 길찾기 / 제보 → gear_reports (N4부터 API)',
@@ -530,10 +530,11 @@ flow('8-6. [보류] 마켓 · 배달 결제 (재개 시)', 'F-MKT-7.1, F-DLV-5.3
     'onOrderPaid: 포인트 차감·적립, 미션, 판매자·매장 알림, 푸시',
     '이후: 준비 → 배송·배달 → 완료 / 취소 시 cancelOrder → 환불·포인트 복구',
 ])
-flow('8-7. [목표] AI 코치 질문 (N6)', 'F-COACH-1, F-COACH-2 · D-033, D-024', [
-    '추천 질문: 앱이 회원 기록으로 템플릿 답변 (서버 호출 없음) [현재]',
-    '자유 질문: POST /coach/ask → 하루 횟수 확인 → 기록 요약(집계) 첨부 → CLOVA Studio(HyperCLOVA X) → 답변',
-    'AI가 안 될 때: 지금의 핵심 단어 규칙 답변(coach_match)으로 대체',
+flow('8-7. [현재] AI 코치 질문 · 결과지 읽기 (N6, 2.16.0)', 'F-COACH-1, F-COACH-2, F-INB-1 · D-033, D-024', [
+    '추천 질문: 앱이 회원 기록으로 템플릿 답변 (서버 호출 없음)',
+    '자유 질문: POST /ai/coach (질문 + 켜 두면 숫자 기록 요약, coach_context) → 기능 켜짐·사람별 하루 횟수·전체 상한 확인(ai_usage·ai_daily) → API Gateway "clova" → HyperCLOVA X → 마크다운 걷어 낸 답 + 남은 횟수',
+    '결과지: 휴대폰에서 줄인 사진 → POST /ai/inbody → CLOVA OCR → 글자 위치로 같은 줄 값 찾기(parseInbody) → 입력칸만 채움, 회원이 저장',
+    'AI가 안 될 때(횟수 소진·오류·오프라인): 핵심 단어 규칙 답변(coach_match) · 실패한 호출은 횟수를 돌려줌',
 ])
 flow('8-8. [목표] 커뮤니티 인증 글 (N7)', 'F-COMM-1.1, F-COMM-1.2, F-COMM-1.6', [
     '글쓰기 → API가 사진 업로드 주소 발급 → Object Storage에 사진 → POST /posts',
