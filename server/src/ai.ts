@@ -158,7 +158,7 @@ export function imageIn(body: Record<string, unknown>): Image | string {
 
 export const coachSystem = [
   "당신은 헬스장 찾기·운동 기록 앱 '짐비아'의 AI 코치입니다.",
-  '- 한국어 존댓말로, 4문장 이내로 짧고 구체적으로 답합니다.',
+  '- 한국어 존댓말로, 4문장 이내로 짧고 구체적으로 답합니다. 목록·제목·별표 같은 마크다운 없이 평범한 문장으로 씁니다.',
   '- 운동·식단·회복에 관한 일반적인 정보만 줍니다. 질병 진단, 약·보충제 처방, 부상 치료 방법은 말하지 않고 의사나 전문가 상담을 권합니다.',
   '- 통증, 가슴 답답함, 어지럼, 숨참 같은 증상을 말하면 운동을 멈추고 의료기관에 문의하라고 먼저 안내합니다.',
   "- '내 기록'이 주어지면 참고하되, 없는 숫자를 지어내지 않습니다.",
@@ -181,6 +181,13 @@ export function contextIn(v: unknown): Record<string, string | number> | string 
   }
   return out;
 }
+
+/** 모델이 마크다운을 쓰면 별표·제목 기호를 걷어 낸다 (앱은 글자 그대로 보여 줌) */
+export const plainText = (s: string) =>
+  s
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .trim();
 
 export function coachMessages(question: string, context: Record<string, string | number>): ChatMessage[] {
   const lines = Object.entries(context).map(([k, v]) => `- ${k}: ${v}`);
@@ -214,10 +221,20 @@ export function parseInbody(fields: OcrField[]): InbodyValues {
     for (let i = 0; i < words.length && out[t.key] === null; i++) {
       const w = words[i];
       if (!t.label.test(w.replace(/[()（）]/g, '')) || skipLabel.test(w)) continue;
-      // 이름표 바로 뒤 몇 조각에서 첫 숫자 — 표준 범위('55.0~74.4')는 건너뜀
+      // 이름표 바로 뒤 몇 조각에서 첫 숫자 — 표준 범위('55.0~74.4')는 건너뜀, 다음 이름표가 나오면 멈춤
       const inline = w.replace(t.label, '');
       const look = [inline, ...words.slice(i + 1, i + 7)];
-      for (const x of look) {
+      for (const [j, x] of look.entries()) {
+        if (j > 0 && targets.some((o) => o.label.test(x.replace(/[()（）]/g, '')))) break;
+        const glued = /^(\d{1,3}(?:\.\d{1,2})?)(?:kg|%)?\(/i.exec(x); // '72.3(55.0~74.4)'처럼 붙어 읽힌 경우
+        if (glued) {
+          const n = Number(glued[1]);
+          if (n >= t.min && n <= t.max) {
+            out[t.key] = n;
+            break;
+          }
+          continue;
+        }
         if (/~|\d-\d/.test(x)) continue;
         const m = /^\(?(\d{1,3}(?:\.\d{1,2})?)(kg|%)?\)?$/i.exec(x);
         if (!m) continue;
