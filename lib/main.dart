@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'services/notifications.dart';
+import 'services/kakao_auth.dart';
 import 'services/gear_cloud_ncp.dart';
 import 'services/server_sync.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,6 +38,7 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('저장소를 열지 못해 저장 없이 실행합니다: $e');
   }
+  AppState.I.kakao = await SdkKakaoAuth.init(); // Android만 카카오 로그인 (N5), 그 밖은 "준비 중"
   runApp(const FitLinkApp());
   // 서버 연결은 화면을 띄운 뒤 뒤에서 — 오프라인이거나 설정이 없으면 기기 저장만 쓴다
   unawaited(_connectCloud());
