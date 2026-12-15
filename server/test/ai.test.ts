@@ -162,6 +162,7 @@ test('AI 실패 → 횟수 돌려줌·실패 기록 · 전체 상한 · 끄기 �
     const r = await call('post', '/ai/coach', { question: '질문' }, t);
     assert.equal(r.status, 502);
     assert.equal(r.body.code, 'ai-failed');
+    assert.equal(r.body.reason, 'network');
     const { rows } = await db.sql.query<{ count: number }>('SELECT count FROM ai_usage');
     assert.equal(rows[0].count, 0); // 돌려줌
     assert.equal((await admin('/admin/ai-usage')).body.days[0].failures, 1);
@@ -265,4 +266,17 @@ test('api 액션 — DB·처리 오류는 503 + 원인 코드만 (원문 없음)
 
 test('코치 답의 마크다운 걷어 내기', () => {
   assert.equal(plainText('## 제목\n1. **위치**: 가까운 곳\n**굵게** 끝  '), '제목\n1. 위치: 가까운 곳\n굵게 끝');
+});
+
+test('AI 실패 이유 — CLOVA 오류 코드(숫자)만 응답에 (원문 없음)', async () => {
+  const bad = fakeAi({ status: 400, chat: { status: { code: '40063', message: 'Invalid image file <secret detail>' } } });
+  const { call, anon, db } = await setup(bad.env);
+  try {
+    const t = await anon('device-ai-reason-0000');
+    const r = await call('post', '/ai/coach', { question: '질문' }, t);
+    assert.equal(r.status, 502);
+    assert.deepEqual(r.body, { code: 'ai-failed', message: 'AI가 지금 답하지 못했어요. 잠시 후 다시 시도해 주세요.', reason: 'http-400:40063' });
+  } finally {
+    await db.close();
+  }
 });

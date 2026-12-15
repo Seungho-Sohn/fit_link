@@ -91,7 +91,14 @@ async function post(env: AiEnv, url: string, headers: Record<string, string>, bo
   }
   if (res.status === 429) throw new AiError('rate-limited');
   if (res.status === 401 || res.status === 403) throw new AiError(`auth-${res.status}`);
-  if (!res.ok) throw new AiError(`http-${res.status}`);
+  if (!res.ok) {
+    // CLOVA는 오류 본문에 status.code(예: 40063 이미지 오류)를 준다 — 숫자 코드만 덧붙임
+    const code = await res
+      .json()
+      .then((b: { status?: { code?: unknown } }) => String(b?.status?.code ?? ''))
+      .catch(() => '');
+    throw new AiError(`http-${res.status}${/^\d{3,6}$/.test(code) ? `:${code}` : ''}`);
+  }
   try {
     return await res.json();
   } catch {
