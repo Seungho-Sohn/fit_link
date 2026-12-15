@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleAdmin, type AdminDeps } from '../src/admin-api.ts';
-import { defaultAiSettings, kstDay, parseAiSettings, parseGear, parseInbody, type AiEnv } from '../src/ai.ts';
+import { defaultAiSettings, kstDay, parseAiSettings, parseGear, parseInbody, plainText, type AiEnv } from '../src/ai.ts';
 import { readAiEnv, runApi } from '../src/api-action.ts';
 import { handle, type Deps } from '../src/app-api.ts';
 import type { Req } from '../src/http.ts';
@@ -22,6 +22,9 @@ test('인바디 결과지 글자 → 체중·골격근량·체지방률 (표준 
     체지방률 (%) 21.0 (10.0~20.0) 체중조절 목표체중 68.0 체중조절 -4.3`);
   assert.deepEqual(parseInbody(sheet), { weight: 72.3, muscle: 33.1, fatPct: 21 });
   assert.deepEqual(parseInbody(words('Weight 80.5kg SMM 35.2kg PBF 18.4%')), { weight: 80.5, muscle: 35.2, fatPct: 18.4 });
+  // 실제 OCR(2026-12-15): 값과 범위가 붙어 읽힘 → 다음 칸 값을 가져오면 안 됨
+  assert.deepEqual(parseInbody(words('체중 (kg) 72.3(55.0~74.4) 골격근량 (kg) 33.1(27.0~33.0) 체지방률 (%) 21.0(10.0~20.0)')), { weight: 72.3, muscle: 33.1, fatPct: 21 });
+  assert.deepEqual(parseInbody(words('체중 (kg) 골격근량 33.1')), { weight: null, muscle: 33.1, fatPct: null }); // 체중 칸이 비면 옆 칸 값을 쓰지 않음
   assert.deepEqual(parseInbody(words('체중72.3 골격근량 없음')), { weight: 72.3, muscle: null, fatPct: null });
   assert.deepEqual(parseInbody(words('체중 999 체지방률 1')), { weight: null, muscle: null, fatPct: null }); // 말이 안 되는 값
   assert.deepEqual(parseInbody([]), { weight: null, muscle: null, fatPct: null });
@@ -239,4 +242,8 @@ test('api 액션 — DB·처리 오류는 503 + 원인 코드만 (원문 없음)
   assert.equal((await body(Object.assign(new Error('relation "x" does not exist'), { code: '42P01' }))).reason, 'other:42P01');
   assert.equal((await body(new TypeError('Cannot read properties of undefined'))).reason, 'other:TypeError');
   assert.equal(JSON.stringify(await body(new Error('secret-host.example'))).includes('secret'), false);
+});
+
+test('코치 답의 마크다운 걷어 내기', () => {
+  assert.equal(plainText('## 제목\n1. **위치**: 가까운 곳\n**굵게** 끝  '), '제목\n1. 위치: 가까운 곳\n굵게 끝');
 });

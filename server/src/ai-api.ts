@@ -1,7 +1,7 @@
 // AI API (구축 계획서 4-17, N6) — AI 코치 질문 · 인바디 결과지 읽기 · 기구 사진 인식
 // 순서: 기능 켜짐 확인 → 사람별 하루 횟수 예약 → 서비스 전체 하루 상한 예약 → AI 호출 → (실패하면 내 횟수 돌려줌)
 // 실패·한도 초과 때 앱은 지금의 규칙 답·직접 입력으로 돌아간다. 질문·답·사진은 저장하지 않는다.
-import { AiError, chat, coachMessages, contextIn, gearMessages, imageIn, kstDay, ocr, parseAiSettings, parseGear, parseInbody, type AiSettings, type Feature } from './ai.ts';
+import { AiError, chat, coachMessages, plainText, contextIn, gearMessages, imageIn, kstDay, ocr, parseAiSettings, parseGear, parseInbody, type AiSettings, type Feature } from './ai.ts';
 import { auth, type Deps } from './app-auth.ts';
 import { HttpError, json, type Handler as H, type Route } from './http.ts';
 
@@ -82,8 +82,9 @@ const coach: Handler = async (req, _v, deps) => {
   if (typeof context === 'string') throw bad(context);
   return metered('coach', me.sub, deps, async () => {
     const r = await chat(ai, coachMessages(q.trim(), context), { maxTokens: 400, temperature: 0.5 });
-    if (r.text.length === 0) throw new AiError('empty');
-    return { out: { answer: r.text }, promptTokens: r.promptTokens, completionTokens: r.completionTokens };
+    const answer = plainText(r.text);
+    if (answer.length === 0) throw new AiError('empty');
+    return { out: { answer }, promptTokens: r.promptTokens, completionTokens: r.completionTokens };
   });
 };
 
