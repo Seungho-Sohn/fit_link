@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleAdmin, type AdminDeps } from '../src/admin-api.ts';
-import { defaultAiSettings, kstDay, parseAiSettings, parseGear, parseInbody, plainText, type AiEnv } from '../src/ai.ts';
+import { defaultAiSettings, gearMessages, kstDay, parseAiSettings, parseGear, parseInbody, plainText, type AiEnv } from '../src/ai.ts';
 import { readAiEnv, runApi } from '../src/api-action.ts';
 import { handle, type Deps } from '../src/app-api.ts';
 import type { Req } from '../src/http.ts';
@@ -53,6 +53,15 @@ test('기구 답 해석 — 종류 → 그 종류 기구, 보이는 브랜드 �
   assert.equal(parseGear('{"category":"랫풀다운","brand":"HAMMER STRENGTH","confidence":0.9}', gear).candidates[0].id, 'hs-pl-pulldown');
   assert.deepEqual(parseGear('{"category":"체스트프레스","brand":"","confidence":2}', gear).candidates, [{ id: 'hs-pl-chest', confidence: 0.6 }]); // 띄어쓰기 달라도, 브랜드 모르면 낮춤
   assert.deepEqual(parseGear('{"category":"기타","brand":"","confidence":0.9}', gear), { category: null, brand: '', candidates: [] });
+  const text = (gearMessages({ data: 'x', format: 'jpg' }, [...gear, g('hs-pl-low-row', 'Hammer Strength', '로우')])[0].content as { type: string; text?: string }[])[1].text ?? '';
+  assert.match(text, /- 로우: .*기계 팔이 위로 솟아 있어도 손잡이가 가슴 앞이면 로우/);
+  // 브랜드는 알려진 것만 — 안내문·지어낸 이름은 버림, 카탈로그 밖의 흔한 브랜드는 이름만 남김
+  for (const junk of ['빈칸', '해당 정보가 이미지에 포함되어 있지 않습니다', '보이지 않음', 'ACME Gym', '포커스']) {
+    assert.equal(parseGear(`{"category":"랫풀다운","brand":"${junk}","confidence":0.9}`, gear).brand, '', junk);
+  }
+  assert.equal(parseGear('{"category":"레그 프레스","brand":"TECHNOGYM","confidence":0.9}', gear).brand, 'Technogym');
+  assert.equal(parseGear('{"category":"랫풀다운","brand":"Hammer Strength Select","confidence":0.9}', gear).brand, 'Hammer Strength');
+  assert.equal(parseGear('{"category":"랫풀다운","brand":"뉴텍","confidence":0.9}', gear).candidates[0].id, 'newtech-pulldown');
   assert.deepEqual(parseGear('모르겠어요', gear).candidates, []);
   assert.deepEqual(parseGear('{"category": 3}', gear).candidates, []);
 });
@@ -244,6 +253,7 @@ test('기구 사진 — 켜면 HCX-005에 사진+목록, 목록에 있는 후보
     assert.equal(content[0].dataUri?.data, `data:image/png;base64,${image}`); // 접두어 없으면 CLOVA가 40001
     assert.match(content[1].text ?? '', /- 랫풀다운: 앉아서 머리 위/);
     assert.match(content[1].text ?? '', /Hammer Strength, Life Fitness/);
+    assert.match(content[1].text ?? '', /생김새로 브랜드를 짐작하지 마세요/);
   } finally {
     await db.close();
   }
