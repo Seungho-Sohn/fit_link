@@ -299,8 +299,9 @@ export interface GearRow {
 
 /** 종류별 생김새 설명 — 모델이 먼저 종류를 고르게 한다 (2026-12-16 1차 시험: 제품을 바로 고르게 하면 10장 중 0장) */
 const categoryHints: Record<string, string> = {
-  랫풀다운: '앉아서 머리 위의 바나 손잡이를 아래로 당김, 허벅지를 누르는 패드, 기둥이 위로 높음',
-  로우: '앉아서 앞쪽 손잡이를 몸 쪽으로 당김, 가슴을 대는 패드나 발판',
+  랫풀다운: '앉아서 머리 위(앉은 키보다 높은 곳)의 바나 손잡이를 아래로 당김, 허벅지를 누르는 패드',
+  // 2차 시험: 팔이 높게 솟은 시티드 로우 3장을 모두 랫풀다운으로 봄 → 손잡이 높이로 구별
+  로우: '앉아서 가슴 앞쪽(앉은 어깨 높이 이하)의 손잡이를 몸 쪽으로 수평으로 당김, 가슴을 대는 패드나 발판. 기계 팔이 위로 솟아 있어도 손잡이가 가슴 앞이면 로우',
   '체스트 프레스': '등을 기대고 앉아 가슴 높이 손잡이를 앞으로 밂',
   '레그 프레스': '앉거나 기대 누워 큰 발판을 다리로 밂',
 };
@@ -321,8 +322,8 @@ export function gearMessages(image: Image, gear: GearRow[]): ChatMessage[] {
           type: 'text',
           text:
             `사진 속 헬스장 운동 기구의 종류를 아래 목록에서 하나 고르세요. 목록의 어느 것과도 다르면(스미스 머신, 케이블, 벤치, 랙, 덤벨, 유산소 기구 등) "기타"입니다.\n${list}\n- 기타\n\n` +
-            `기구에 브랜드 글자가 보이면 그대로 적고, 안 보이면 빈칸으로 두세요 (추측 금지). 알려진 브랜드 예: ${brands.join(', ')}\n` +
-            `JSON으로만 답하세요: {"category":"종류","brand":"보이는 브랜드 또는 빈칸","confidence":0.0~1.0}`,
+            `기구에 브랜드 로고·글자가 실제로 보일 때만 그 글자를 brand에 적으세요. 보이지 않으면 brand는 "" (빈 문자열)입니다. 생김새로 브랜드를 짐작하지 마세요. 참고(이 중에서 고르라는 뜻 아님): ${brands.join(', ')}\n` +
+            `JSON으로만 답하세요: {"category":"종류","brand":"","confidence":0.0~1.0}`,
         },
       ],
     },
@@ -341,7 +342,19 @@ export interface GearRead {
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
-const brandAlias: Record<string, string> = { 해머스트렝스: 'hammerstrength', 라이프피트니스: 'lifefitness', 테크노짐: 'technogym', 사이벡스: 'cybex', 매트릭스: 'matrix' };
+const brandAlias: Record<string, string> = { 해머스트렝스: 'Hammer Strength', 라이프피트니스: 'Life Fitness', 테크노짐: 'Technogym', 사이벡스: 'Cybex', 매트릭스: 'Matrix', 프리코: 'Precor', 짐80: 'gym80', 너틸러스: 'Nautilus', 파나타: 'Panatta', 이고진: 'Egojin' };
+/** 카탈로그에 없어도 헬스장에서 흔한 브랜드 — 이 목록·카탈로그와 맞는 브랜드만 받는다 (2차 시험: "빈칸"·안내문·지어낸 이름이 들어옴) */
+const otherBrands = ['Technogym', 'gym80', 'Precor', 'Matrix', 'Nautilus', 'Panatta', 'Star Trac', 'Hoist', 'Body-Solid', 'Egojin', 'Johnson', 'Impulse', 'BH Fitness', 'Watson', 'Arsenal', 'DRAX'];
+
+/** 모델이 적은 브랜드 → 알려진 브랜드 이름, 모르는 것·안내문은 '' */
+export function knownBrand(raw: string, gear: GearRow[]): string {
+  const n = norm(raw);
+  if (n.length < 2) return '';
+  const names = [...new Set([...gear.map((g) => g.brand), ...otherBrands])];
+  const alias = Object.entries(brandAlias).find(([k]) => n.includes(norm(k)))?.[1];
+  if (alias) return names.find((b) => norm(b) === norm(alias)) ?? alias;
+  return names.filter((b) => norm(b).length >= 2 && (n === norm(b) || n.includes(norm(b)))).sort((x, y) => norm(y).length - norm(x).length)[0] ?? '';
+}
 
 /** 모델 답 {category, brand, confidence} → 그 종류의 카탈로그 기구, 보이는 브랜드와 같은 것 먼저 (최대 3개) */
 export function parseGear(text: string, gear: GearRow[]): GearRead {
@@ -354,13 +367,11 @@ export function parseGear(text: string, gear: GearRow[]): GearRead {
   } catch {
     return none;
   }
-  const brand = typeof v?.brand === 'string' ? v.brand.trim().slice(0, 40) : '';
+  const brand = typeof v?.brand === 'string' ? knownBrand(v.brand.slice(0, 60), gear) : '';
   const cat = typeof v?.category === 'string' ? gear.find((g) => norm(g.category) === norm(v.category as string))?.category : undefined;
   if (!cat) return { ...none, brand };
   const conf = typeof v.confidence === 'number' && Number.isFinite(v.confidence) ? Math.min(1, Math.max(0, v.confidence)) : 0.5;
-  const nb = norm(brand);
-  const seen = nb ? (brandAlias[nb] ?? nb) : '';
-  const same = (g: GearRow) => seen !== '' && (norm(g.brand).includes(seen) || seen.includes(norm(g.brand)));
+  const same = (g: GearRow) => brand !== '' && norm(g.brand) === norm(brand);
   const ranked = gear.filter((g) => g.category === cat).sort((x, y) => Number(same(y)) - Number(same(x)) || x.id.localeCompare(y.id));
   const candidates = ranked.slice(0, 3).map((g) => ({ id: g.id, confidence: Math.round((same(g) ? conf : conf * 0.6) * 100) / 100 }));
   return { category: cat, brand, candidates };
