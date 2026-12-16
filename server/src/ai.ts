@@ -72,6 +72,8 @@ export interface ChatMessage {
 }
 
 export interface ChatResult {
+  /** 사진 요청에서 통한 요청 모양 (진단용, chat()만 채움) */
+  variant?: string;
   text: string;
   promptTokens: number;
   completionTokens: number;
@@ -106,16 +108,50 @@ async function post(env: AiEnv, url: string, headers: Record<string, string>, bo
   }
 }
 
+type Part = Exclude<ChatMessage['content'], string>[number];
+
+/** 사진 요청이 CLOVA에서 40001(잘못된 파라미터)로 거절될 때 시험해 볼 요청 모양 — 문서에 dataUri 예시가 없어 실제 응답으로 확인 (2026-12-16)
+ *  A 그대로 · B data:…;base64, 붙임 · C topP·repetitionPenalty 뺌 · D B+C · E 글을 사진 앞에 */
+const imageVariants = ['A', 'B', 'C', 'D', 'E'] as const;
+export type ImageVariant = (typeof imageVariants)[number];
+
+const mimeOf = (b64: string) => (b64.startsWith('iVBOR') ? 'image/png' : 'image/jpeg');
+
+function shape(messages: ChatMessage[], v: ImageVariant): ChatMessage[] {
+  return messages.map((m) => {
+    if (typeof m.content === 'string') return m;
+    let parts: Part[] = m.content.map((p) =>
+      p.type === 'image_url' && (v === 'B' || v === 'D') ? { type: 'image_url', dataUri: { data: `data:${mimeOf(p.dataUri.data)};base64,${p.dataUri.data}` } } : p,
+    );
+    if (v === 'E') parts = [...parts.filter((p) => p.type === 'text'), ...parts.filter((p) => p.type !== 'text')];
+    return { ...m, content: parts };
+  });
+}
+
 export async function chat(env: AiEnv, messages: ChatMessage[], opts: { maxTokens: number; temperature: number }): Promise<ChatResult> {
   if (!env.chatUrl || !env.apiKey) throw new AiError('not-configured');
+  const hasImage = messages.some((m) => typeof m.content !== 'string' && m.content.some((p) => p.type === 'image_url'));
+  const tries: readonly ImageVariant[] = hasImage ? imageVariants : ['A'];
+  let last: unknown;
+  for (const v of tries) {
+    try {
+      return { ...(await chatOnce({ ...env, chatUrl: env.chatUrl }, shape(messages, v), opts, v === 'C' || v === 'D')), variant: v };
+    } catch (e) {
+      if (!(e instanceof AiError) || e.reason !== 'http-400:40001') throw e;
+      last = e;
+    }
+  }
+  throw last;
+}
+
+async function chatOnce(env: AiEnv & { chatUrl: string }, messages: ChatMessage[], opts: { maxTokens: number; temperature: number }, plain: boolean): Promise<ChatResult> {
   const headers: Record<string, string> = { Authorization: `Bearer ${env.apiKey}`, 'X-NCP-CLOVASTUDIO-REQUEST-ID': randomUUID() };
   if (env.gatewayKey) headers['x-ncp-apigw-api-key'] = env.gatewayKey;
   const r = (await post(env, env.chatUrl, headers, {
     messages,
     maxTokens: opts.maxTokens,
     temperature: opts.temperature,
-    topP: 0.8,
-    repetitionPenalty: 1.1,
+    ...(plain ? {} : { topP: 0.8, repetitionPenalty: 1.1 }),
   })) as { status?: { code?: string }; result?: { message?: { content?: unknown }; usage?: { promptTokens?: unknown; completionTokens?: unknown } } };
   const text = r?.result?.message?.content;
   if (r?.status?.code !== '20000' || typeof text !== 'string') throw new AiError(`clova-${String(r?.status?.code ?? 'unknown')}`);
