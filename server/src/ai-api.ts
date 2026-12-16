@@ -108,8 +108,9 @@ const gear: Handler = async (req, _v, deps) => {
     'SELECT id, brand, name_ko, category FROM gear_catalog ORDER BY id',
   );
   return metered('gear', me.sub, deps, async () => {
-    const r = await chat(ai, gearMessages(image, rows), { maxTokens: 200, temperature: 0.1 });
-    return { out: { candidates: parseGear(r.text, new Set(rows.map((g) => g.id))), via: r.variant }, promptTokens: r.promptTokens, completionTokens: r.completionTokens };
+    const r = await chat(ai, gearMessages(image, rows), { maxTokens: 120, temperature: 0 });
+    const g = parseGear(r.text, rows);
+    return { out: { candidates: g.candidates, category: g.category, brand: g.brand }, promptTokens: r.promptTokens, completionTokens: r.completionTokens };
   });
 };
 
