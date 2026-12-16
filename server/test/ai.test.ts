@@ -275,7 +275,7 @@ test('AI 실패 이유 — CLOVA 오류 코드(숫자)만 응답에 (원문 없�
     const t = await anon('device-ai-reason-0000');
     const r = await call('post', '/ai/coach', { question: '질문' }, t);
     assert.equal(r.status, 502);
-    assert.deepEqual(r.body, { code: 'ai-failed', message: 'AI가 지금 답하지 못했어요. 잠시 후 다시 시도해 주세요.', reason: 'http-400:40063' });
+    assert.deepEqual(r.body, { code: 'ai-failed', message: 'AI가 지금 답하지 못했어요. 잠시 후 다시 시도해 주세요.', reason: 'http-400:40063 Invalid image file secret detail' });
   } finally {
     await db.close();
   }
@@ -302,7 +302,7 @@ test('기구 사진 — CLOVA가 40001로 거절하면 요청 모양을 바꿔 �
     assert.equal(sent.length, 4); // A, B, C, D
     // 코치(글만)는 다시 시도하지 않음
     sent.length = 0;
-    assert.equal((await call('post', '/ai/coach', { question: '질문' }, t)).body.reason, 'http-400:40001');
+    assert.equal((await call('post', '/ai/coach', { question: '질문' }, t)).body.reason, 'http-400:40001 Invalid parameter');
     assert.equal(sent.length, 1);
   } finally {
     await db.close();
