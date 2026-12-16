@@ -234,7 +234,7 @@ test('기구 사진 — 켜면 HCX-005에 사진+목록, 목록에 있는 후보
     const t = await anon('device-ai-gear-000000');
     const r = await call('post', '/ai/gear', { image, format: 'png' }, t);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body, { candidates: [{ id: 'lf-ins-pulldown', confidence: 0.8 }], remaining: 9 });
+    assert.deepEqual(r.body, { candidates: [{ id: 'lf-ins-pulldown', confidence: 0.8 }], via: 'A', remaining: 9 });
     assert.equal(sent[0].headers['x-ncp-apigw-api-key'], 'gw-key');
     const content = (sent[0].body.messages as { content: { type: string; dataUri?: { data: string }; text?: string }[] }[])[0].content;
     assert.equal(content[0].dataUri?.data, image);
@@ -276,6 +276,34 @@ test('AI 실패 이유 — CLOVA 오류 코드(숫자)만 응답에 (원문 없�
     const r = await call('post', '/ai/coach', { question: '질문' }, t);
     assert.equal(r.status, 502);
     assert.deepEqual(r.body, { code: 'ai-failed', message: 'AI가 지금 답하지 못했어요. 잠시 후 다시 시도해 주세요.', reason: 'http-400:40063' });
+  } finally {
+    await db.close();
+  }
+});
+
+test('기구 사진 — CLOVA가 40001로 거절하면 요청 모양을 바꿔 다시 (통한 모양을 via로)', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const fetcher = (async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    sent.push(body);
+    const parts = body.messages.flatMap((m: { content: unknown }) => (Array.isArray(m.content) ? m.content : []));
+    const data = (parts.find((p: { type: string }) => p.type === 'image_url')?.dataUri.data ?? '') as string;
+    const ok = data.startsWith('data:image/') && body.topP === undefined; // D만 통하는 CLOVA라고 가정
+    return new Response(JSON.stringify(ok ? chatOk('{"candidates":[{"id":"hs-pl-pulldown","confidence":0.9}]}') : { status: { code: '40001', message: 'Invalid parameter' } }), { status: ok ? 200 : 400 });
+  }) as unknown as typeof fetch;
+  const { env } = fakeAi();
+  const { db, call, anon, setConfig } = await setup({ ...env, fetch: fetcher });
+  try {
+    await setConfig({ gear: { on: true, perUser: 10, dailyCap: 500 } });
+    const t = await anon('device-ai-gear-var-000');
+    const r = await call('post', '/ai/gear', { image, format: 'png' }, t);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.via, 'D');
+    assert.equal(sent.length, 4); // A, B, C, D
+    // 코치(글만)는 다시 시도하지 않음
+    sent.length = 0;
+    assert.equal((await call('post', '/ai/coach', { question: '질문' }, t)).body.reason, 'http-400:40001');
+    assert.equal(sent.length, 1);
   } finally {
     await db.close();
   }

@@ -109,7 +109,7 @@ const gear: Handler = async (req, _v, deps) => {
   );
   return metered('gear', me.sub, deps, async () => {
     const r = await chat(ai, gearMessages(image, rows), { maxTokens: 200, temperature: 0.1 });
-    return { out: { candidates: parseGear(r.text, new Set(rows.map((g) => g.id))) }, promptTokens: r.promptTokens, completionTokens: r.completionTokens };
+    return { out: { candidates: parseGear(r.text, new Set(rows.map((g) => g.id))), via: r.variant }, promptTokens: r.promptTokens, completionTokens: r.completionTokens };
   });
 };
 
