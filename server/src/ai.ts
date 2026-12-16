@@ -60,6 +60,8 @@ export interface AiEnv {
 /** AI 호출 실패 — reason만 로그에 남긴다 */
 export class AiError extends Error {
   readonly reason: string;
+  /** 진단용 CLOVA 오류 문구 (걸러 낸 것) */
+  detail?: string;
   constructor(reason: string) {
     super(reason);
     this.reason = reason;
@@ -68,7 +70,7 @@ export class AiError extends Error {
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
-  content: string | ({ type: 'text'; text: string } | { type: 'image_url'; dataUri: { data: string } })[];
+  content: string | ({ type: 'text'; text: string } | { type: 'image_url'; dataUri: { data: string } } | { type: 'image_url'; imageUrl: { url: string } })[];
 }
 
 export interface ChatResult {
@@ -95,11 +97,15 @@ async function post(env: AiEnv, url: string, headers: Record<string, string>, bo
   if (res.status === 401 || res.status === 403) throw new AiError(`auth-${res.status}`);
   if (!res.ok) {
     // CLOVA는 오류 본문에 status.code(예: 40063 이미지 오류)를 준다 — 숫자 코드만 덧붙임
-    const code = await res
+    const st = await res
       .json()
-      .then((b: { status?: { code?: unknown } }) => String(b?.status?.code ?? ''))
-      .catch(() => '');
-    throw new AiError(`http-${res.status}${/^\d{3,6}$/.test(code) ? `:${code}` : ''}`);
+      .then((b: { status?: { code?: unknown; message?: unknown } }) => b?.status ?? {})
+      .catch(() => ({}) as { code?: unknown; message?: unknown });
+    const code = String(st.code ?? '');
+    const e = new AiError(`http-${res.status}${/^\d{3,6}$/.test(code) ? `:${code}` : ''}`);
+    // CLOVA 오류 문구(파라미터 이름 등) — 영문·숫자·기호 일부만, 120자까지 (사용자 글·키가 섞이지 않게)
+    if (typeof st.message === 'string') e.detail = st.message.replace(/[^A-Za-z0-9 _.,:()\[\]'"/-]/g, '').slice(0, 120);
+    throw e;
   }
   try {
     return await res.json();
@@ -111,8 +117,8 @@ async function post(env: AiEnv, url: string, headers: Record<string, string>, bo
 type Part = Exclude<ChatMessage['content'], string>[number];
 
 /** 사진 요청이 CLOVA에서 40001(잘못된 파라미터)로 거절될 때 시험해 볼 요청 모양 — 문서에 dataUri 예시가 없어 실제 응답으로 확인 (2026-12-16)
- *  A 그대로 · B data:…;base64, 붙임 · C topP·repetitionPenalty 뺌 · D B+C · E 글을 사진 앞에 */
-const imageVariants = ['A', 'B', 'C', 'D', 'E'] as const;
+ *  A 그대로 · B data:…;base64, 붙임 · C topP·repetitionPenalty 뺌 · D B+C · E 글을 사진 앞에 · F imageUrl에 data: 주소 */
+const imageVariants = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 export type ImageVariant = (typeof imageVariants)[number];
 
 const mimeOf = (b64: string) => (b64.startsWith('iVBOR') ? 'image/png' : 'image/jpeg');
@@ -120,9 +126,13 @@ const mimeOf = (b64: string) => (b64.startsWith('iVBOR') ? 'image/png' : 'image/
 function shape(messages: ChatMessage[], v: ImageVariant): ChatMessage[] {
   return messages.map((m) => {
     if (typeof m.content === 'string') return m;
-    let parts: Part[] = m.content.map((p) =>
-      p.type === 'image_url' && (v === 'B' || v === 'D') ? { type: 'image_url', dataUri: { data: `data:${mimeOf(p.dataUri.data)};base64,${p.dataUri.data}` } } : p,
-    );
+    let parts: Part[] = m.content.map((p): Part => {
+      if (p.type !== 'image_url' || !('dataUri' in p)) return p;
+      const uri = `data:${mimeOf(p.dataUri.data)};base64,${p.dataUri.data}`;
+      if (v === 'B' || v === 'D') return { type: 'image_url', dataUri: { data: uri } };
+      if (v === 'F') return { type: 'image_url', imageUrl: { url: uri } };
+      return p;
+    });
     if (v === 'E') parts = [...parts.filter((p) => p.type === 'text'), ...parts.filter((p) => p.type !== 'text')];
     return { ...m, content: parts };
   });
@@ -132,15 +142,18 @@ export async function chat(env: AiEnv, messages: ChatMessage[], opts: { maxToken
   if (!env.chatUrl || !env.apiKey) throw new AiError('not-configured');
   const hasImage = messages.some((m) => typeof m.content !== 'string' && m.content.some((p) => p.type === 'image_url'));
   const tries: readonly ImageVariant[] = hasImage ? imageVariants : ['A'];
-  let last: unknown;
+  const notes: string[] = [];
+  let last: AiError | undefined;
   for (const v of tries) {
     try {
       return { ...(await chatOnce({ ...env, chatUrl: env.chatUrl }, shape(messages, v), opts, v === 'C' || v === 'D')), variant: v };
     } catch (e) {
       if (!(e instanceof AiError) || e.reason !== 'http-400:40001') throw e;
+      notes.push(`${v}:${e.detail ?? ''}`);
       last = e;
     }
   }
+  if (last && hasImage) last.detail = notes.join(' | ').slice(0, 400);
   throw last;
 }
 
