@@ -273,6 +273,9 @@ NCP_ROW = {
                  code='lib/services/kakao_auth.dart (SdkKakaoAuth) · lib/data/record_sync.dart · lib/state/app_state.dart (loginKakao · syncRecords) · server/src/member-api.ts',
                  target='카카오 로그인 → 동의한 회원만 운동·체성분·물·식단 기록 서버 저장, 기기 변경 시 이어 쓰기 (N5)', iface='API /auth/kakao · /me · /me/consent · /me/records (Cloud DB)',
                  stage='1단계 기반', note='2026-12-15 실기기 확인 (탈퇴 제외)'),
+    # 기구 사진 AI — 서버 준비·정확도 시험 중 (2026-12-16), 앱은 아직 데모
+    '3.2.1': dict(target='사진 → 서버 /ai/gear(HCX-005: 종류·보이는 브랜드) → 카탈로그 후보 → 지금의 확인 화면 (N6, 정확도 시험 통과 시 앱 연결)', iface='[서버 준비] API /ai/gear → API Gateway "clova" → CLOVA Studio HCX-005 · 앱은 DemoGearRecognizer', dec='D-008, D-024, D-033',
+                  left='정확도 시험 중 — 1차 0/10(제품을 바로 고르게 함) → 2차 7/10(종류 먼저 고르기, 틀린 3장은 모두 시티드 로우를 랫풀다운으로), 3차는 헬스장 사진 25~30장·종류 80% 기준 · 통과하면 앱 연결·출시 필요', note='2026-12-16 시험 진행 기록: 4번 4-17 자'),
     # 2.16.0 (N6 AI 1차, 2026-12-15 실기기 확인)
     '4.2': dict(st='실동작', does='직접 쓴 질문 → 우리 서버 → HyperCLOVA X 답 (켜 두면 이번 주 세트·연속 주·부위 밸런스·최근 체중 등 숫자 요약을 함께), 하루 5회 · 다 쓰거나 실패·오프라인이면 규칙 답 (2.16.0)',
                 left='정식 서비스 전 CLOVA Studio 서비스 API 키로 교체 · 대화 이어 가기(앞 질문 기억) 없음', code='lib/screens/coach_screen.dart · lib/services/ai_service.dart · lib/data/coach_context.dart · server/src/ai-api.ts',
