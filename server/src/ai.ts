@@ -70,12 +70,10 @@ export class AiError extends Error {
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
-  content: string | ({ type: 'text'; text: string } | { type: 'image_url'; dataUri: { data: string } } | { type: 'image_url'; imageUrl: { url: string } })[];
+  content: string | ({ type: 'text'; text: string } | { type: 'image_url'; dataUri: { data: string } })[];
 }
 
 export interface ChatResult {
-  /** 사진 요청에서 통한 요청 모양 (진단용, chat()만 채움) */
-  variant?: string;
   text: string;
   promptTokens: number;
   completionTokens: number;
@@ -114,57 +112,20 @@ async function post(env: AiEnv, url: string, headers: Record<string, string>, bo
   }
 }
 
-type Part = Exclude<ChatMessage['content'], string>[number];
-
-/** 사진 요청이 CLOVA에서 40001(잘못된 파라미터)로 거절될 때 시험해 볼 요청 모양 — 문서에 dataUri 예시가 없어 실제 응답으로 확인 (2026-12-16)
- *  A 그대로 · B data:…;base64, 붙임 · C topP·repetitionPenalty 뺌 · D B+C · E 글을 사진 앞에 · F imageUrl에 data: 주소 */
-const imageVariants = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
-export type ImageVariant = (typeof imageVariants)[number];
-
-const mimeOf = (b64: string) => (b64.startsWith('iVBOR') ? 'image/png' : 'image/jpeg');
-
-function shape(messages: ChatMessage[], v: ImageVariant): ChatMessage[] {
-  return messages.map((m) => {
-    if (typeof m.content === 'string') return m;
-    let parts: Part[] = m.content.map((p): Part => {
-      if (p.type !== 'image_url' || !('dataUri' in p)) return p;
-      const uri = `data:${mimeOf(p.dataUri.data)};base64,${p.dataUri.data}`;
-      if (v === 'B' || v === 'D') return { type: 'image_url', dataUri: { data: uri } };
-      if (v === 'F') return { type: 'image_url', imageUrl: { url: uri } };
-      return p;
-    });
-    if (v === 'E') parts = [...parts.filter((p) => p.type === 'text'), ...parts.filter((p) => p.type !== 'text')];
-    return { ...m, content: parts };
-  });
-}
-
 export async function chat(env: AiEnv, messages: ChatMessage[], opts: { maxTokens: number; temperature: number }): Promise<ChatResult> {
   if (!env.chatUrl || !env.apiKey) throw new AiError('not-configured');
-  const hasImage = messages.some((m) => typeof m.content !== 'string' && m.content.some((p) => p.type === 'image_url'));
-  const tries: readonly ImageVariant[] = hasImage ? imageVariants : ['A'];
-  const notes: string[] = [];
-  let last: AiError | undefined;
-  for (const v of tries) {
-    try {
-      return { ...(await chatOnce({ ...env, chatUrl: env.chatUrl }, shape(messages, v), opts, v === 'C' || v === 'D')), variant: v };
-    } catch (e) {
-      if (!(e instanceof AiError) || e.reason !== 'http-400:40001') throw e;
-      notes.push(`${v}:${e.detail ?? ''}`);
-      last = e;
-    }
-  }
-  if (last && hasImage) last.detail = notes.join(' | ').slice(0, 400);
-  throw last;
+  return chatOnce({ ...env, chatUrl: env.chatUrl }, messages, opts);
 }
 
-async function chatOnce(env: AiEnv & { chatUrl: string }, messages: ChatMessage[], opts: { maxTokens: number; temperature: number }, plain: boolean): Promise<ChatResult> {
+async function chatOnce(env: AiEnv & { chatUrl: string }, messages: ChatMessage[], opts: { maxTokens: number; temperature: number }): Promise<ChatResult> {
   const headers: Record<string, string> = { Authorization: `Bearer ${env.apiKey}`, 'X-NCP-CLOVASTUDIO-REQUEST-ID': randomUUID() };
   if (env.gatewayKey) headers['x-ncp-apigw-api-key'] = env.gatewayKey;
   const r = (await post(env, env.chatUrl, headers, {
     messages,
     maxTokens: opts.maxTokens,
     temperature: opts.temperature,
-    ...(plain ? {} : { topP: 0.8, repetitionPenalty: 1.1 }),
+    topP: 0.8,
+    repetitionPenalty: 1.1,
   })) as { status?: { code?: string }; result?: { message?: { content?: unknown }; usage?: { promptTokens?: unknown; completionTokens?: unknown } } };
   const text = r?.result?.message?.content;
   if (r?.status?.code !== '20000' || typeof text !== 'string') throw new AiError(`clova-${String(r?.status?.code ?? 'unknown')}`);
@@ -336,19 +297,32 @@ export interface GearRow {
   category: string;
 }
 
+/** 종류별 생김새 설명 — 모델이 먼저 종류를 고르게 한다 (2026-12-16 1차 시험: 제품을 바로 고르게 하면 10장 중 0장) */
+const categoryHints: Record<string, string> = {
+  랫풀다운: '앉아서 머리 위의 바나 손잡이를 아래로 당김, 허벅지를 누르는 패드, 기둥이 위로 높음',
+  로우: '앉아서 앞쪽 손잡이를 몸 쪽으로 당김, 가슴을 대는 패드나 발판',
+  '체스트 프레스': '등을 기대고 앉아 가슴 높이 손잡이를 앞으로 밂',
+  '레그 프레스': '앉거나 기대 누워 큰 발판을 다리로 밂',
+};
+
+/** 사진 데이터 — CLOVA는 dataUri.data에 'data:…;base64,' 접두어가 있어야 받는다 (없으면 40001, 2026-12-16 확인) */
+export const dataUri = (image: Image) => `data:${image.format === 'png' ? 'image/png' : 'image/jpeg'};base64,${image.data}`;
+
 export function gearMessages(image: Image, gear: GearRow[]): ChatMessage[] {
-  const list = gear.map((g) => `${g.id} | ${g.brand} | ${g.name_ko} | ${g.category}`).join('\n');
+  const cats = [...new Set(gear.map((g) => g.category))];
+  const brands = [...new Set(gear.map((g) => g.brand))];
+  const list = cats.map((c) => `- ${c}${categoryHints[c] ? `: ${categoryHints[c]}` : ''}`).join('\n');
   return [
     {
       role: 'user',
       content: [
-        { type: 'image_url', dataUri: { data: image.data } },
+        { type: 'image_url', dataUri: { data: dataUri(image) } },
         {
           type: 'text',
           text:
-            `사진 속 운동 기구가 아래 목록(id | 브랜드 | 이름 | 종류)의 어느 것인지 가능성이 높은 순서로 최대 3개 고르세요.\n` +
-            `JSON으로만 답하세요: {"candidates":[{"id":"목록의 id","confidence":0.0~1.0}]}\n` +
-            `운동 기구가 아니거나 목록에 없으면 {"candidates":[]}\n\n${list}`,
+            `사진 속 헬스장 운동 기구의 종류를 아래 목록에서 하나 고르세요. 목록의 어느 것과도 다르면(스미스 머신, 케이블, 벤치, 랙, 덤벨, 유산소 기구 등) "기타"입니다.\n${list}\n- 기타\n\n` +
+            `기구에 브랜드 글자가 보이면 그대로 적고, 안 보이면 빈칸으로 두세요 (추측 금지). 알려진 브랜드 예: ${brands.join(', ')}\n` +
+            `JSON으로만 답하세요: {"category":"종류","brand":"보이는 브랜드 또는 빈칸","confidence":0.0~1.0}`,
         },
       ],
     },
@@ -360,24 +334,34 @@ export interface GearCandidate {
   confidence: number;
 }
 
-/** 모델 답(JSON 글) → 목록에 있는 ID만, 최대 3개 */
-export function parseGear(text: string, known: Set<string>): GearCandidate[] {
+export interface GearRead {
+  category: string | null; // 목록의 종류, 기타·못 읽음 = null
+  brand: string;
+  candidates: GearCandidate[];
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
+const brandAlias: Record<string, string> = { 해머스트렝스: 'hammerstrength', 라이프피트니스: 'lifefitness', 테크노짐: 'technogym', 사이벡스: 'cybex', 매트릭스: 'matrix' };
+
+/** 모델 답 {category, brand, confidence} → 그 종류의 카탈로그 기구, 보이는 브랜드와 같은 것 먼저 (최대 3개) */
+export function parseGear(text: string, gear: GearRow[]): GearRead {
+  const none: GearRead = { category: null, brand: '', candidates: [] };
   const a = text.indexOf('{'), b = text.lastIndexOf('}');
-  if (a < 0 || b <= a) return [];
-  let v: unknown;
+  if (a < 0 || b <= a) return none;
+  let v: { category?: unknown; brand?: unknown; confidence?: unknown };
   try {
     v = JSON.parse(text.slice(a, b + 1));
   } catch {
-    return [];
+    return none;
   }
-  const list = (v as { candidates?: unknown })?.candidates;
-  if (!Array.isArray(list)) return [];
-  const out: GearCandidate[] = [];
-  for (const c of list) {
-    const id = (c as { id?: unknown })?.id, conf = (c as { confidence?: unknown })?.confidence;
-    if (typeof id !== 'string' || !known.has(id) || out.some((o) => o.id === id)) continue;
-    out.push({ id, confidence: typeof conf === 'number' && Number.isFinite(conf) ? Math.min(1, Math.max(0, conf)) : 0 });
-    if (out.length === 3) break;
-  }
-  return out;
+  const brand = typeof v?.brand === 'string' ? v.brand.trim().slice(0, 40) : '';
+  const cat = typeof v?.category === 'string' ? gear.find((g) => norm(g.category) === norm(v.category as string))?.category : undefined;
+  if (!cat) return { ...none, brand };
+  const conf = typeof v.confidence === 'number' && Number.isFinite(v.confidence) ? Math.min(1, Math.max(0, v.confidence)) : 0.5;
+  const nb = norm(brand);
+  const seen = nb ? (brandAlias[nb] ?? nb) : '';
+  const same = (g: GearRow) => seen !== '' && (norm(g.brand).includes(seen) || seen.includes(norm(g.brand)));
+  const ranked = gear.filter((g) => g.category === cat).sort((x, y) => Number(same(y)) - Number(same(x)) || x.id.localeCompare(y.id));
+  const candidates = ranked.slice(0, 3).map((g) => ({ id: g.id, confidence: Math.round((same(g) ? conf : conf * 0.6) * 100) / 100 }));
+  return { category: cat, brand, candidates };
 }

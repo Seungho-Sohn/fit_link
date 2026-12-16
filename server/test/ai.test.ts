@@ -42,15 +42,19 @@ test('인바디 결과지 글자 → 체중·골격근량·체지방률 (표준 
   assert.deepEqual(parseInbody(table), { weight: 72.3, muscle: 33.1, fatPct: 21 });
 });
 
-test('기구 답 해석 — 목록에 있는 ID만, 중복 없이 최대 3개', () => {
-  const known = new Set(['a', 'b', 'c', 'd']);
-  assert.deepEqual(parseGear('결과: {"candidates":[{"id":"a","confidence":0.9},{"id":"x","confidence":0.8},{"id":"a"},{"id":"b","confidence":7},{"id":"c"},{"id":"d"}]}', known), [
-    { id: 'a', confidence: 0.9 },
-    { id: 'b', confidence: 1 },
-    { id: 'c', confidence: 0 },
-  ]);
-  assert.deepEqual(parseGear('모르겠어요', known), []);
-  assert.deepEqual(parseGear('{"candidates": "a"}', known), []);
+test('기구 답 해석 — 종류 → 그 종류 기구, 보이는 브랜드 먼저 · 기타·이상한 답은 후보 없음', () => {
+  const g = (id: string, brand: string, category: string) => ({ id, brand, name_ko: id, category });
+  const gear = [g('hs-pl-pulldown', 'Hammer Strength', '랫풀다운'), g('lf-ins-pulldown', 'Life Fitness', '랫풀다운'), g('cybex-pulldown', 'Cybex', '랫풀다운'), g('newtech-pulldown', '뉴텍', '랫풀다운'), g('hs-pl-chest', 'Hammer Strength', '체스트 프레스')];
+  assert.deepEqual(parseGear('답: {"category":"랫풀다운","brand":"Life Fitness","confidence":0.8}', gear), {
+    category: '랫풀다운', brand: 'Life Fitness',
+    candidates: [{ id: 'lf-ins-pulldown', confidence: 0.8 }, { id: 'cybex-pulldown', confidence: 0.48 }, { id: 'hs-pl-pulldown', confidence: 0.48 }],
+  });
+  assert.equal(parseGear('{"category":"랫풀다운","brand":"해머스트렝스","confidence":0.9}', gear).candidates[0].id, 'hs-pl-pulldown'); // 한글 브랜드
+  assert.equal(parseGear('{"category":"랫풀다운","brand":"HAMMER STRENGTH","confidence":0.9}', gear).candidates[0].id, 'hs-pl-pulldown');
+  assert.deepEqual(parseGear('{"category":"체스트프레스","brand":"","confidence":2}', gear).candidates, [{ id: 'hs-pl-chest', confidence: 0.6 }]); // 띄어쓰기 달라도, 브랜드 모르면 낮춤
+  assert.deepEqual(parseGear('{"category":"기타","brand":"","confidence":0.9}', gear), { category: null, brand: '', candidates: [] });
+  assert.deepEqual(parseGear('모르겠어요', gear).candidates, []);
+  assert.deepEqual(parseGear('{"category": 3}', gear).candidates, []);
 });
 
 test('AI 설정 — 빠지거나 이상한 값은 처음 값, 한국 날짜', () => {
@@ -227,18 +231,19 @@ test('인바디 결과지 — OCR로 보내 숫자만 돌려줌, 사진 검사',
 });
 
 test('기구 사진 — 켜면 HCX-005에 사진+목록, 목록에 있는 후보만', async () => {
-  const { env, sent } = fakeAi({ chat: chatOk('{"candidates":[{"id":"lf-ins-pulldown","confidence":0.8},{"id":"made-up","confidence":0.5}]}') });
+  const { env, sent } = fakeAi({ chat: chatOk('{"category":"랫풀다운","brand":"Life Fitness","confidence":0.8}') });
   const { db, call, anon, setConfig } = await setup({ ...env, gatewayKey: 'gw-key' });
   try {
     await setConfig({ gear: { on: true, perUser: 10, dailyCap: 500 } });
     const t = await anon('device-ai-gear-000000');
     const r = await call('post', '/ai/gear', { image, format: 'png' }, t);
     assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.deepEqual(r.body, { candidates: [{ id: 'lf-ins-pulldown', confidence: 0.8 }], via: 'A', remaining: 9 });
+    assert.deepEqual(r.body, { candidates: [{ id: 'lf-ins-pulldown', confidence: 0.8 }, { id: 'hs-pl-pulldown', confidence: 0.48 }], category: '랫풀다운', brand: 'Life Fitness', remaining: 9 });
     assert.equal(sent[0].headers['x-ncp-apigw-api-key'], 'gw-key');
     const content = (sent[0].body.messages as { content: { type: string; dataUri?: { data: string }; text?: string }[] }[])[0].content;
-    assert.equal(content[0].dataUri?.data, image);
-    assert.match(content[1].text ?? '', /hs-pl-pulldown \| Hammer Strength \| 프론트 풀다운/);
+    assert.equal(content[0].dataUri?.data, `data:image/png;base64,${image}`); // 접두어 없으면 CLOVA가 40001
+    assert.match(content[1].text ?? '', /- 랫풀다운: 앉아서 머리 위/);
+    assert.match(content[1].text ?? '', /Hammer Strength, Life Fitness/);
   } finally {
     await db.close();
   }
@@ -281,30 +286,3 @@ test('AI 실패 이유 — CLOVA 오류 코드(숫자)만 응답에 (원문 없�
   }
 });
 
-test('기구 사진 — CLOVA가 40001로 거절하면 요청 모양을 바꿔 다시 (통한 모양을 via로)', async () => {
-  const sent: Record<string, unknown>[] = [];
-  const fetcher = (async (_url: string, init: RequestInit) => {
-    const body = JSON.parse(String(init.body));
-    sent.push(body);
-    const parts = body.messages.flatMap((m: { content: unknown }) => (Array.isArray(m.content) ? m.content : []));
-    const data = (parts.find((p: { type: string }) => p.type === 'image_url')?.dataUri.data ?? '') as string;
-    const ok = data.startsWith('data:image/') && body.topP === undefined; // D만 통하는 CLOVA라고 가정
-    return new Response(JSON.stringify(ok ? chatOk('{"candidates":[{"id":"hs-pl-pulldown","confidence":0.9}]}') : { status: { code: '40001', message: 'Invalid parameter' } }), { status: ok ? 200 : 400 });
-  }) as unknown as typeof fetch;
-  const { env } = fakeAi();
-  const { db, call, anon, setConfig } = await setup({ ...env, fetch: fetcher });
-  try {
-    await setConfig({ gear: { on: true, perUser: 10, dailyCap: 500 } });
-    const t = await anon('device-ai-gear-var-000');
-    const r = await call('post', '/ai/gear', { image, format: 'png' }, t);
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal(r.body.via, 'D');
-    assert.equal(sent.length, 4); // A, B, C, D
-    // 코치(글만)는 다시 시도하지 않음
-    sent.length = 0;
-    assert.equal((await call('post', '/ai/coach', { question: '질문' }, t)).body.reason, 'http-400:40001 Invalid parameter');
-    assert.equal(sent.length, 1);
-  } finally {
-    await db.close();
-  }
-});
