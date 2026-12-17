@@ -15,7 +15,7 @@ class NewsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = _s.now();
-    final n = newsFor(now);
+    final n = newsFor(now, interest: _s.interest);
     final feat = n.today;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
@@ -24,7 +24,7 @@ class NewsSection extends StatelessWidget {
           const LiveDot(size: 6),
           const SizedBox(width: 7),
           Expanded(child: Text('오늘의 헬스 소식', style: F.inter(size: 12, w: FontWeight.w500))),
-          Text('${_fmt(now)} · 매일 바뀌어요', style: F.inter(size: 9.5, color: C.textFaint)),
+          Text('${_fmt(now)} · ${_s.interest == null ? '매일 바뀌어요' : '관심 운동 맞춤'}', style: F.inter(size: 9.5, color: C.textFaint)),
         ]),
       ),
       TapArea(

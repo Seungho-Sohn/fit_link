@@ -2,11 +2,14 @@
 import 'package:fit_link/data/gym_data_csv.dart' show parseCsv;
 
 const newsFile = 'news.csv';
-const newsCols = ['기사ID', '분류', '아이콘', '제목', '요약', '본문', '참고 자료'];
+const newsCols = ['기사ID', '분류', '아이콘', '제목', '요약', '본문', '참고 자료', '관심 운동'];
+
+/// '관심 운동' 칸에 쓸 수 있는 값 (온보딩 3단계 보기 순서와 같다). 비워 두면 모든 회원에게.
+const newsInterests = ['웨이트', '홈트', '유산소'];
 const newsCategories = ['가이드라인', '운동팁', '영양', '회복'];
 const maxTitle = 40, maxSummary = 100, maxBody = 1500;
 
-typedef NewsRow = ({String id, String category, String emoji, String title, String summary, String body, String source});
+typedef NewsRow = ({String id, String category, String emoji, String title, String summary, String body, String source, List<int> interests});
 
 final _id = RegExp(r'^news-\d{2,}$');
 
@@ -33,11 +36,14 @@ final _id = RegExp(r'^news-\d{2,}$');
       summary: v['요약']!,
       body: v['본문']!.replaceAll('\r\n', '\n'),
       source: v['참고 자료']!,
+      interests: [for (final t in v['관심 운동']!.split('·').map((t) => t.trim()).where((t) => t.isNotEmpty)) newsInterests.indexOf(t)],
     );
     final before = errors.length;
     if (!_id.hasMatch(row.id)) errors.add('$at: 기사ID "${row.id}"는 news-01 같은 형식이어야 해요');
     if (!ids.add(row.id)) errors.add('$at: 기사ID "${row.id}"가 앞에서 이미 쓰였어요');
     if (!newsCategories.contains(row.category)) errors.add('$at: 분류 "${row.category}"는 ${newsCategories.join('·')} 중 하나여야 해요');
+    final badTags = v['관심 운동']!.split('·').map((t) => t.trim()).where((t) => t.isNotEmpty && !newsInterests.contains(t));
+    if (badTags.isNotEmpty) errors.add('$at: 관심 운동 "${badTags.join('·')}"는 ${newsInterests.join('·')} 중에서 ·로 나눠 적어야 해요 (비우면 모든 회원)');
     if (row.emoji.isEmpty) errors.add('$at: 아이콘(이모지)이 비어 있어요');
     for (final (name, value, max) in [('제목', row.title, maxTitle), ('요약', row.summary, maxSummary), ('본문', row.body, maxBody)]) {
       if (value.isEmpty) errors.add('$at: $name이(가) 비어 있어요');
@@ -59,7 +65,7 @@ String generateNews(List<NewsRow> rows) {
     ..writeln()
     ..writeln('const newsItems = <NewsItem>[');
   for (final r in rows) {
-    b.writeln('  NewsItem(${_str(r.id)}, ${_str(r.category)}, ${_str(r.emoji)}, ${_str(r.title)}, ${_str(r.summary)}, ${_str(r.body)}, ${_str(r.source)}),');
+    b.writeln('  NewsItem(${_str(r.id)}, ${_str(r.category)}, ${_str(r.emoji)}, ${_str(r.title)}, ${_str(r.summary)}, ${_str(r.body)}, ${_str(r.source)}${r.interests.isEmpty ? '' : ', interests: ${r.interests}'}),');
   }
   b.writeln('];');
   return b.toString();

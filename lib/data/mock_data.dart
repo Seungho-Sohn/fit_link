@@ -169,36 +169,20 @@ const seedComments = <String, List<Comment>>{
   ],
 };
 
+/// 커뮤니티 그룹 (F-COMM-3). 멤버 수는 예시 값 — 내가 참여하면 +1 (참여 여부는 AppState.groupsJoined에 저장)
 class Group {
   final String em, name, desc;
-  int members;
-  bool joined;
-  Group(this.em, this.name, this.desc, this.members, this.joined);
+  final int members;
+  const Group(this.em, this.name, this.desc, this.members);
 }
 
-List<Group> seedGroups() => [
-      Group('🌅', '강남 아침 헬스 모임', '오전 6–8시 함께 운동 · 인증 필수', 128, false),
-      Group('🏋️', '3대 500 클럽', '스쿼트·벤치·데드 총합 500kg 목표', 342, true),
-      Group('🥗', '다이어트 식단 공유방', '매일 식단 인증 & 레시피 공유', 891, false),
-      Group('🏃', '러닝 크루 강남', '주말 한강 러닝 · 페이스 그룹별 모집', 205, false),
-      Group('💪', '헬린이 첫걸음', '초보자 환영 · 운동 질문 자유롭게', 1540, false),
-    ];
-
-class Challenge {
-  final String em, title, desc, badge;
-  final bool live;
-  int prog;
-  String meta;
-  bool joined;
-  Challenge(this.em, this.title, this.desc, this.badge, this.live, this.prog, this.meta, this.joined);
-}
-
-List<Challenge> seedChallenges() => [
-      Challenge('🦵', '30일 스쿼트 챌린지', '매일 스쿼트 인증 · 3,204명 참여중', 'D-18', true, 40, '12 / 30일 완료', true),
-      Challenge('🌅', '7일 아침 운동 인증', '오전 9시 전 운동 인증 · 892명 참여중', 'HOT', true, 57, '4 / 7일 완료', true),
-      Challenge('📉', '10kg 감량 프로젝트', '12주 그룹 챌린지 · 상금 100만원', '모집중', false, 0, '다음 기수 8/15 시작', false),
-      Challenge('🥩', '단백질 150g 30일', '매일 단백질 목표 달성 · 1,540명', 'D-25', true, 17, '5 / 30일 완료', false),
-    ];
+const seedGroups = [
+  Group('🌅', '강남 아침 헬스 모임', '오전 6–8시 함께 운동 · 인증 필수', 128),
+  Group('🏋️', '3대 500 클럽', '스쿼트·벤치·데드 총합 500kg 목표', 341),
+  Group('🥗', '다이어트 식단 공유방', '매일 식단 인증 & 레시피 공유', 891),
+  Group('🏃', '러닝 크루 강남', '주말 한강 러닝 · 페이스 그룹별 모집', 205),
+  Group('💪', '헬린이 첫걸음', '초보자 환영 · 운동 질문 자유롭게', 1540),
+];
 
 const rankList = [
   (rank: '🥇', name: '철봉의신', meta: '운동 7일 · 1,240pt', score: '1240', top: true),
