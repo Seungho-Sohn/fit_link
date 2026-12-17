@@ -6,6 +6,7 @@ import '../data/coach_context.dart';
 import '../data/coach_match.dart';
 import '../data/gym_pick.dart';
 import '../data/mock_data.dart';
+import '../data/weekly_report.dart';
 import '../data/workout_stats.dart';
 import '../services/ai_service.dart';
 import '../services/location.dart';
@@ -286,14 +287,21 @@ class _CoachScreenState extends State<CoachScreen> {
       );
 
   Widget _report() {
+    final r = weeklyReport(_s.workoutLog, _s.now(), target: _s.weeklyTarget);
     Widget rg(String l, String v, String u) => Box(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(l, style: F.inter(size: 9, color: C.textDim)),
             const SizedBox(height: 3),
-            Text.rich(TextSpan(children: [TextSpan(text: v, style: F.gnum(size: 20)), TextSpan(text: u, style: F.inter(size: 9, color: C.cLow, w: FontWeight.w500))])),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text.rich(TextSpan(children: [TextSpan(text: v, style: F.gnum(size: 20)), TextSpan(text: u, style: F.inter(size: 9, color: C.cLow, w: FontWeight.w500))])),
+            ),
           ]),
         );
+    String md(DateTime d) => '${d.month}월 ${d.day}일';
+    final change = switch (r.change) { final c? when c.round() != 0 => ' ${c > 0 ? '+' : '−'}${c.abs().round()}%', _ => ' kg' };
     return Box(
       margin: const EdgeInsets.only(bottom: 12),
       border: C.goldDim,
@@ -302,23 +310,33 @@ class _CoachScreenState extends State<CoachScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('📊 이번 주 리포트', style: F.kr(size: 14)),
         const SizedBox(height: 3),
-        Text('8월 4일 – 8월 10일 · 목표: ${_s.goal}', style: F.inter(size: 9.5, color: C.textFaint)),
+        Text('${md(r.monday)} – ${md(r.today)}${r.today.weekday == 7 ? '' : ' (오늘까지)'} · 목표: ${_s.goal}', style: F.inter(size: 9.5, color: C.textFaint)),
         const SizedBox(height: 12),
         FlexGrid(
           columns: 2, ratio: 2.4, hSpacing: 9, vSpacing: 9,
-          children: [rg('운동 일수', '4 / 5', ' 회'), rg('총 볼륨', '42,800', ' +8%'), rg('신규 PR', '2', ' 개'), rg('평균 심박', '138', ' bpm')],
+          children: [
+            rg('운동 일수', '${r.days} / ${r.target}', ' 일'),
+            rg('총 볼륨', comma(r.volume.round()), change),
+            rg('신기록', '${r.prs.length}', ' 종목'),
+            rg('유산소', '${r.cardio.minutes}', ' 분'),
+          ],
         ),
         const SizedBox(height: 12),
-        Text(
-          '이번 주 등·팔 볼륨은 목표를 넘겼고 데드리프트에서 새 PR(185kg)을 세웠어요 🎉 다만 하체가 4세트로 부족했어요. 다음 주엔 하체 세션을 한 번 더 넣어 균형을 맞추는 걸 추천해요. 이 페이스면 목표 달성까지 순항 중이에요!',
-          style: F.inter(size: 11.5, color: C.textDim, w: FontWeight.w300, h: 1.6),
-        ),
+        Text(weeklyReportText(r, bodyweight: _s.interest == 1), style: F.inter(size: 11.5, color: C.textDim, w: FontWeight.w300, h: 1.6)),
+        const SizedBox(height: 8),
+        Text('내 운동 기록으로 계산한 리포트예요 · 신기록은 지난주까지의 최고 기록과 비교', style: F.inter(size: 9, color: C.textFaint)),
       ]),
     );
   }
 }
 
 /* ================= 실시간 코칭 (세트 → 90초 휴식 → 다음 세트) ================= */
+/// 실시간 코칭 완료 요약의 운동 시간 ("12분 5초", 1분이 안 되면 "40초")
+String liveDuration(Duration d) {
+  final m = d.inMinutes, s = d.inSeconds % 60;
+  return m == 0 ? '$s초' : (s == 0 ? '$m분' : '$m분 $s초');
+}
+
 class LiveCoachScreen extends StatefulWidget {
   const LiveCoachScreen({super.key});
   @override
@@ -331,6 +349,7 @@ class _LiveCoachScreenState extends State<LiveCoachScreen> with SingleTickerProv
   int restT = 90;
   Timer? timer;
   String? cueOverride;
+  final watch = Stopwatch()..start(); // 실제 운동 시간 — 완료 요약에 쓴다
   late final AnimationController pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))..repeat();
 
   @override
@@ -350,9 +369,10 @@ class _LiveCoachScreenState extends State<LiveCoachScreen> with SingleTickerProv
       return;
     }
     if (set >= liveSteps.length) {
+      watch.stop();
       setState(() {
         done = true;
-        cueOverride = '🎉 운동 완료! 스쿼트 5세트 끝냈어요. 평균 심박 138bpm · 소모 320kcal. 오늘도 훌륭했어요!';
+        cueOverride = '🎉 운동 완료! 바벨 스쿼트 ${liveSteps.length}세트를 ${liveDuration(watch.elapsed)} 동안 끝냈어요. 오늘도 훌륭했어요!';
       });
       return;
     }

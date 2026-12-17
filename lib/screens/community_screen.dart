@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../data/challenge.dart' show ddayLabel;
+import '../data/comm_challenge.dart';
 import '../data/mock_data.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -6,9 +8,7 @@ import '../widgets/common.dart';
 
 AppState get _s => AppState.I;
 
-// 글·댓글·좋아요는 AppState(기기에 저장). 그룹·챌린지는 앱 실행 중에만 유지되는 목업.
-final List<Group> _groups = seedGroups();
-final List<Challenge> _challenges = seedChallenges();
+// 글·댓글·좋아요, 챌린지 참여·인증, 그룹 참여는 AppState(기기에 저장). 다른 회원과 공유는 커뮤니티 서버(N7) 뒤에.
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -251,99 +251,158 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  /* ---------------- 챌린지 ---------------- */
+  /* ---------------- 챌린지 (혼자 하는 챌린지 · 내 기록으로 인증) ---------------- */
   List<Widget> _chal() => [
-        const SizedBox(height: 14),
-        for (final c in _challenges)
-          Box(
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: EdgeInsets.zero,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 15, 16, 0),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(c.em, style: const TextStyle(fontSize: 26)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(c.title, style: F.inter(size: 14, w: FontWeight.w500)),
-                      const SizedBox(height: 4),
-                      Text(c.desc, style: F.inter(size: 10, color: C.textDim, w: FontWeight.w300)),
-                    ]),
-                  ),
-                  c.joined
-                      ? Container(color: C.gold, padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), child: Text('참여중', style: F.inter(size: 8.5, w: FontWeight.w700, color: C.ink)))
-                      : Tag(c.badge, color: c.live ? C.live : C.textFaint, border: c.live ? C.live.op(.4) : C.hairlineSoft, size: 8.5),
-                ]),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                child: Column(children: [
-                  if (c.joined) ...[
-                    Bar(c.prog / 100, color: null),
-                    const SizedBox(height: 9),
-                    Row(children: [
-                      Expanded(child: Text('진행률', style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300))),
-                      Text(c.meta, style: F.inter(size: 9.5, color: C.goldBright, w: FontWeight.w500)),
-                    ]),
-                  ] else
-                    Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(children: [Text(c.meta, style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300))])),
-                  const SizedBox(height: 2),
-                  GestureDetector(
-                    onTap: () {
-                      final was = c.joined;
-                      setState(() {
-                        if (!c.joined) {
-                          c.joined = true;
-                          if (c.prog < 5) c.prog = 5;
-                          if (c.meta.startsWith('다음') || c.meta.startsWith('5')) c.meta = '1 / 30일 완료';
-                        } else {
-                          c.prog = c.prog + 3 > 100 ? 100 : c.prog + 3;
-                        }
-                      });
-                      _s.toast(was ? '오늘 인증 완료 🔥' : '🎉 챌린지에 참여했어요!');
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(11),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(border: Border.all(color: c.joined ? C.goldDim : C.hairline)),
-                      child: Text(c.joined ? '참여 중 · 오늘 인증하기' : '챌린지 참여하기'.toUpperCase(), style: F.inter(size: 11, color: c.joined ? C.textFaint : C.goldBright, ls: .1)),
-                    ),
-                  ),
-                ]),
-              ),
-            ]),
-          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 12),
+          child: Text('혼자 하는 챌린지예요. 운동·식단·물 기록으로 자동 인증되고(아침 운동은 직접), 참여 기록은 이 기기에 저장돼요. 다른 회원과 함께하는 순위·보상은 준비 중이에요.',
+              style: F.inter(size: 10, color: C.textFaint, w: FontWeight.w300, h: 1.55)),
+        ),
+        for (final c in commChallenges) _chalCard(c),
       ];
+
+  Widget _chalCard(CommChallenge c) {
+    final st = _s.commStatus(c);
+    final active = st != null && !st.over && !st.finished;
+    // 오늘 전까지 지나간 날 중 인증하지 못한 날 (매일 인증이 목표라 하루라도 놓치면 완주는 못 한다)
+    final missed = st == null ? 0 : (c.days - st.daysLeft) - (st.done - (st.todayDone ? 1 : 0));
+    final String badge, meta, action;
+    VoidCallback onTap;
+    if (st == null) {
+      badge = '${c.days}일';
+      meta = '오늘 시작하면 ${c.days}일 모두 인증이 목표예요';
+      action = '챌린지 참여하기';
+      onTap = () {
+        _s.joinComm(c);
+        _s.toast('🎉 챌린지에 참여했어요 · 오늘부터 ${c.days}일');
+      };
+    } else if (st.finished || st.over) {
+      badge = st.finished ? '완주' : '종료';
+      meta = st.finished ? '${c.days}일 모두 인증했어요 🎉' : '${st.done} / ${c.days}일 인증하고 끝났어요';
+      action = '다시 도전하기';
+      onTap = () {
+        _s.joinComm(c);
+        _s.toast('오늘부터 다시 ${c.days}일 도전해요');
+      };
+    } else {
+      badge = ddayLabel(st.daysLeft);
+      meta = '${st.done} / ${c.days}일 인증${missed > 0 ? ' · 놓친 날 $missed일' : ''}';
+      if (c.manual) {
+        final late = _s.now().hour >= morningBefore;
+        action = st.todayDone ? '✓ 오늘 아침 인증 완료' : (late ? '내일 오전 $morningBefore시 전에 인증해요' : '오늘 아침 운동 인증하기');
+        onTap = () {
+          if (st.todayDone) return _s.toast('오늘은 이미 인증했어요');
+          if (_s.checkMorning()) return _s.toast('오늘 아침 운동 인증 완료 🔥');
+          _s.toast('아침 인증은 오전 $morningBefore시 전에만 할 수 있어요');
+        };
+      } else {
+        action = st.todayDone ? '✓ 오늘 자동 인증됨' : '오늘은 아직 · ${_hint(c)}';
+        onTap = () => _s.toast(st.todayDone ? '오늘 기록으로 인증됐어요' : _hint(c));
+      }
+    }
+    return Box(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 0),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(c.emoji, style: const TextStyle(fontSize: 26)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.title, style: F.inter(size: 14, w: FontWeight.w500)),
+                const SizedBox(height: 4),
+                Text(c.desc, style: F.inter(size: 10, color: C.textDim, w: FontWeight.w300)),
+              ]),
+            ),
+            active
+                ? Container(color: C.gold, padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), child: Text(badge, style: F.inter(size: 8.5, w: FontWeight.w700, color: C.ink)))
+                : Tag(badge, color: st?.finished == true ? C.goldBright : C.textFaint, border: C.hairlineSoft, size: 8.5),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(children: [
+            if (st != null) ...[Bar(st.done / c.days, color: null), const SizedBox(height: 9)],
+            Row(children: [
+              Expanded(child: Text(st == null ? '' : '진행률', style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300))),
+              Flexible(flex: 3, child: Text(meta, textAlign: TextAlign.right, style: F.inter(size: 9.5, color: st == null ? C.textFaint : C.goldBright, w: FontWeight.w500))),
+            ]),
+            const SizedBox(height: 10),
+            Semantics(
+              button: true,
+              label: '${c.title}, $action',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => setState(onTap),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(11),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(border: Border.all(color: active ? C.goldDim : C.hairline)),
+                  child: Text(action, textAlign: TextAlign.center, style: F.inter(size: 11, color: active ? C.textDim : C.goldBright, ls: .05)),
+                ),
+              ),
+            ),
+            if (active)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TapArea(
+                  label: '${c.title} 그만두기',
+                  minSize: 36,
+                  alignment: Alignment.centerRight,
+                  onTap: () => setState(() {
+                    _s.quitComm(c);
+                    _s.toast('챌린지를 그만뒀어요');
+                  }),
+                  child: Text('그만두기', style: F.inter(size: 9.5, color: C.textDim)),
+                ),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  String _hint(CommChallenge c) => switch (c.check) {
+        CommCheck.squat => '스쿼트 세트를 기록하면 인증돼요',
+        CommCheck.protein => '식단 기록에서 단백질 ${_s.nutrition.protein}g을 채우면 인증돼요',
+        CommCheck.water => '물 ${AppState.waterGoal}잔을 채우면 인증돼요',
+        CommCheck.morning => '오전 $morningBefore시 전에 인증해요',
+      };
 
   /* ---------------- 그룹 ---------------- */
   List<Widget> _group() => [
         const SectHead('내 주변 운동 그룹', more: '강남구', top: 14),
-        for (final g in _groups)
-          Box(
-            margin: const EdgeInsets.only(bottom: 11),
-            child: Row(children: [
-              EmojiTile(g.em, size: 46, font: 23),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(g.name, style: F.inter(size: 13, w: FontWeight.w500)),
-                  const SizedBox(height: 4),
-                  Text(g.desc, style: F.inter(size: 10, color: C.textDim, w: FontWeight.w300)),
-                  const SizedBox(height: 6),
-                  Text('멤버 ${comma(g.members)}명', style: F.inter(size: 9, color: C.goldBright)),
-                ]),
-              ),
-              LineButton(g.joined ? '참여중' : '참여', done: g.joined, size: 10.5, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), onTap: () {
-                setState(() {
-                  g.joined = !g.joined;
-                  g.members += g.joined ? 1 : -1;
-                });
-                _s.toast(g.joined ? '그룹에 참여했어요' : '그룹을 나갔어요');
-              }),
-            ]),
-          ),
+        for (final g in seedGroups)
+          Builder(builder: (_) {
+            final joined = _s.groupsJoined.contains(g.name);
+            return Box(
+              margin: const EdgeInsets.only(bottom: 11),
+              child: Row(children: [
+                EmojiTile(g.em, size: 46, font: 23),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(g.name, style: F.inter(size: 13, w: FontWeight.w500)),
+                    const SizedBox(height: 4),
+                    Text(g.desc, style: F.inter(size: 10, color: C.textDim, w: FontWeight.w300)),
+                    const SizedBox(height: 6),
+                    Text('멤버 ${comma(g.members + (joined ? 1 : 0))}명', style: F.inter(size: 9, color: C.goldBright)),
+                  ]),
+                ),
+                LineButton(joined ? '참여중' : '참여', done: joined, size: 10.5, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), onTap: () {
+                  setState(() => _s.toggleGroup(g.name));
+                  _s.toast(joined ? '그룹을 나갔어요' : '그룹에 참여했어요');
+                }),
+              ]),
+            );
+          }),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('그룹 멤버 수는 예시예요 · 그룹 게시판은 커뮤니티 서버가 생기면 열려요', style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300)),
+        ),
       ];
 
   /* ---------------- 랭킹 ---------------- */

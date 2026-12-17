@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/b2b_form.dart';
 import '../data/equipment.dart';
 import '../data/mock_data.dart';
 import '../state/app_state.dart';
@@ -13,8 +14,27 @@ class B2BFilters {
   // 견적 폼
   String fOpen = '신규 오픈', fSize = '~30평';
   final Set<String> fItems = {};
+  final name = TextEditingController(), bizNo = TextEditingController(), contact = TextEditingController(), addr = TextEditingController(), note = TextEditingController();
+  bool showErrors = false; // 신청을 한 번 누른 뒤부터 오류 표시
+  // 견적담기로 담은 상업용 기구 (이름) — 견적 요청서에 함께 들어간다
+  final Set<String> cart = {};
   // 보유 기구 등록: 저장 전 선택 (null이면 지금 등록된 목록에서 시작)
   Set<String>? gearDraft;
+
+  void reset() {
+    for (final c in [name, bizNo, contact, addr, note]) {
+      c.clear();
+    }
+    cart.clear();
+    fItems.clear();
+    showErrors = false;
+  }
+
+  void dispose() {
+    for (final c in [name, bizNo, contact, addr, note]) {
+      c.dispose();
+    }
+  }
 }
 
 /// 헬스장 운영자 전용관 (마이 탭 → "헬스장 운영자 전용관"). 내부 화면은 [AppState.b2bPage].
@@ -26,6 +46,12 @@ class B2BScreen extends StatefulWidget {
 
 class _B2BScreenState extends State<B2BScreen> {
   final filters = B2BFilters(); // 전용관 안에서 화면을 오가도 선택값 유지
+
+  @override
+  void dispose() {
+    filters.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -90,7 +116,7 @@ class _B2BViewState extends State<B2BView> {
     return ScreenFrame(
       header: StepTitle(eyebrow: '← 마이', onBack: () => _s.go(AppPage.my), title: '헬스장 운영자 전용관', titleSize: 23, desc: '상업용(commercial-grade) 기구를 도매가로. 신규 오픈·리뉴얼 견적을 받아보세요.'),
       footer: [
-        GoldButton('🧾 매장 전체 견적 요청하기', upper: false, onTap: () => _s.goB2B(B2BPage.quote)),
+        GoldButton(_f.cart.isEmpty ? '🧾 매장 전체 견적 요청하기' : '🧾 담은 기구 ${_f.cart.length}종 견적 요청하기', upper: false, onTap: () => _s.goB2B(B2BPage.quote)),
         GoldButton('사업자 인증하고 도매가 보기', ghost: true, upper: false, margin: const EdgeInsets.only(top: 10), onTap: () => _s.goB2B(B2BPage.quote)),
       ],
       children: [
@@ -132,7 +158,11 @@ class _B2BViewState extends State<B2BView> {
                   ])),
                 ]),
               ),
-              LineButton('견적담기', size: 10, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), onTap: () => _s.toast('${i.name} 견적을 담았어요')),
+              LineButton(_f.cart.contains(i.name) ? '담김 ✓' : '견적담기', done: _f.cart.contains(i.name), size: 10, padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8), onTap: () {
+                final had = _f.cart.contains(i.name);
+                setState(() => had ? _f.cart.remove(i.name) : _f.cart.add(i.name));
+                _s.toast(had ? '${i.name}을(를) 견적에서 뺐어요' : '${i.name} 견적을 담았어요 · 견적 요청서에 함께 들어가요');
+              }),
             ]),
           ),
         const SizedBox(height: 11),
@@ -181,15 +211,20 @@ class _B2BViewState extends State<B2BView> {
             child,
           ]),
         );
-    Widget input(String hint, {int lines = 1}) => TextField(
+    final errors = _f.showErrors ? quoteErrors((name: _f.name.text, bizNo: _f.bizNo.text, contact: _f.contact.text)) : const <String, String>{};
+    Widget err(String k) => errors[k] == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(top: 6), child: Text(errors[k]!, style: F.inter(size: 10, color: C.cHigh)));
+    Widget input(String hint, TextEditingController c, {int lines = 1, String? field, TextInputType? type}) => TextField(
+          controller: c,
           maxLines: lines,
+          keyboardType: type,
+          onChanged: field == null || !_f.showErrors ? null : (_) => setState(() {}),
           style: F.inter(size: 12.5),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: F.inter(size: 12.5, color: C.textFaint),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.hairlineSoft)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: errors.containsKey(field) ? C.cHigh : C.hairlineSoft)),
             focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
           ),
         );
@@ -206,16 +241,29 @@ class _B2BViewState extends State<B2BView> {
         ]);
     return ScreenFrame(
       header: StepTitle(eyebrow: '← 전용관', onBack: () => _s.goB2B(B2BPage.home), title: '사업자 인증 · 견적 요청', titleSize: 22, desc: '정보를 남겨주시면 전담 매니저가 도매 견적과 함께 연락드려요.'),
-      footer: [GoldButton('견적·상담 신청하기', upper: false, onTap: () => _s.goB2B(B2BPage.quoteDone))],
+      footer: [
+        GoldButton('견적·상담 신청하기', upper: false, onTap: () {
+          final e = quoteErrors((name: _f.name.text, bizNo: _f.bizNo.text, contact: _f.contact.text));
+          if (e.isNotEmpty) {
+            setState(() => _f.showErrors = true);
+            _s.toast('빨간 칸을 확인해 주세요 · ${e.values.first}');
+            return;
+          }
+          _f.reset(); // 접수했으면 다음 요청은 빈 양식부터
+          _s.goB2B(B2BPage.quoteDone);
+        }),
+      ],
       children: [
-        fg('상호명', input('예: 스틸핏 강남점'), req: true),
-        fg('사업자등록번호', input('000-00-00000'), req: true),
-        fg('대표자명 · 연락처', input('홍길동 · 010-0000-0000'), req: true),
-        fg('매장 주소', input('서울 강남구 …')),
+        if (_f.cart.isNotEmpty)
+          fg('견적 담은 기구 (${_f.cart.length}종)', chips(_f.cart.toList(), (_) => true, (c) => _f.cart.remove(c))),
+        fg('상호명', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [input('예: 스틸핏 강남점', _f.name, field: 'name'), err('name')]), req: true),
+        fg('사업자등록번호', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [input('000-00-00000', _f.bizNo, field: 'bizNo', type: TextInputType.number), err('bizNo')]), req: true),
+        fg('대표자명 · 연락처', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [input('홍길동 · 010-0000-0000', _f.contact, field: 'contact', type: TextInputType.text), err('contact')]), req: true),
+        fg('매장 주소', input('서울 강남구 …', _f.addr)),
         fg('오픈 유형', chips(['신규 오픈', '리뉴얼', '증설'], (c) => c == fOpen, (c) => fOpen = c), req: true),
         fg('매장 규모', chips(['~30평', '30~60평', '60~100평', '100평+'], (c) => c == fSize, (c) => fSize = c)),
         fg('관심 품목 (중복 선택)', chips(['파워랙', '셀렉토라이즈드', '유산소', '프리웨이트', '인테리어', '중고거래'], fItems.contains, (c) => fItems.contains(c) ? fItems.remove(c) : fItems.add(c))),
-        fg('요청 사항', input('예산·희망 납기·필요 대수 등을 적어주세요', lines: 3)),
+        fg('요청 사항', input('예산·희망 납기·필요 대수 등을 적어주세요', _f.note, lines: 3)),
       ],
     );
   }

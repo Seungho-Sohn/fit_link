@@ -5,7 +5,10 @@ import '../data/app_config.dart';
 import '../data/body.dart';
 import '../data/catalog.dart';
 import '../data/challenge.dart';
+import '../data/comm_challenge.dart';
 import '../data/meals.dart';
+import '../data/program_progress.dart';
+import '../data/weekly_report.dart' show weeklyTargetDays;
 import '../data/reminders.dart';
 import '../data/equipment.dart';
 import '../data/record_sync.dart';
@@ -70,6 +73,15 @@ class AppState extends ChangeNotifier {
     if (p == null || p.weeks == null || programStart == null) return false;
     return programWeek(DateTime.parse(programStart!), now()) > p.weeks!;
   }
+
+  /// 적용 중인 프로그램의 진행 상황 (운동 기록으로 계산). 적용한 프로그램이 없으면 null.
+  ProgramProgress? get programStatus => switch ((programById(program), programStart)) {
+        (final p?, final start?) => programProgress(p, start, workoutLog, now()),
+        _ => null,
+      };
+
+  /// 주간 목표 운동 일수 — 프로그램을 적용했으면 그 주당 횟수, 아니면 온보딩 빈도
+  int get weeklyTarget => programById(program)?.perWeek ?? weeklyTargetDays(freq);
 
   /// 지금 홈 맞춤 루틴 (프로그램 또는 온보딩 답)
   RoutinePlan get routine =>
@@ -643,6 +655,54 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /* ---------- 커뮤니티 챌린지·그룹 (F-COMM-2·3) — 이 기기에만 저장 ---------- */
+  static const _maxMorning = 60;
+
+  /// 참여한 커뮤니티 챌린지: id → 시작한 날
+  final Map<String, String> commJoined = {};
+
+  /// 아침 운동 인증을 누른 날 (최근 [_maxMorning]일)
+  final Set<String> morningChecks = {};
+
+  /// 참여한 그룹 이름
+  final Set<String> groupsJoined = {};
+
+  CommRecords get commRecords => (
+        workouts: workoutLog,
+        meals: mealLog,
+        water: waterLog,
+        morning: morningChecks,
+        proteinGoal: nutrition.protein,
+        waterGoal: waterGoal,
+      );
+
+  CommProgress? commStatus(CommChallenge c) => switch (commJoined[c.id]) { final start? => commProgress(c, start, commRecords, now()), null => null };
+
+  /// 오늘부터 새로 시작 (끝난 챌린지를 다시 할 때도)
+  void joinComm(CommChallenge c) {
+    commJoined[c.id] = dayKey(now());
+    notifyListeners();
+  }
+
+  void quitComm(CommChallenge c) {
+    if (commJoined.remove(c.id) != null) notifyListeners();
+  }
+
+  /// 아침 운동 인증 — 오전 [morningBefore]시 전에만, 하루 한 번. 성공하면 true.
+  bool checkMorning() {
+    final t = now();
+    if (t.hour >= morningBefore || !morningChecks.add(dayKey(t))) return false;
+    final keep = morningChecks.toList()..sort();
+    if (keep.length > _maxMorning) morningChecks.removeAll(keep.take(keep.length - _maxMorning));
+    notifyListeners();
+    return true;
+  }
+
+  void toggleGroup(String name) {
+    if (!groupsJoined.remove(name)) groupsJoined.add(name);
+    notifyListeners();
+  }
+
   /// AI (N6) — 서버에 연결되면 ServerAi. 실패하면 화면이 규칙 답·직접 입력으로 돌아간다.
   AiService ai = const NoAi();
 
@@ -973,6 +1033,9 @@ class AppState extends ChangeNotifier {
         'meals': {for (final e in mealLog.entries) e.key: [for (final m in e.value) m.toJson()]},
         if (kcalGoal != null) 'kcalGoal': kcalGoal,
         'challenges': challenges,
+        if (commJoined.isNotEmpty) 'commChallenges': commJoined,
+        if (morningChecks.isNotEmpty) 'morningChecks': (morningChecks.toList()..sort()),
+        if (groupsJoined.isNotEmpty) 'groups': groupsJoined.toList(),
         'bodyPhotos': bodyPhotos,
         'reminders': reminders.toJson(),
         'healthLinked': healthLinked,
@@ -1138,6 +1201,13 @@ class AppState extends ChangeNotifier {
         if (isDayKey(d)) d as String,
     }.toList()
       ..sort();
+    // 커뮤니티 챌린지·그룹: 2.18.0 이하 저장본에는 없다. 모르는 챌린지·잘못된 날짜는 버림
+    final comm = {
+      for (final e in (j['commChallenges'] as Map? ?? const {}).entries)
+        if (commChallengeById('${e.key}') != null && isDayKey(e.value)) '${e.key}': e.value as String,
+    };
+    final morning = {for (final d in j['morningChecks'] as List? ?? const []) if (isDayKey(d)) d as String};
+    final groups = {for (final g in j['groups'] as List? ?? const []) if (g is String && seedGroups.any((x) => x.name == g)) g};
     final savedKcal = switch (j['kcalGoal']) { final int k when k >= minGoalKcal && k <= maxGoalKcal => k, _ => null };
     final water = {
       for (final e in (j['water'] as Map? ?? const {}).entries)
@@ -1203,6 +1273,15 @@ class AppState extends ChangeNotifier {
     challenges
       ..clear()
       ..addAll(savedChallenges.length > _maxChallenges ? savedChallenges.sublist(savedChallenges.length - _maxChallenges) : savedChallenges);
+    commJoined
+      ..clear()
+      ..addAll(comm);
+    morningChecks
+      ..clear()
+      ..addAll(morning);
+    groupsJoined
+      ..clear()
+      ..addAll(groups);
     bodyPhotos
       ..clear()
       ..addAll(photos);

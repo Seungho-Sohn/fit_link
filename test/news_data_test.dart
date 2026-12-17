@@ -24,7 +24,7 @@ void main() {
   });
 
   test('잘못된 행은 행 번호와 함께 알려 준다', () {
-    const head = '기사ID,분류,아이콘,제목,요약,본문,참고 자료\n';
+    const head = '기사ID,분류,아이콘,제목,요약,본문,참고 자료,관심 운동\n';
     final r = importNews('${head}news-1,속보,,제목,요약,본문,\nnews-02,영양,🥩,,요약,"여러 줄\n본문",\nnews-02,영양,🥩,제목,요약,본문,\n');
     expect(r.rows, isNull);
     expect(r.errors, containsAll([
@@ -35,6 +35,13 @@ void main() {
       contains('5행: 기사ID "news-02"가 앞에서 이미'), // 여러 줄 칸 때문에 엑셀 행 번호는 5
     ]));
     expect(importNews('기사ID,분류\n').errors.single, contains('머리글'));
+  });
+
+  test('관심 운동 칸은 웨이트·홈트·유산소만 (비우면 모두)', () {
+    const head = '기사ID,분류,아이콘,제목,요약,본문,참고 자료,관심 운동\n';
+    final ok = importNews('${head}news-01,영양,🥩,제목,요약,본문,,유산소·홈트\nnews-02,영양,🥩,제목,요약,본문,,\n');
+    expect([for (final r in ok.rows!) r.interests], [[2, 1], <int>[]]);
+    expect(importNews('${head}news-01,영양,🥩,제목,요약,본문,,요가\n').errors.single, contains('관심 운동 "요가"'));
   });
 
   test('날짜마다 차례로 돌고, 지난 3일은 그 날의 기사', () {

@@ -115,11 +115,12 @@ const _minutesPerSet = 3; // 세트 + 휴식
 class Program {
   final String id, level, name, schedule, desc;
   final int? weeks; // null = 상시
+  final int perWeek; // 주당 운동 일수 (진행률·주간 리포트 목표)
 
   /// 5×5처럼 종목을 정해 둔 날 (종목 id) — 없으면 [parts]로 부위별 운동을 고른다
   final List<({String title, List<String> ids})>? fixedDays;
   final RoutineSplit? parts;
-  const Program(this.id, this.level, this.name, this.schedule, this.desc, {this.weeks, this.fixedDays, this.parts});
+  const Program(this.id, this.level, this.name, this.schedule, this.desc, {required this.perWeek, this.weeks, this.fixedDays, this.parts});
 }
 
 const _beginner3 = (
@@ -132,14 +133,14 @@ const _beginner3 = (
 );
 
 const programs = [
-  Program('beginner-3', '초급', '초보 3분할', '주 3회 · 8주', '가슴 · 등 · 하체를 하루씩 나눠 기본기를 잡는 입문 루틴', weeks: 8, parts: _beginner3),
-  Program('bro-5', '중급', '브로스플릿 5분할', '주 5회 · 12주', '가슴·등·어깨·팔·하체를 부위별로 집중 공략하는 볼륨 루틴', weeks: 12, parts: _five),
-  Program('ppl', '중상급', 'PPL 푸시·풀·레그', '주 6회 · 상시', '밀기·당기기·하체를 2사이클 돌려 주간 볼륨을 극대화', parts: _ppl),
-  Program('5x5', '초중급', '5×5 스트렝스', '주 3회 · 상시', '스쿼트·벤치·데드 3대 중량을 5×5로 꾸준히 올리는 근력 프로그램', fixedDays: [
+  Program('beginner-3', '초급', '초보 3분할', '주 3회 · 8주', '가슴 · 등 · 하체를 하루씩 나눠 기본기를 잡는 입문 루틴', perWeek: 3, weeks: 8, parts: _beginner3),
+  Program('bro-5', '중급', '브로스플릿 5분할', '주 5회 · 12주', '가슴·등·어깨·팔·하체를 부위별로 집중 공략하는 볼륨 루틴', perWeek: 5, weeks: 12, parts: _five),
+  Program('ppl', '중상급', 'PPL 푸시·풀·레그', '주 6회 · 상시', '밀기·당기기·하체를 2사이클 돌려 주간 볼륨을 극대화', perWeek: 6, parts: _ppl),
+  Program('5x5', '초중급', '5×5 스트렝스', '주 3회 · 상시', '스쿼트·벤치·데드 3대 중량을 5×5로 꾸준히 올리는 근력 프로그램', perWeek: 3, fixedDays: [
     (title: 'A', ids: ['barbell-squat', 'barbell-bench', 'seated-row']),
     (title: 'B', ids: ['barbell-squat', 'db-shoulder-press', 'deadlift']),
   ]),
-  Program('upper-lower', '초급', '상하체 2분할', '주 4회 · 8주', '상체·하체를 번갈아 균형 있게 키우는 회복 친화 루틴', weeks: 8, parts: _upperLower),
+  Program('upper-lower', '초급', '상하체 2분할', '주 4회 · 8주', '상체·하체를 번갈아 균형 있게 키우는 회복 친화 루틴', perWeek: 4, weeks: 8, parts: _upperLower),
 ];
 
 Program? programById(String? id) => programs.where((p) => p.id == id).firstOrNull;
