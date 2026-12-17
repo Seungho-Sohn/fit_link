@@ -58,6 +58,7 @@ T(['판', '날짜', '내용'], [
                              '앱 코드 구조(gear_cloud_ncp · catalog · server_sync · notice_card), 첫 실행·이전 흐름(8장)을 실제대로 갱신 — 이전은 A안(옮기지 않고 기기가 다시 올림)']],
     ['r2 보완', '2026-12-15', ['2.16.0 — N6 AI 1차 [현재]: /ai/coach·/ai/inbody(켜짐)·/ai/gear(꺼짐), CLOVA Studio는 API Gateway "clova" 경유, 사용량 표 ai_usage·ai_daily · 처리 흐름 8-7 · N5 회원 API는 준비 완료(카카오 등록 대기)']],
     ['r2 보완', '2026-12-15', ['2.17.0 — N5 회원 [현재]: 카카오 로그인(SDK, ID 토큰 서버 확인)·기록 동기화, 처리 흐름 8-2']],
+    ['r2 보완', '2026-12-16', ['/ai/gear 실제 모양 — 사진은 dataUri.data에 "data:image/…;base64," 표시와 함께, 모델은 종류·보이는 브랜드만 답하고 서버가 카탈로그 후보로 바꿈, 응답에 category·brand · 실패 응답 reason (정확도 시험 중, 앱은 아직 부르지 않음)']],
 ], [1.6, 2.2, 13.2], size=9)
 R.page_break()
 
@@ -231,7 +232,7 @@ T(['API (예정)', '종류', '하는 일', 'NCP 단계', '기능 ID'], [
     ['GET · PUT /me/records', '호출', '동의한 회원의 날짜별 운동·체성분·물·식단·프로필 기록 동기화', 'N5 [현재 2.17.0]', 'F-HOME-12.4, F-INB-1, D-031'],
     ['POST /ai/coach', '호출', 'AI 코치 자유 질문 — 숫자 기록 요약 → CLOVA Studio(HyperCLOVA X, API Gateway "clova" 경유), 하루 횟수 제한(D-033)', 'N6 [현재 2.16.0]', 'F-COACH-2'],
     ['POST /ai/inbody', '호출', '인바디 결과지 사진 → CLOVA OCR → 체중·골격근량·체지방률 (사진 저장 안 함)', 'N6 [현재 2.16.0]', 'F-INB-1'],
-    ['POST /ai/gear', '호출', '기구 사진 → HCX-005 → 카탈로그 기구 후보 (정확도 시험 전까지 꺼짐)', 'N6 (꺼짐)', 'F-SIG-2.1'],
+    ['POST /ai/gear', '호출', '기구 사진 → HCX-005가 종류(카탈로그 종류 또는 기타)·보이는 브랜드만 답함 → 서버가 같은 종류 기구를 후보로(보이는 브랜드 먼저, 최대 3개) — 정확도 시험 중, 앱은 아직 부르지 않음', 'N6 (시험 중)', 'F-SIG-2.1'],
     ['POST /recognize/food', '호출', '음식 사진 → 후보 (CLOVA Studio HCX-005)', 'N8', 'F-CAL-2'],
     ['POST /business/verify', '호출', '국세청 진위확인 → 운영자 신청(관리자 승인 대기)', 'N7', 'F-B2B-2.1'],
     ['/operator/*', '호출 (운영자 포털)', '내 헬스장 정보·보유 기구 등록(승인 후 반영), 제보 현황, PT 예약 요청', 'N7', 'F-B2B-2'],
@@ -342,7 +343,7 @@ T(['API', '입력', '출력', '주요 오류'], [
     ['DELETE /gear-reports/mine', '없음', 'deleted', '—'],
     ['GET /catalog', 'version', 'gyms, gear, exercises, chains (바뀐 경우만)', '—'],
     ['POST /ai/coach', 'question(1~500자), context(숫자·짧은 글 20개까지)', 'answer, remaining', 'ai-limit(429) · ai-off · ai-busy · ai-not-ready(503) · ai-failed(502)'],
-    ['POST /ai/gear · /recognize/food', 'image(base64 jpg·png), format', 'candidates[{gearId 또는 foodCode, confidence}], remaining', 'ai-off(정확도 시험 전) · 위와 같음'],
+    ['POST /ai/gear [현재] · /recognize/food [목표]', 'image(base64 jpg·png, 접두어 없이 — 서버가 CLOVA에 보낼 때 data: 표시를 붙임), format', '/ai/gear: candidates[{id, confidence}], category(종류 또는 null=기타), brand(알려진 브랜드만, 없으면 ""), remaining', 'ai-off · limit · ai-failed(502, reason에 원인 코드만: http-400:40001·timeout 등)'],
     ['POST /ai/inbody', 'image, format', 'values{weight, muscle, fatPct}, found, remaining', 'ai-limit · ai-failed (못 읽은 칸은 null)'],
     ['POST /business/verify', 'bizNo, ownerName, openDate, gymId', 'status(승인 대기)', 'not-matched, closed-business'],
     ['POST /quotes', '상호·연락처·오픈 유형·규모·품목·요청 사항', 'quoteId', 'invalid-argument'],

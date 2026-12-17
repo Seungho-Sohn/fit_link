@@ -273,6 +273,9 @@ NCP_ROW = {
                  code='lib/services/kakao_auth.dart (SdkKakaoAuth) · lib/data/record_sync.dart · lib/state/app_state.dart (loginKakao · syncRecords) · server/src/member-api.ts',
                  target='카카오 로그인 → 동의한 회원만 운동·체성분·물·식단 기록 서버 저장, 기기 변경 시 이어 쓰기 (N5)', iface='API /auth/kakao · /me · /me/consent · /me/records (Cloud DB)',
                  stage='1단계 기반', note='2026-12-15 실기기 확인 (탈퇴 제외)'),
+    # 기구 사진 AI — 서버 준비·정확도 시험 중 (2026-12-16), 앱은 아직 데모
+    '3.2.1': dict(target='사진 → 서버 /ai/gear(HCX-005: 종류·보이는 브랜드) → 카탈로그 후보 → 지금의 확인 화면 (N6, 정확도 시험 통과 시 앱 연결)', iface='[서버 준비] API /ai/gear → API Gateway "clova" → CLOVA Studio HCX-005 · 앱은 DemoGearRecognizer', dec='D-008, D-024, D-033',
+                  left='정확도 시험 중 — 1차 0/10(제품을 바로 고르게 함) → 2차 7/10(종류 먼저 고르기, 틀린 3장은 모두 시티드 로우를 랫풀다운으로), 3차는 헬스장 사진 25~30장·종류 80% 기준 · 통과하면 앱 연결·출시 필요', note='2026-12-16 시험 진행 기록: 4번 4-17 자'),
     # 2.16.0 (N6 AI 1차, 2026-12-15 실기기 확인)
     '4.2': dict(st='실동작', does='직접 쓴 질문 → 우리 서버 → HyperCLOVA X 답 (켜 두면 이번 주 세트·연속 주·부위 밸런스·최근 체중 등 숫자 요약을 함께), 하루 5회 · 다 쓰거나 실패·오프라인이면 규칙 답 (2.16.0)',
                 left='정식 서비스 전 CLOVA Studio 서비스 API 키로 교체 · 대화 이어 가기(앞 질문 기억) 없음', code='lib/screens/coach_screen.dart · lib/services/ai_service.dart · lib/data/coach_context.dart · server/src/ai-api.ts',
@@ -297,6 +300,26 @@ for d in data:
         d.update(NCP_ROW[num])
     elif d['stage'] != '완료' and 'Cloud DB' in d['iface'] and 'D-023' not in d['dec']:
         d['dec'] = (d['dec'] + ', D-023') if d['dec'] else 'D-023'
+
+# 설계 동작 · 설계 대비 (design_rows.py, 2026-12-17)
+from design_rows import DESIGN, HELD, MARK
+for d in data:
+    num = d['num']
+    if d['lv'] == 1:
+        d['spec'] = HELD.get(num, '')
+        continue
+    if num in DESIGN:
+        spec, mk, diff = DESIGN[num]
+    elif num in HELD:
+        spec, mk, diff = HELD[num], 'H', ''
+    else:
+        raise SystemExit(f'design_rows.py에 설계 동작 없음: {num} {d["name"]}')
+    if d['st'] == '범위 제외':
+        mk = 'H'
+    d['spec'] = spec
+    does = d['does'] or '—'
+    d['does'] = f'[{MARK[mk]}] {does}' + (f' ▶ 설계 대비: {diff}' if diff and diff not in does else '')
+
 
 ids = [d['id'] for d in data]
 assert len(ids) == len(set(ids)), 'ID 중복'
@@ -334,8 +357,8 @@ ws.title = '기능 목록'
 COLS = [  # (머리글, 키, 너비, 묶음)
     ('기능 ID', 'id', 13, '연결'), ('번호', 'num', 7, '연결'), ('수준', 'lv', 5, '연결'), ('영역', 'area', 16, '연결'),
     ('기능명 (실행 순서)', 'name', 34, '연결'), ('실행 방법 (누르는 곳)', 'how', 26, '연결'),
-    ('원본 위치\n(HTML 화면·함수)', 'proto', 28, '기준선'), ('원본 / 신규', 'origin', 8, '기준선'),
-    ('상태', 'st', 10, '현재'), ('현재 동작', 'does', 36, '현재'), ('코드 위치', 'code', 30, '현재'), ('남은 일 · 필요한 것', 'left', 34, '현재'),
+    ('원본 위치\n(HTML 화면·함수)', 'proto', 28, '기준선'), ('설계 동작\n(원본 화면·신규 계획)', 'spec', 44, '기준선'), ('원본 / 신규', 'origin', 8, '기준선'),
+    ('상태', 'st', 10, '현재'), ('현재 동작\n([설계 대비] 현재 ▶ 다른 점)', 'does', 50, '현재'), ('코드 위치', 'code', 30, '현재'), ('남은 일 · 필요한 것', 'left', 34, '현재'),
     ('목표 동작', 'target', 34, '목표'), ('설계 위치\n(3번 장)', 'design', 10, '목표'), ('인터페이스 · 데이터', 'iface', 28, '목표'),
     ('비용 항목\n(4번 1장)', 'cost', 11, '목표'), ('단계\n(4번 2장)', 'stage', 11, '목표'), ('관련 결정\n(4번 3장)', 'dec', 10, '공통'),
     ('테스트\n(2번 2부)', 'test', 11, '공통'), ('웹 바로가기', 'url', 30, '공통'), ('비고', 'note', 26, '공통'), ('점검 (자동)', 'chk', 18, '공통'),
@@ -461,6 +484,23 @@ for j, s in enumerate(STATUSES):
     bg, fg = SCOL[s]
     sm.cell(4, 2 + j).fill = PatternFill('solid', fgColor=bg)
     sm.cell(4, 2 + j).font = f(10, True, fg)
+
+# 설계 대비 표 (오른쪽, 2026-12-17)
+sm.cell(3, 12, '설계 대비 (현재 동작 앞 표시, 수준 2·3)').font = f(11, True)
+for c, (h, w) in enumerate([('설계 대비', 14), ('기능 수', 9), ('뜻', 60)]):
+    cell = sm.cell(4, 12 + c, h)
+    cell.font = f(10, True, 'FFFFFF'); cell.fill = PatternFill('solid', fgColor='3A3226'); cell.border = BORDER
+    sm.column_dimensions[get_column_letter(12 + c)].width = w
+MEAN = {'O': '설계한 동작을 실제로 함', 'P': '핵심은 되지만 일부가 빠짐', 'C': '결정으로 설계와 다르게 만듦', 'D': '화면만 — 결과는 고정값·알림', 'X': '기능 없음', 'H': '범위 조정으로 뺌'}
+for i, (k, v) in enumerate(MARK.items()):
+    r = 5 + i
+    sm.cell(r, 12, v); sm.cell(r, 13, f'=COUNTIFS({col("does")},"[{v}]*",{col("lv")},">1")'); sm.cell(r, 14, MEAN[k])
+    for c in range(12, 15):
+        sm.cell(r, c).border = BORDER; sm.cell(r, c).font = f(10)
+r = 5 + len(MARK)
+sm.cell(r, 12, '합계'); sm.cell(r, 13, f'=SUM(M5:M{r - 1})')
+for c in range(12, 15):
+    sm.cell(r, c).border = BORDER; sm.cell(r, c).font = f(10, True); sm.cell(r, c).fill = L1
 
 # 단계별 표
 s0 = tot + 3
@@ -616,7 +656,16 @@ LEG = [
     ('영역 코드', 'APP 앱 시작 · HOME 홈 · SIG 헬스장 찾기(시그니처) · COACH AI 코치 · INB 인바디 · COMM 커뮤니티 · MKT 마켓 · B2B 운영자 전용관 · DLV 배달 · CAL 칼로리 · MY 마이·포인트 · SYS 공통'),
     ('테스트 번호', 'T-영역코드-화면번호 (예: T-SIG-4 = 기구 찾기 4단계 시나리오) · 실동작·화면 동작·데모만 부여, 나머지 "—"'),
     ('열 묶음', None),
-    ('[기준선] 원본 설계', '원본 위치: FIT_LINK_prototype.html의 화면(tab-…)·함수 이름 · 원본/신규: 원본에 없던 기능은 "신규"'),
+    ('[기준선] 원본 설계', '원본 위치: FIT_LINK_prototype.html의 화면(tab-…)·함수 이름 · 설계 동작: 원본 화면·문구가 약속한 동작(신규는 [신규] — 정의서·계획서에서 정한 동작, 2026-12-17 원본 HTML 확인) · 원본/신규: 원본에 없던 기능은 "신규"'),
+    ('설계 대비 (현재 동작 앞 표시)', None),
+] + [(v, t) for v, t in [
+    ('○ 설계대로', '설계한 동작을 실제로 함 (원본보다 넓힌 것 포함, 넓힌 점은 ▶ 뒤에)'),
+    ('△ 일부', '핵심은 되지만 설계의 일부가 빠짐 — 빠진 것은 ▶ 뒤에'),
+    ('⇄ 바꿈', '결정(D-nnn)이나 사용자 결정으로 설계와 다르게 만듦 — 바꾼 내용은 ▶ 뒤에'),
+    ('◇ 데모', '화면만 있고 결과는 고정값·알림 — 설계의 실제 동작 없음'),
+    ('× 없음', '기능이 없음'),
+    ('— 보류', '범위 조정으로 앱에서 뺌 (D-010 보류 · D-014 빼기 · D-007 실시간 인원)'),
+]] + [
     ('[현재] 2.17.0', '상태 · 현재 동작 · 코드 위치(저장소 경로) · 남은 일'),
     ('[목표] 앞으로', '목표 동작("현재 유지" = 더 할 일 없음, "하위 기능 참조" = 묶음 행) · 설계 위치(3번 시스템 설계서 장) · 인터페이스·데이터 · 비용 항목 · 단계'),
     ('연결 · 관리', '관련 결정 · 테스트 · 웹 바로가기 · 비고 · 점검(자동 — 빈 칸·불일치 표시)'),
