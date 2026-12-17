@@ -39,7 +39,7 @@ class NewsSection extends StatelessWidget {
               child: Stack(children: [
                 Center(child: Text(feat.emoji, style: const TextStyle(fontSize: 44))),
                 Positioned(top: 0, left: 0, child: Container(color: C.gold, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4), child: Text(feat.category, style: F.inter(size: 8.5, w: FontWeight.w700, color: C.ink, ls: .08)))),
-                Positioned(top: 9, right: 11, child: Text('TODAY', style: F.inter(size: 9, color: C.textDim, ls: .05))),
+                Positioned(top: 9, right: 11, child: Text('TODAY', style: F.serif(size: 11.5, w: FontWeight.w600, color: C.textDim, ls: .05))),
               ]),
             ),
             Padding(

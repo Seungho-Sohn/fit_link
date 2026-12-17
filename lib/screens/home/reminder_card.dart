@@ -38,7 +38,7 @@ class ReminderCard extends StatelessWidget {
         const SizedBox(width: 11),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('SMART REMINDER', style: F.inter(size: 9, color: C.live, ls: .12, w: FontWeight.w500)),
+            Text('SMART REMINDER', style: F.serif(size: 11.5, color: C.live, ls: .12, w: FontWeight.w500)),
             const SizedBox(height: 5),
             Text(line, style: F.inter(size: 11.5, w: FontWeight.w300, h: 1.5)),
             TapArea(

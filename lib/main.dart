@@ -236,9 +236,10 @@ class _TabBar extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(top: 11, bottom: 13),
                 child: Column(children: [
-                  Icon(t.icon, size: 19, color: current == t.page ? C.goldBright : C.textFaint),
+                  Icon(t.icon, size: 22, color: current == t.page ? C.goldBright : C.textDim),
                   const SizedBox(height: 5),
-                  Text(t.label, style: F.inter(size: 8.5, color: current == t.page ? C.goldBright : C.textFaint)),
+                  // 한글 탭 이름: 작고 흐려서 안 보였음 → Pretendard 11pt Medium, 밝은 색
+                  Text(t.label, maxLines: 1, style: TextStyle(fontFamily: 'Pretendard', fontSize: 11, fontWeight: FontWeight.w500, color: current == t.page ? C.goldBright : C.textDim)),
                 ]),
               ),
             ),

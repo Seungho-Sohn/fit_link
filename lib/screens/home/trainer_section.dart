@@ -109,7 +109,7 @@ class TrainerSection extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                         Text('${t.nm} 트레이너 ', style: F.kr(size: 13)),
-                        if (t.match) Container(color: C.gold, padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1), child: Text('MATCH', style: F.inter(size: 8, color: C.ink))),
+                        if (t.match) Container(color: C.gold, padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1), child: Text('MATCH', style: F.serif(size: 10.5, w: FontWeight.w600, color: C.ink))),
                       ]),
                       const SizedBox(height: 3),
                       Text('★ ${t.rate} · 리뷰 ${t.rev}', style: F.inter(size: 9.5, color: C.goldBright)),

@@ -81,7 +81,7 @@ class _CoachScreenState extends State<CoachScreen> {
   }
 
   void ask(String k) {
-    add('me', k == coachReportKey ? '📊 주간 리포트 보여줘' : coachQ.firstWhere((x) => x.key == k).question);
+    add('me', k == coachReportKey ? '주간 리포트 보여줘' : coachQ.firstWhere((x) => x.key == k).question);
     _reply(k);
   }
 
@@ -164,7 +164,7 @@ class _CoachScreenState extends State<CoachScreen> {
             height: 36,
             alignment: Alignment.center,
             decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.gold), gradient: RadialGradient(center: const Alignment(-.4, -.5), colors: [C.goldA(.28), C.panel])),
-            child: const Text('✨', style: TextStyle(fontSize: 17)),
+            child: const Icon(Icons.auto_awesome_outlined, size: 18, color: C.goldBright),
           ),
           const SizedBox(width: 11),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -193,8 +193,8 @@ class _CoachScreenState extends State<CoachScreen> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(children: [
-            _chip('🎯 실시간 코칭', () => _s.go(AppPage.live), solid: true),
-            _chip('📊 주간 리포트', () => ask(coachReportKey)),
+            _chip('실시간 코칭', () => _s.go(AppPage.live), solid: true),
+            _chip('주간 리포트', () => ask(coachReportKey)),
             for (final q in coachQ) _chip(q.question, () => ask(q.key)),
           ]),
         ),
@@ -221,14 +221,16 @@ class _CoachScreenState extends State<CoachScreen> {
             child: TextField(
               controller: input,
               onSubmitted: (_) => send(),
-              style: F.inter(size: 12),
+              style: const TextStyle(fontFamily: 'Pretendard', fontSize: 14, color: C.ivory),
               decoration: InputDecoration(
                 hintText: '코치에게 무엇이든 물어보세요',
-                hintStyle: F.inter(size: 12, color: C.textFaint),
+                hintStyle: const TextStyle(fontFamily: 'Pretendard', fontSize: 14, color: C.textFaint),
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.hairlineSoft)),
-                focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
+                filled: true,
+                fillColor: const Color(0xFF17150F),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: const BorderSide(color: Color(0xFF3A3222))),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: const BorderSide(color: C.gold)),
               ),
             ),
           ),
@@ -239,7 +241,7 @@ class _CoachScreenState extends State<CoachScreen> {
             excludeSemantics: true,
             child: GestureDetector(
               onTap: send,
-              child: Container(width: 42, height: 42, alignment: Alignment.center, decoration: const BoxDecoration(gradient: goldGradient), child: Text('↑', style: F.inter(size: 16, color: C.ink))),
+              child: Container(width: 46, height: 46, alignment: Alignment.center, decoration: const BoxDecoration(gradient: goldGradient, shape: BoxShape.circle), child: const Icon(Icons.send_rounded, size: 20, color: C.ink)),
             ),
           ),
         ]),
@@ -252,8 +254,8 @@ class _CoachScreenState extends State<CoachScreen> {
         child: Container(
           margin: const EdgeInsets.only(right: 8),
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          decoration: BoxDecoration(gradient: solid ? goldGradient : null, border: Border.all(color: solid ? C.gold : C.goldDim)),
-          child: Text(t, style: F.inter(size: 10.5, color: solid ? C.ink : C.goldBright, w: solid ? FontWeight.w600 : FontWeight.w400)),
+          decoration: BoxDecoration(gradient: solid ? goldGradient : null, border: Border.all(color: solid ? C.gold : C.goldDim), borderRadius: BorderRadius.circular(20)),
+          child: Text(t, style: TextStyle(fontFamily: 'Pretendard', fontSize: 13, color: solid ? C.ink : C.goldBright, fontWeight: solid ? FontWeight.w700 : FontWeight.w500)),
         ),
       );
 
@@ -268,10 +270,17 @@ class _CoachScreenState extends State<CoachScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: BoxDecoration(
           gradient: me ? goldGradient : null,
-          color: me ? null : C.panel,
-          border: me ? null : Border.all(color: C.hairlineSoft),
+          color: me ? null : const Color(0xFF17150F),
+          border: me ? null : Border.all(color: const Color(0xFF3A3222)),
+          // 2.18.0 시안 A: 말풍선 — 보낸 쪽 모서리만 덜 둥글게
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(16),
+            topRight: const Radius.circular(16),
+            bottomLeft: Radius.circular(me ? 16 : 4),
+            bottomRight: Radius.circular(me ? 4 : 16),
+          ),
         ),
-        child: Text(m.text, style: F.inter(size: 12, h: 1.6, w: me ? FontWeight.w400 : FontWeight.w300, color: me ? C.ink : C.ivory)),
+        child: Text(m.text, style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, height: 1.55, fontWeight: me ? FontWeight.w600 : FontWeight.w400, color: me ? C.ink : const Color(0xFFECE4D3))),
       ),
     );
   }
@@ -281,7 +290,7 @@ class _CoachScreenState extends State<CoachScreen> {
         child: Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(color: C.panel, border: Border.all(color: C.hairlineSoft)),
+          decoration: BoxDecoration(color: const Color(0xFF17150F), border: Border.all(color: const Color(0xFF3A3222)), borderRadius: BorderRadius.circular(16)),
           child: Text('AI 코치가 답을 쓰고 있어요…', style: F.inter(size: 11.5, color: C.textDim)),
         ),
       );
@@ -446,13 +455,17 @@ class _LiveCoachScreenState extends State<LiveCoachScreen> with SingleTickerProv
                   child: child,
                 );
               },
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Text('❤️', style: TextStyle(fontSize: 18)),
-                Text('${st.bpm}', style: F.serif(size: 44, w: FontWeight.w600, color: C.cHigh, h: 1)),
-                Text('BPM', style: F.inter(size: 9, color: C.textFaint, ls: .1)),
-                const SizedBox(height: 5),
-                Text(st.zone, style: F.inter(size: 9.5, color: C.cHigh)),
-              ]),
+              // 고정 크기 원: 큰 글자 설정에서는 원 안에 맞춰 줄임
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('❤️', style: TextStyle(fontSize: 18)),
+                  Text('${st.bpm}', style: F.serif(size: 44, w: FontWeight.w600, color: C.cHigh, h: 1)),
+                  Text('BPM', style: F.serif(size: 11.5, w: FontWeight.w600, color: C.textFaint, ls: .1)),
+                  const SizedBox(height: 5),
+                  Text(st.zone, style: F.inter(size: 9.5, color: C.cHigh)),
+                ]),
+              ),
             ),
           ),
           const SizedBox(height: 20),
