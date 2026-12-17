@@ -56,7 +56,7 @@ void main() {
     }
     s.go(AppPage.coach);
     await t.pump();
-    await t.tap(find.text('📊 주간 리포트'));
+    await t.tap(find.text('주간 리포트'));
     await at('코치 주간 리포트');
     s.go(AppPage.home);
     await t.pump(const Duration(seconds: 3));
@@ -99,6 +99,8 @@ void main() {
     ));
     final routineCard = find.text('오늘 할 운동으로 찾기');
     await t.scrollUntilVisible(routineCard, 200, scrollable: find.byType(Scrollable).first);
+    await t.ensureVisible(routineCard); // 카드가 아래 버튼에 반쯤 가려진 채 누르지 않게 끝까지 보이게
+    await t.pump();
     await t.tap(routineCard);
     await t.pump();
     await check('루틴 1 운동 고르기');
@@ -113,8 +115,8 @@ void main() {
     await tapGo('＋ 식사 기록하기', '칼로리 식사 기록 시트');
     await t.tap(find.byTooltip('닫기'));
     await t.pumpAndSettle();
-    await tapGo('사진으로 계산하기 (데모)', '칼로리 1');
-    await tapGo('사진으로 계산하기 (데모)', '칼로리 2');
+    await tapGo('사진으로 칼로리 계산 (베타)', '칼로리 1');
+    await tapGo('사진으로 계산하기 (베타)', '칼로리 2');
     await tapGo('칼로리 결과 보기', '칼로리 3');
     await tapGo('오늘의 식단 보기', '칼로리 4');
   }

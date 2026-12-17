@@ -79,7 +79,7 @@ void main() {
       t.view.devicePixelRatio = 3;
       addTearDown(t.view.reset);
       await t.pumpWidget(MaterialApp(home: Scaffold(body: CoachScreen(locate: () async => (pos: gangnamStation, real: false)))));
-      await t.tap(find.text('📊 주간 리포트'));
+      await t.tap(find.text('주간 리포트'));
       await t.pump(const Duration(seconds: 1));
       expect(find.textContaining('12월 14일 – 12월 17일'), findsOneWidget);
       expect(find.textContaining('1,000'), findsOneWidget); // 50kg × 10 × 2세트

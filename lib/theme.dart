@@ -8,10 +8,11 @@ class C {
   static const panel = Color(0xFF1B1A14);
   static const panel2 = Color(0xFF242219);
   static const hairline = Color(0xFF4A3F27);
-  static const hairlineSoft = Color(0x2EC9A24B); // rgba(201,162,75,.18)
-  static const gold = Color(0xFFC9A24B);
-  static const goldBright = Color(0xFFF0DA92);
-  static const goldDim = Color(0xFF8A6F35);
+  static const hairlineSoft = Color(0x2EF5CD62); // 금색 18% (2.18.0 시안 A 밝은 금)
+  static const gold = Color(0xFFF5CD62); // 2.18.0 시안 A: 디자이너 금색(C9A24B)을 한 단계 밝게
+  static const goldBright = Color(0xFFF8D877); // 금색 글자
+  static const goldDim = Color(0xFFA27E36); // 테두리·장식 전용 (글자에 쓰지 않음)
+  static const goldDeep = Color(0xFFD99A2B); // 금색 버튼 아래쪽
   static const ivory = Color(0xFFF1E9D6);
   static const textDim = Color(0xFFA79A7C);
   static const textFaint = Color(0xFF968A6F); // 가장 어두운 배경(panel2)에서도 WCAG AA 4.5:1 (원래 0xFF6E6550 은 2.8~3.4:1)
@@ -45,7 +46,8 @@ class F {
 
   static TextStyle serif({double size = 16, FontWeight w = FontWeight.w500, Color color = C.ivory, double ls = 0, FontStyle? style, double? h}) =>
       GoogleFonts.cormorantGaramond(fontSize: size, fontWeight: w, color: color, letterSpacing: ls * size, fontStyle: style, height: h)
-          .copyWith(fontFamilyFallback: kKoreanFallback);
+          // 숫자는 대문자 높이(lining)로 — 기본 old-style이면 0이 o처럼 보임
+          .copyWith(fontFamilyFallback: kKoreanFallback, fontFeatures: const [FontFeature.liningFigures()]);
 
   static TextStyle bodoni({double size = 16, FontWeight w = FontWeight.w500, Color color = C.ivory, double ls = 0}) =>
       GoogleFonts.bodoniModa(fontSize: size, fontWeight: w, color: color, letterSpacing: ls * size)
@@ -69,7 +71,7 @@ ThemeData buildTheme() {
   );
 }
 
-const goldGradient = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.goldBright, C.gold]);
+const goldGradient = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFF3C4), C.gold, C.goldDeep], stops: [0, .45, 1]);
 
 LinearGradient softGold([double a = .15]) => LinearGradient(
       begin: Alignment.topLeft,

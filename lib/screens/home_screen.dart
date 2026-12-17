@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/challenge.dart';
 import '../data/gym_pick.dart';
-import '../data/meals.dart';
 import '../data/mock_data.dart' show comma;
 import '../data/workout_stats.dart';
 import '../services/location.dart';
@@ -35,217 +34,206 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
-      // 인사 + 연속 기록 배지
-      Padding(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 14),
-        child: Row(children: [
+    // 2026-12-11 홈 리디자인 확정안: 인사 → 기구 찾기 메인 카드 → 바로가기 2×2 → 오늘 기록 3칸 → 헬스장 → (기존 섹션들)
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+      _greeting(),
+      const NoticeCard(),
+      _heroScan(),
+      _secHead('바로가기'),
+      _shortcuts(),
+      _secHead('오늘 기록'),
+      _todayStats(),
+      ..._gymPicks(),
+      ..._mates(),
+      ..._rewardChallenge(),
+      const ReminderCard(),
+      const NewsSection(),
+      RoutineCard(loc: loc),
+      WorkoutLogSection(), // const가 아니어야 루틴 설정을 바꿀 때 종목 목록도 다시 그린다
+      const WeekBars(),
+      const ProgressSection(),
+      const BodySection(),
+      const StrengthTools(),
+      const TrainerSection(),
+      const MuscleMap(),
+      const ProgramsSection(),
+      const WatchSection(),
+    ]);
+  }
+
+  static TextStyle _pre(double size, {FontWeight w = FontWeight.w400, Color color = C.ivory, double? h}) =>
+      TextStyle(fontFamily: 'Pretendard', fontSize: size, fontWeight: w, color: color, height: h);
+
+  /// 섹션 제목 (Pretendard 16 굵게) + 오른쪽 금색 링크
+  Widget _secHead(String t, {String? more, VoidCallback? onMore}) => Padding(
+        padding: const EdgeInsets.only(top: 26, bottom: 12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(child: Text(t, style: _pre(16, w: FontWeight.w700))),
+          if (more != null)
+            TapArea(onTap: onMore, label: more, minSize: 36, alignment: Alignment.centerRight, child: Text(more, style: _pre(13, w: FontWeight.w500, color: C.goldBright))),
+        ]),
+      );
+
+  /// 인사 + 연속 기록 칩
+  Widget _greeting() => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('좋은 아침이에요 ☀️', style: F.inter(size: 11, color: C.textDim, w: FontWeight.w300)),
-              const SizedBox(height: 3),
-              Text('회원님', style: F.serif(size: 23)),
+              Text('좋은 아침이에요', style: _pre(14, color: const Color(0xFFBDB094))),
+              const SizedBox(height: 4),
+              Text('회원님', style: F.kr(size: 26, h: 1.2)),
             ]),
           ),
           _streakBadge(),
         ]),
-      ),
-      Expanded(
-        child: ListView(padding: const EdgeInsets.fromLTRB(22, 0, 22, 20), children: [
-          const NoticeCard(),
-          _goalCard(),
-          _heroScan(),
-          _coachLaunch(),
-          _quickRow(),
-          ..._gymPicks(),
-          ..._mates(),
-          ..._rewardChallenge(),
-          const ReminderCard(),
-          const NewsSection(),
-          RoutineCard(loc: loc),
-          WorkoutLogSection(), // const가 아니어야 루틴 설정을 바꿀 때 종목 목록도 다시 그린다
-          const WeekBars(),
-          const ProgressSection(),
-          const BodySection(),
-          const StrengthTools(),
-          const TrainerSection(),
-          const MuscleMap(),
-          const ProgramsSection(),
-          const WatchSection(),
-        ]),
-      ),
-    ]);
-  }
+      );
 
   /// 운동한 주가 몇 주 이어졌는지 (저장된 운동 기록으로 계산)
   Widget _streakBadge() {
     final n = streakWeeks(s.workoutLog, s.now());
     return Semantics(
+      container: true,
       label: n == 0 ? '연속 운동 기록 없음' : '$n주 연속 운동',
       excludeSemantics: true,
-      child: Box(
-        border: C.goldDim,
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-        child: Row(children: [
-          Text(n == 0 ? '🌱' : '🔥', style: const TextStyle(fontSize: 14)),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(border: Border.all(color: C.goldDim), borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.local_fire_department_outlined, size: 16, color: C.goldBright),
           const SizedBox(width: 6),
-          Column(children: [
-            Text('$n', style: F.gnum(size: 15)),
-            Text('주 연속', style: F.inter(size: 8, color: C.textFaint)),
-          ]),
+          Text('$n주 연속', style: _pre(13, w: FontWeight.w600, color: C.goldBright)),
         ]),
       ),
     );
   }
 
-  /// 오늘 목표 카드 (F-HOME-2) — 칼로리 탭에 적은 오늘 식단과 하루 목표로 계산. 누르면 오늘의 식단으로
-  Widget _goalCard() {
-    final t = s.mealTotalsToday;
-    final g = s.nutrition;
-    final left = g.kcal - t.kcal;
-    final ratio = g.kcal == 0 ? 0.0 : t.kcal / g.kcal;
-    final pct = g.protein == 0 ? 0 : (t.protein / g.protein * 100).round();
-    return Box(
-      onTap: () => s.go(AppPage.cal),
-      border: C.hairline,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      child: Row(children: [
-        Ring(
-          size: 66,
-          stroke: 3,
-          segments: [MapEntry(ratio.clamp(0.0, 1.0), ratio > 1 ? C.cHigh : C.goldBright)],
-          track: C.goldA(.12),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(comma(t.kcal), style: F.serif(size: 17, color: C.goldBright)),
-            Text('/${comma(g.kcal)}', style: F.inter(size: 7.5, color: C.textFaint, ls: .1)),
-          ]),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('목표 · ${s.goal}'.toUpperCase(), style: F.inter(size: 9.5, color: C.gold, ls: .16)),
-            const SizedBox(height: 5),
-            Text(
-              t.kcal == 0
-                  ? '오늘 먹은 음식을 기록해 보세요'
-                  : left >= 0
-                      ? '오늘 목표까지 ${comma(left)}kcal'
-                      : '목표보다 ${comma(-left)}kcal 많아요',
-              style: F.inter(size: 14, w: FontWeight.w500),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              t.kcal == 0 ? '하루 ${comma(g.kcal)}kcal · 단백질 ${g.protein}g 목표' : '단백질 ${gramLabel(t.protein)}g 섭취 · 목표의 $pct%',
-              style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300),
-            ),
-          ]),
-        ),
-      ]),
-    );
-  }
-
+  /// 시그니처 — 기구 사진으로 헬스장 찾기 (메인 카드)
   Widget _heroScan() {
-    Widget step(String ic, String l, {bool match = false}) => Expanded(
-          child: Column(children: [
-            Container(
-              width: 44,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: C.panel,
-                gradient: match ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.goldA(.18), C.panel]) : null,
-                border: Border.all(color: match ? C.goldDim : C.hairlineSoft),
-              ),
-              child: Text(ic, style: const TextStyle(fontSize: 20)),
-            ),
-            const SizedBox(height: 8),
-            Text(l, textAlign: TextAlign.center, style: F.inter(size: 9, color: C.textDim, h: 1.3)),
-          ]),
-        );
-    Widget arr() => Padding(padding: const EdgeInsets.only(top: 14), child: Text('→', style: F.inter(size: 13, color: C.goldDim)));
-
-    return Box(
-      onTap: () => s.go(AppPage.gear),
-      margin: const EdgeInsets.only(top: 16),
-      border: C.gold,
-      gradient: softGold(),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 17),
+    Widget arr() => const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('→', style: TextStyle(fontFamily: 'Pretendard', fontSize: 13, color: C.goldDim)));
+    return Container(
+      margin: const EdgeInsets.only(top: 20),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: C.gold),
+        gradient: const RadialGradient(center: Alignment(.7, -1), radius: 1.2, colors: [Color(0xFF483D21), Color(0xFF17150F)]),
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const LiveDot(),
-          const SizedBox(width: 6),
-          Expanded(child: Text('GYMVIA SIGNATURE · 특허 기술', style: F.inter(size: 9, color: C.gold, ls: .1))),
-          Text('📍 강남구 · 내 주변', style: F.inter(size: 9.5, color: C.textDim)),
-        ]),
-        const SizedBox(height: 11),
+        Text('GYMVIA SIGNATURE', maxLines: 1, style: F.serif(size: 13, w: FontWeight.w600, color: C.goldBright, ls: .2)),
+        const SizedBox(height: 10),
         Text.rich(
-          TextSpan(style: F.kr(size: 17, h: 1.45), children: const [
+          TextSpan(style: F.kr(size: 21, h: 1.4), children: const [
             TextSpan(text: '기구 사진 '),
             TextSpan(text: '한 장', style: TextStyle(color: C.goldBright)),
-            TextSpan(text: '으로\n내 위치에서 '),
+            TextSpan(text: '으로\n'),
             TextSpan(text: '같은 기구', style: TextStyle(color: C.goldBright)),
             TextSpan(text: ' 있는 헬스장 찾기'),
           ]),
         ),
-        const SizedBox(height: 16),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          step('📷', '기구 촬영'),
+        const SizedBox(height: 12),
+        Row(children: [
+          Text('촬영', style: _pre(13, w: FontWeight.w500, color: const Color(0xFFBDB094))),
           arr(),
-          step('🧠', 'AI 브랜드·\n모델 매칭', match: true),
+          Text('AI 매칭', style: _pre(13, w: FontWeight.w500, color: const Color(0xFFBDB094))),
           arr(),
-          step('📍', '가장 가까운\n헬스장'),
+          Flexible(child: Text('가까운 헬스장', maxLines: 1, overflow: TextOverflow.ellipsis, style: _pre(13, w: FontWeight.w500, color: const Color(0xFFBDB094)))),
         ]),
-        const SizedBox(height: 16),
-        GoldButton('＋ 기구 촬영하고 찾기', upper: false, onTap: () => s.go(AppPage.gear)),
+        const SizedBox(height: 18),
+        Semantics(
+          button: true,
+          label: '기구 촬영하고 찾기',
+          child: GestureDetector(
+            onTap: () => s.go(AppPage.gear),
+            child: Container(
+              height: 56,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), gradient: goldGradient),
+              child: ExcludeSemantics(
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.photo_camera_outlined, size: 22, color: Color(0xFF121110)),
+                  const SizedBox(width: 8),
+                  Text('기구 촬영하고 찾기', style: _pre(16, w: FontWeight.w700, color: const Color(0xFF121110))),
+                ]),
+              ),
+            ),
+          ),
+        ),
       ]),
     );
   }
 
-  Widget _coachLaunch() => Box(
-        onTap: () => s.go(AppPage.coach),
-        margin: const EdgeInsets.only(top: 12),
-        border: C.goldDim,
-        gradient: softGold(),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        child: Row(children: [
-          Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.gold), gradient: RadialGradient(center: const Alignment(-.4, -.5), colors: [C.goldA(.28), C.panel])),
-            child: const Text('✨', style: TextStyle(fontSize: 22)),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('AI COACH', style: F.inter(size: 9, color: C.gold, ls: .14)),
-              const SizedBox(height: 5),
-              Text('AI 코치에게 물어보기', style: F.inter(size: 14.5, w: FontWeight.w500)),
-              const SizedBox(height: 4),
-              Text('내 기록·눈바디·근육 밸런스를 아는 코치가 답해줘요', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
-            ]),
-          ),
-          Text('›', style: F.inter(size: 18, color: C.goldBright)),
-        ]),
-      );
-
-  Widget _quickRow() {
-    Widget q(String ic, String l, AppPage tab) => Expanded(
-          child: Box(
-            onTap: () => s.go(tab),
-            margin: const EdgeInsets.symmetric(horizontal: 5),
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-            child: Column(children: [
-              Text(ic, style: const TextStyle(fontSize: 19)),
-              const SizedBox(height: 7),
-              Text(l, style: F.inter(size: 9.5, color: C.textDim)),
-            ]),
+  /// 바로가기 2×2 — 오늘 할 운동으로 / AI 코치 / 식단 기록 / 챌린지
+  Widget _shortcuts() {
+    final t = s.mealTotalsToday;
+    final g = s.nutrition;
+    Widget tile(IconData ic, String title, String sub, VoidCallback onTap) => Expanded(
+          child: Semantics(
+            button: true,
+            label: '$title, $sub',
+            child: GestureDetector(
+              onTap: onTap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 104),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF3A3222)), color: const Color(0xFF17150F)),
+                child: ExcludeSemantics(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), color: C.goldA(.12)),
+                      child: Icon(ic, size: 22, color: C.goldBright),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: _pre(15, w: FontWeight.w700)),
+                    const SizedBox(height: 3),
+                    Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: _pre(12, color: C.textDim)),
+                  ]),
+                ),
+              ),
+            ),
           ),
         );
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Row(children: [q('🍚', '음식 기록', AppPage.cal), q('🏆', '챌린지', AppPage.comm)]),
+    return Column(children: [
+      Row(children: [
+        tile(Icons.fitness_center, '오늘 할 운동으로', '운동 고르면 헬스장 추천', () => s.go(AppPage.gear)),
+        const SizedBox(width: 10),
+        tile(Icons.auto_awesome_outlined, 'AI 코치', '내 기록 보고 답해줘요', () => s.go(AppPage.coach)),
+      ]),
+      const SizedBox(height: 10),
+      Row(children: [
+        tile(Icons.restaurant, '식단 기록', '오늘 ${comma(t.kcal)} / ${comma(g.kcal)}kcal', () => s.go(AppPage.cal)),
+        const SizedBox(width: 10),
+        tile(Icons.emoji_events_outlined, '챌린지', s.challengeActive ? '참여 중 · 운동 기록으로 인증' : '$challengeDays일 챌린지 참가', () => s.go(AppPage.comm)),
+      ]),
+    ]);
+  }
+
+  /// 오늘 기록 3칸 — 완료한 운동 세트 / 섭취 kcal / 물(잔)
+  Widget _todayStats() {
+    final sets = dayTotal(s.workoutLog, s.now()).sets;
+    final kcal = s.mealTotalsToday.kcal;
+    Widget cell(String v, String l) => Expanded(
+          child: Semantics(
+            label: '$l $v',
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
+              child: Column(children: [
+                Text(v, style: F.serif(size: 28, w: FontWeight.w600, color: C.goldBright, h: 1)),
+                const SizedBox(height: 6),
+                Text(l, style: _pre(12, w: FontWeight.w500, color: C.textDim)),
+              ]),
+            ),
+          ),
+        );
+    const line = VerticalDivider(width: 1, thickness: 1, color: Color(0xFF2A2519));
+    return Container(
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF3A3222)), color: const Color(0xFF17150F)),
+      child: IntrinsicHeight(
+        child: Row(children: [cell('$sets', '운동 세트'), line, cell(comma(kcal), '섭취 kcal'), line, cell('${s.waterToday}', '물 (잔)')]),
+      ),
     );
   }
 
@@ -253,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _gymPicks() {
     final list = pickGyms(sort, here: loc.pos, at: s.now(), from: s.gymsForMe, gear: s.gymGearNow);
 
-    Widget sortBtn(GymSort key, String e, String l, String d) {
+    Widget sortBtn(GymSort key, IconData e, String l, String d) {
       final on = sort == key;
       return Expanded(
         child: Padding(
@@ -267,9 +255,9 @@ class _HomeScreenState extends State<HomeScreen> {
               duration: const Duration(milliseconds: 180),
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
-              decoration: BoxDecoration(border: Border.all(color: on ? C.gold : C.hairlineSoft), gradient: on ? softGold(.14) : null),
+              decoration: BoxDecoration(border: Border.all(color: on ? C.gold : C.hairlineSoft), borderRadius: BorderRadius.circular(12), gradient: on ? softGold(.14) : null),
               child: Column(children: [
-                Text(e, style: const TextStyle(fontSize: 16)),
+                Icon(e, size: 18, color: on ? C.goldBright : C.gold),
                 const SizedBox(height: 4),
                 Text(l, textAlign: TextAlign.center, style: F.inter(size: 11, w: FontWeight.w500, color: on ? C.ivory : C.textDim)),
                 const SizedBox(height: 2),
@@ -283,10 +271,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return [
       Padding(
-        padding: const EdgeInsets.only(top: 24, bottom: 6),
-        child: Row(children: [
-          Expanded(child: Text('오늘 가볼만한 헬스장', style: F.inter(size: 12, w: FontWeight.w500))),
-          Text(loc.real ? '내 위치 기준' : '강남역 기준', style: F.inter(size: 9.5, color: C.textFaint)),
+        padding: const EdgeInsets.only(top: 26, bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(child: Text('오늘 가볼 만한 헬스장', style: _pre(16, w: FontWeight.w700))),
+          Text(loc.real ? '내 위치 기준' : '강남역 기준', style: _pre(12, color: C.textDim)),
         ]),
       ),
       Text.rich(TextSpan(style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300), children: const [
@@ -301,8 +289,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       const SizedBox(height: 11),
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        sortBtn(GymSort.near, '📍', '가까운 곳', '거리순'),
-        sortBtn(GymSort.gear, '🏋️', '기구가 많은 곳', '등록된 기구순'),
+        sortBtn(GymSort.near, Icons.location_on_outlined, '가까운 곳', '거리순'),
+        sortBtn(GymSort.gear, Icons.fitness_center, '기구가 많은 곳', '등록된 기구순'),
       ]),
       const SizedBox(height: 14),
       for (int i = 0; i < list.length; i++) _gymCard(list[i], i == 0),
@@ -341,7 +329,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Flexible(child: Text(g.name, style: F.inter(size: 14, w: FontWeight.w500))),
                 if (pick) ...[
                   const SizedBox(width: 7),
-                  Container(color: C.gold, padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), child: Text('PICK', style: F.inter(size: 8, w: FontWeight.w700, color: C.ink, ls: .1))),
+                  Container(decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(4)), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), child: Text('PICK', style: F.serif(size: 10.5, w: FontWeight.w700, color: C.ink, ls: .1))),
                 ],
               ]),
               const SizedBox(height: 4),
@@ -413,7 +401,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             Column(children: [
               Text(mates[i].match, style: F.gnum(size: 18)),
-              Text('MATCH', style: F.inter(size: 7, color: C.textFaint, ls: .1)),
+              Text('MATCH', style: F.serif(size: 9.5, w: FontWeight.w600, color: C.textFaint, ls: .1)),
               const SizedBox(height: 9),
               LineButton(mateSent.contains(i) ? '신청됨 ✓' : '메이트 신청', size: 9.5, done: mateSent.contains(i), onTap: () {
                 if (mateSent.contains(i)) return;

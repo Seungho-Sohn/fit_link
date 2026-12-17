@@ -45,7 +45,7 @@ void main() {
     await open(t, HomeScreen(locate: () async => (pos: gangnamStation, real: false)));
     expect(find.bySemanticsLabel('3주 연속 운동'), findsOneWidget);
     await open(t, const MyScreen());
-    expect(find.text('짐비아 회원 · 🔥 3주 연속'), findsOneWidget);
+    expect(find.text('짐비아 회원 · 3주 연속'), findsOneWidget);
     await open(t, CoachScreen(locate: () async => (pos: gangnamStation, real: false)));
     expect(find.textContaining('3주 연속 운동 중이에요'), findsOneWidget);
     expect(find.textContaining('12일 연속'), findsNothing);

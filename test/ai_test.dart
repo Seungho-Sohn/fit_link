@@ -175,7 +175,7 @@ void main() {
 
     Future<void> type(WidgetTester t, String text) async {
       await t.enterText(find.byType(TextField), text);
-      await t.tap(find.text('↑'));
+      await t.tap(find.bySemanticsLabel('질문 보내기'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));
     }

@@ -41,6 +41,7 @@ flutter:
     - assets/google_fonts/
     # 온보딩 소개 화면 (tool/brand/make_brand_assets.py 가 대표이미지에서 생성)
     - assets/brand/gymvia_hero.jpg
+    - assets/brand/gymvia_emblem.png
   # 한글 글꼴 통일용 (SIL OFL 1.1 — assets/fonts/pretendard/OFL.txt)
   # theme.dart에서 모든 라틴 글꼴의 fontFamilyFallback으로 지정
   fonts:
@@ -57,14 +58,15 @@ flutter:
         - asset: assets/fonts/pretendard/Pretendard-Bold.otf
           weight: 700
 
-# 앱 아이콘: 브랜드 시안(assets/brand/)에서 tool/brand/make_brand_assets.py 가 assets/icon/ 을 만든다.
-#   python tool/brand/make_brand_assets.py && dart run flutter_launcher_icons
+# 앱 아이콘 최종 (2026-12-08, 블랙 + 금박 위치 핀(덤벨) + GYMVIA): 원본 assets/brand/app_icon/
+#   python tool/brand/apply_app_icon.py   (모든 플랫폼 아이콘을 직접 생성 — flutter_launcher_icons를 돌려도 같은 설정)
 flutter_launcher_icons:
   image_path: assets/icon/icon.png
   android: true
   min_sdk_android: 24
-  adaptive_icon_background: "#12100A"
+  adaptive_icon_background: "#0E0C08"
   adaptive_icon_foreground: assets/icon/icon_foreground.png
+  adaptive_icon_monochrome: assets/icon/icon_monochrome.png
   ios: true
   remove_alpha_ios: true
   web:

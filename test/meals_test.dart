@@ -209,8 +209,7 @@ void main() {
       expect(find.text('목표까지 1,580kcal'), findsOneWidget);
 
       await open(t, HomeScreen(locate: () async => (pos: gangnamStation, real: false)));
-      expect(find.text('오늘 목표까지 1,580kcal'), findsOneWidget);
-      expect(find.text('단백질 12g 섭취 · 목표의 12%'), findsOneWidget);
+      expect(find.text('오늘 420 / 2,000kcal'), findsOneWidget); // 홈 바로가기 '식단 기록' 칸
     });
 
     testWidgets('기록을 눌러 고치고 지울 수 있다 · 칼로리가 비면 저장하지 않는다', (t) async {
@@ -229,8 +228,7 @@ void main() {
 
     testWidgets('기록이 없으면 홈 카드가 기록을 권한다', (t) async {
       await open(t, HomeScreen(locate: () async => (pos: gangnamStation, real: false)));
-      expect(find.text('오늘 먹은 음식을 기록해 보세요'), findsOneWidget);
-      expect(find.text('하루 2,000kcal · 단백질 100g 목표'), findsOneWidget);
+      expect(find.text('오늘 0 / 2,000kcal'), findsOneWidget);
     });
   });
 }

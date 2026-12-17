@@ -26,8 +26,10 @@ class MyScreen extends StatelessWidget {
           child: Divided(
             padding: const EdgeInsets.symmetric(vertical: 15),
             child: Row(children: [
-              Expanded(child: kw ?? Text(k, style: F.inter(size: 13))),
-              Text(v, style: F.inter(size: 11, color: gold ? C.goldBright : C.textFaint)),
+              Expanded(child: kw ?? Text(k, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 15, color: C.ivory))),
+              // 값: 영어·한글이 섞여도 한 글씨체로 보이게 Pretendard
+              const SizedBox(width: 10),
+              Flexible(child: Text(v, textAlign: TextAlign.right, style: TextStyle(fontFamily: 'Pretendard', fontSize: 13, fontWeight: FontWeight.w500, color: gold ? C.goldBright : C.textDim))),
             ]),
           ),
         );
@@ -43,11 +45,11 @@ class MyScreen extends StatelessWidget {
                 height: 52,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(shape: BoxShape.circle, color: C.panel, border: Border.all(color: earned ? C.gold : C.hairline)),
-                child: Text(ic, style: const TextStyle(fontSize: 22)),
+                child: BadgeGlyph(ic, color: earned ? C.goldBright : C.gold),
               ),
             ),
             const SizedBox(height: 6),
-            Text(l, textAlign: TextAlign.center, style: F.inter(size: 8.5, color: earned ? C.textDim : C.textFaint, h: 1.3)),
+            Text(l, textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Pretendard', fontSize: 11, color: earned ? C.textDim : C.textFaint, height: 1.3)),
           ]),
           ),
         );
@@ -59,42 +61,58 @@ class MyScreen extends StatelessWidget {
         return (b.value / b.goal).compareTo(a.value / a.goal);
       });
     return ScreenFrame(
-      header: const StepTitle(eyebrow: 'My', title: '마이페이지'),
+      // 2026-12-11: 작은 'MY' + '마이페이지' 대신 영어 세리프 대문자 제목 하나로 (자사몰 MY PAGE와 같은 방식, 한글 중복 제목 없음)
+      header: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(22, 6, 22, 20),
+        child: Semantics(
+          header: true,
+          label: '마이페이지',
+          excludeSemantics: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('MY PAGE', style: F.serif(size: 30, w: FontWeight.w600, color: C.goldBright, ls: .12)),
+            const SizedBox(height: 8),
+            Container(width: 44, height: 1, color: C.goldDim),
+          ]),
+        ),
+      ),
       children: [
         Divided(
           padding: const EdgeInsets.only(top: 4, bottom: 20),
           child: Row(children: [
             Container(
-              width: 52,
-              height: 52,
+              width: 60,
+              height: 60,
               alignment: Alignment.center,
               decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.gold)),
-              child: Text('F', style: F.serif(size: 18, color: C.goldBright)),
+              child: Text('F', style: F.serif(size: 22, color: C.goldBright)),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('회원님', style: F.inter(size: 14.5, w: FontWeight.w500)),
+                Text('회원님', style: const TextStyle(fontFamily: 'Pretendard', fontSize: 17, fontWeight: FontWeight.w700, color: C.ivory)),
                 const SizedBox(height: 3),
-                Text(_streakLine(), style: F.serif(size: 12, w: FontWeight.w400, color: C.textDim)),
+                Text(_streakLine(), style: const TextStyle(fontFamily: 'Pretendard', fontSize: 13, color: C.textDim)),
               ]),
             ),
           ]),
         ),
+        // 2.18.0 시안 A: 회원이 아니면 프로필 바로 아래 카카오 로그인 (카카오 디자인 가이드 색 #FEE500, 검정 말풍선)
+        if (!_s.member && _s.kakao.available) _kakaoCard(),
         SectHead('내 배지 · $got / ${all.length}', more: '전체 보기 ›', top: 18, onMore: () => _allBadges(context, all)),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final b in shown.take(4)) badge(b.icon, b.name, b.earned)]),
         const SizedBox(height: 6),
         menu('참여 중 챌린지', switch (_s.challenge) { final c? when _s.challengeActive => '운동 ${c.done} / $challengeGoal회 · ${ddayLabel(c.daysLeft)} ›', _ => '없음 · 홈에서 참가 ›' }, onTap: () => _s.go(AppPage.home)),
         menu('찜한 헬스장', '스틸핏 강남 외 2'),
-        menu('기구 인식 이력', 'Hammer Strength 외 3'),
+        menu('내가 찾은 기구', '4개 ›'),
         menu('식단 기록', _s.mealsToday.isEmpty ? '오늘 기록 없음 ›' : '오늘 ${comma(_s.mealTotalsToday.kcal)}kcal ›', onTap: () => _s.go(AppPage.cal)),
-        menu('웨어러블 연동', 'Apple Health 연결됨'),
+        menu('웨어러블 연동', '워치 연결됨 ›'),
         menu('알림 설정', _s.reminders.any ? '${[if (_s.reminders.workout) '운동 ${daysLabel(_s.reminders.days)}', if (_s.reminders.water) '물'].join(' · ')} ›' : '꺼짐 ›', onTap: () => editReminders(context)),
         const SectHead('헬스장 운영자', top: 22),
-        menu('🏢 헬스장 운영자 전용관', '보유 기구 등록 · 견적 ›', gold: true, onTap: () => _s.go(AppPage.b2b)),
+        menu('헬스장 운영자 전용관', '보유 기구 등록 · 견적 ›', gold: true, onTap: () => _s.go(AppPage.b2b), kw: const Row(children: [Icon(Icons.storefront_outlined, size: 17, color: C.gold), SizedBox(width: 8), Flexible(child: Text('헬스장 운영자 전용관', style: TextStyle(fontFamily: 'Pretendard', fontSize: 15, color: C.ivory)))])),
         const SectHead('회원 · 기록 보관', top: 22),
         if (!_s.member) ...[
-          menu('회원 로그인', _s.kakao.available ? '카카오로 로그인 ›' : '준비 중', onTap: _s.loginKakao),
+          if (!_s.kakao.available) menu('회원 로그인', '준비 중', onTap: _s.loginKakao),
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text('로그인하지 않아도 모든 기능을 쓸 수 있어요. 로그인하고 "기록 서버 보관"에 동의하면 휴대폰을 바꿔도 운동·인바디·물·식단 기록이 이어져요.',
@@ -243,10 +261,39 @@ class MyScreen extends StatelessWidget {
 /// 개인정보 처리방침 (web/privacy.html 을 GitHub Pages로 게시)
 final privacyPolicyUrl = Uri.parse('https://seungho-sohn.github.io/fit_link/privacy.html');
 
-/// "짐비아 회원 · 🔥 N주 연속" — 저장된 운동 기록으로 계산
+/// "짐비아 회원 · N주 연속" (이모티콘 없이) — 저장된 운동 기록으로 계산
+Widget _kakaoCard() => Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Semantics(
+        button: true,
+        label: '카카오 로그인, 기록을 다른 기기에서도 이어 써요',
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: _s.loginKakao,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 60),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            decoration: BoxDecoration(color: const Color(0xFFFEE500), borderRadius: BorderRadius.circular(12)),
+            child: const Row(children: [
+              Icon(Icons.chat_bubble, size: 20, color: Color(0xFF000000)),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('카카오 로그인', style: TextStyle(fontFamily: 'Pretendard', fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xD9000000))),
+                  SizedBox(height: 2),
+                  Text('기록을 다른 기기에서도 이어 써요', style: TextStyle(fontFamily: 'Pretendard', fontSize: 12, color: Color(0xA6000000))),
+                ]),
+              ),
+              Icon(Icons.chevron_right, size: 22, color: Color(0xA6000000)),
+            ]),
+          ),
+        ),
+      ),
+    );
+
 String _streakLine() {
   final n = streakWeeks(AppState.I.workoutLog, AppState.I.now());
-  return n == 0 ? '짐비아 회원' : '짐비아 회원 · 🔥 $n주 연속';
+  return n == 0 ? '짐비아 회원' : '짐비아 회원 · $n주 연속';
 }
 
 /// 배지 8개와 얻는 조건 · 진행
@@ -261,7 +308,7 @@ void _allBadges(BuildContext context, List<MyBadge> all) => showGoldSheet<void>(
             child: Divided(
               padding: const EdgeInsets.symmetric(vertical: 11),
               child: Row(children: [
-                Opacity(opacity: b.earned ? 1 : .35, child: Text(b.icon, style: const TextStyle(fontSize: 22))),
+                Opacity(opacity: b.earned ? 1 : .35, child: BadgeGlyph(b.icon, color: b.earned ? C.goldBright : C.gold)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

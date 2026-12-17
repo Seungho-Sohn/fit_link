@@ -195,34 +195,39 @@ class _GearFlowState extends State<GearFlow> {
 
   /* ---------------- 1. 사진 ---------------- */
   Widget _capture() => ScreenFrame(
-        header: const StepTitle(eyebrow: '헬스장 찾기 · Signature', title: '운동기구 사진을 올려주세요', desc: '기구 전체가 보이게 촬영하면 인식 정확도가 올라갑니다.'),
+        header: const StepTitle(eyebrow: 'Signature', title: '운동기구 사진을\n올려주세요', desc: '기구 전체가 보이게 찍으면 더 정확하게 찾아요.'),
         footer: [
           GoldButton('사진으로 계속하기', onTap: _pick),
           GoldButton('사진 없이 직접 찾기', ghost: true, margin: const EdgeInsets.only(top: 10), onTap: _browse),
         ],
         children: [
-          DropZone('사진 선택 또는 촬영', onTap: _pick),
-          const HintCard('Tip.', '브랜드 로고나 각인이 보이면 모델까지 더 정확하게 인식됩니다. 사진 속 다른 사람은 나오지 않게 찍어 주세요.'),
+          DropZone('사진 찍기 · 앨범에서 선택', sub: '같은 기구가 있는 헬스장을 찾아드려요', onTap: _pick),
+          const HintCard('Tip', '브랜드 로고나 각인이 보이면 모델까지 더 정확하게 인식돼요. 다른 사람은 나오지 않게 찍어 주세요.', top: 14),
           Box(
             onTap: () => setState(() {
               routine = true;
               routineResults = false;
             }),
-            margin: const EdgeInsets.only(top: 16),
-            border: C.goldDim,
-            gradient: softGold(.08),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            margin: const EdgeInsets.only(top: 12),
+            border: const Color(0xFF5A4A2A),
+            color: const Color(0xFF17150F),
+            padding: const EdgeInsets.all(16),
             child: Row(children: [
-              const Text('🏋️', style: TextStyle(fontSize: 20)),
-              const SizedBox(width: 12),
-              Expanded(
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: C.goldA(.55))),
+                child: const Icon(Icons.fitness_center, size: 22, color: C.goldBright),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('오늘 할 운동으로 찾기', style: F.inter(size: 13.5, w: FontWeight.w500)),
-                  const SizedBox(height: 3),
-                  Text('고른 운동을 모두 할 수 있는 헬스장을 가까운 순으로', style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
+                  Text('오늘 할 운동으로 찾기', style: TextStyle(fontFamily: 'Pretendard', fontSize: 15, fontWeight: FontWeight.w700, color: C.ivory)),
+                  SizedBox(height: 3),
+                  Text('고른 운동을 모두 할 수 있는 헬스장을 가까운 순으로', style: TextStyle(fontFamily: 'Pretendard', fontSize: 12.5, color: C.textDim)),
                 ]),
               ),
-              Text('›', style: F.inter(size: 18, color: C.gold)),
+              const Icon(Icons.chevron_right, size: 24, color: C.goldDim),
             ]),
           ),
           _chainPicker(),
@@ -575,7 +580,7 @@ class _GearFlowState extends State<GearFlow> {
                 fit: BoxFit.scaleDown, // 고정 크기 배지: 큰 글자 설정에서는 배지 안에 맞춰 줄임
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                   Text('${m.level.score}', style: F.gnum(size: 14)),
-                  Text('MATCH', style: F.inter(size: 7, color: C.textFaint, ls: .1)),
+                  Text('MATCH', style: F.serif(size: 9.5, w: FontWeight.w600, color: C.textFaint, ls: .1)),
                 ]),
               ),
             ),

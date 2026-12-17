@@ -75,22 +75,8 @@ def main():
     # 왼쪽(밝은 배경) 시안의 아이콘 — 어두운 사각형이 밝은 배경 위에 있어 경계가 뚜렷함
     box = tile_box(lock, 0, W // 2, dark=True)
     icon, bg = square_icon(lock, box)
-    os.makedirs(os.path.join(ROOT, 'assets', 'icon'), exist_ok=True)
-    icon.save(os.path.join(ROOT, 'assets', 'icon', 'icon.png'))
-    # Android 적응형 아이콘 전경: 원·둥근 사각형 마스크에서 글자가 잘리지 않게 80%로 줄여 가운데
-    fg = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
-    small = icon.resize((820, 820), Image.LANCZOS)
-    fg.paste(small, (102, 102), rounded_mask(820, int(820 * 0.06)))
-    fg.save(os.path.join(ROOT, 'assets', 'icon', 'icon_foreground.png'))
+    # 앱 아이콘·웹 아이콘·시작 화면·알림 아이콘은 2026-12-08부터 tool/brand/apply_app_icon.py 가 만든다 (글자 없는 v2)
     hexbg = '#%02X%02X%02X' % bg
-    # 웹 브라우저 탭 아이콘: 아이콘 전체는 16~48px에서 글자가 뭉개지므로 나침반 원만 잘라 씀
-    s = int(1024 * 0.36)
-    cx, cy = 512, int(1024 * 0.375)
-    star = icon.crop((cx - s // 2, cy - s // 2, cx + s // 2, cy + s // 2))
-    star.resize((48, 48), Image.LANCZOS).save(os.path.join(ROOT, 'web', 'icons', 'favicon-48.png'))
-    # 안드로이드 시작 화면 가운데 아이콘
-    icon.resize((288, 288), Image.LANCZOS).save(os.path.join(ROOT, 'android', 'app', 'src', 'main', 'res', 'drawable', 'splash_icon.png'))
-    notification_icon(icon)
 
     # 글자 로고 포함 잠금형 로고 (README 등): 왼쪽 = 밝은 배경용, 오른쪽 = 어두운 배경용
     l, t, r, b = box

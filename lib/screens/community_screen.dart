@@ -26,25 +26,35 @@ class _CommunityScreenState extends State<CommunityScreen> {
       Padding(
         padding: const EdgeInsets.fromLTRB(22, 0, 22, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('COMMUNITY', style: F.serif(size: 12, w: FontWeight.w600, color: C.gold, ls: .28)),
-          const SizedBox(height: 5),
-          Text('커뮤니티', style: F.serif(size: 26, w: FontWeight.w600)),
+          Text('COMMUNITY', style: F.serif(size: 13, w: FontWeight.w600, color: C.goldBright, ls: .2)),
           const SizedBox(height: 6),
-          Text('같이 운동하는 사람들과 인증하고, 챌린지로 경쟁해요', style: F.inter(size: 11.5, color: C.textDim, w: FontWeight.w300)),
+          const Text('커뮤니티', style: TextStyle(fontFamily: 'Pretendard', fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -.4, color: Color(0xFFF2EDE4))),
+          const SizedBox(height: 6),
+          const Text('같이 운동하는 사람들과 인증하고, 챌린지로 경쟁해요.', style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, color: C.textDim, height: 1.5)),
         ]),
       ),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.hairlineSoft))),
+      // 2026-12-11: 탭을 둥근 버튼으로 (선택된 탭은 금색 채움)
+      Padding(
+        padding: const EdgeInsets.fromLTRB(22, 6, 22, 4),
         child: Row(children: [
           for (final t in tabs)
-            GestureDetector(
-              onTap: () => setState(() => view = t.id),
-              child: Container(
-                margin: const EdgeInsets.only(right: 22),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: view == t.id ? C.gold : Colors.transparent, width: 1.5))),
-                child: Text(t.label, style: F.inter(size: 12, color: view == t.id ? C.goldBright : C.textFaint, ls: .03)),
+            Semantics(
+              button: true,
+              selected: view == t.id,
+              label: t.label,
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => setState(() => view = t.id),
+                child: Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: view == t.id ? C.goldBright : null,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: view == t.id ? C.goldBright : const Color(0xFF3A3222)),
+                  ),
+                  child: Text(t.label, style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, fontWeight: FontWeight.w600, color: view == t.id ? const Color(0xFF121110) : C.textDim)),
+                ),
               ),
             ),
         ]),
@@ -68,49 +78,73 @@ class _CommunityScreenState extends State<CommunityScreen> {
   List<Widget> _feed() => [
         Box(
           onTap: _compose,
-          margin: const EdgeInsets.only(top: 14, bottom: 14),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          margin: const EdgeInsets.only(top: 14, bottom: 2),
+          border: const Color(0xFF3A3222),
+          color: const Color(0xFF17150F),
+          padding: const EdgeInsets.all(14),
           child: Row(children: [
-            const Avatar('F', size: 34, border: C.goldDim, serif: true),
-            const SizedBox(width: 11),
-            Expanded(child: Text('오늘 운동·식단을 인증해보세요 📸', style: F.inter(size: 11.5, color: C.textFaint))),
-            Container(color: C.gold, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: Text('인증', style: F.inter(size: 10, w: FontWeight.w600, color: C.ink))),
+            const Avatar('F', size: 42, border: C.goldDim, serif: true),
+            const SizedBox(width: 12),
+            const Expanded(child: Text('오늘 운동 인증하기', style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, color: C.textDim))),
+            Container(
+              height: 38,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), gradient: goldGradient),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.photo_camera_outlined, size: 18, color: Color(0xFF121110)),
+                SizedBox(width: 5),
+                Text('인증', style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF121110))),
+              ]),
+            ),
           ]),
         ),
         for (final p in _s.feed) _post(p),
       ];
 
-  Widget _post(Post p) => Divided(
-        padding: const EdgeInsets.symmetric(vertical: 16),
+  // 2026-12-11: 글마다 둥근 카드로 구분
+  Widget _post(Post p) => Box(
+        margin: const EdgeInsets.only(top: 12),
+        border: const Color(0xFF3A3222),
+        color: const Color(0xFF17150F),
+        padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Avatar(p.av, size: 36),
-            const SizedBox(width: 10),
+            Avatar(p.av, size: 42),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Text(p.name, style: F.inter(size: 12, w: FontWeight.w500)),
+                  Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 15, fontWeight: FontWeight.w700, color: C.ivory))),
                   if (p.tier.isNotEmpty) ...[
                     const SizedBox(width: 6),
-                    Container(color: C.goldDim, padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1), child: Text(p.tier, style: F.inter(size: 7.5, color: C.ink, ls: .04))),
+                    Container(decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(4)), padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2), child: Text(p.tier, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 10, fontWeight: FontWeight.w700, color: C.ink))),
                   ],
                 ]),
                 const SizedBox(height: 2),
-                Text(p.timeLabel(_s.now()), style: F.inter(size: 9.5, color: C.textFaint, w: FontWeight.w300)),
+                Text(p.timeLabel(_s.now()), style: const TextStyle(fontFamily: 'Pretendard', fontSize: 12, color: Color(0xFF8A7F66))),
               ]),
             ),
-            Tag(p.tag, color: C.gold, size: 9),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: C.goldDim)),
+              child: Text(p.tag, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 12, fontWeight: FontWeight.w600, color: C.goldBright)),
+            ),
           ]),
-          const SizedBox(height: 11),
-          Text(p.txt, style: F.inter(size: 12, w: FontWeight.w300, h: 1.6)),
-          const SizedBox(height: 11),
+          const SizedBox(height: 12),
+          Text(p.txt, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 15, height: 1.6, color: Color(0xFFECE4D3))),
+          const SizedBox(height: 12),
+          // 사진 자리: 이모티콘 대신 금색 선 아이콘 (실제 사진 업로드는 서버 연결 후)
           if (p.img.isNotEmpty)
             Container(
-              height: 150,
-              margin: const EdgeInsets.only(bottom: 11),
+              height: 168,
+              margin: const EdgeInsets.only(bottom: 12),
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: C.panel, border: Border.all(color: C.hairlineSoft)),
-              child: Text(p.img, style: const TextStyle(fontSize: 40)),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF2A2519)),
+                gradient: const RadialGradient(center: Alignment(-.4, -.6), radius: .9, colors: [Color(0xFF443A20), Color(0xFF1D1A12)]),
+              ),
+              child: Icon(p.tag.contains('식단') ? Icons.restaurant : Icons.fitness_center, size: 44, color: C.goldDim),
             ),
           Row(children: [
             _act(_s.isLiked(p) ? Icons.favorite : Icons.favorite_border, '${_s.likeCount(p)}', _s.isLiked(p) ? C.live : C.textDim,
@@ -129,7 +163,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         alignment: Alignment.centerLeft,
         child: Padding(
           padding: const EdgeInsets.only(right: 18),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(ic, size: 14, color: c), const SizedBox(width: 6), Text(t, style: F.inter(size: 11, color: c))]),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(ic, size: 20, color: c), const SizedBox(width: 6), Text(t, style: TextStyle(fontFamily: 'Pretendard', fontSize: 13.5, fontWeight: FontWeight.w500, color: c))]),
         ),
       );
 
@@ -218,7 +252,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           maxLines: 4,
           style: F.inter(size: 12.5, h: 1.6),
           decoration: InputDecoration(
-            hintText: '오늘의 운동·식단을 인증해보세요! (예: 오운완 💪 등 운동 완료)',
+            hintText: '오늘의 운동·식단을 인증해 보세요 (예: 오운완, 등 운동 완료)',
             hintStyle: F.inter(size: 12.5, color: C.textFaint),
             contentPadding: const EdgeInsets.all(13),
             enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.hairlineSoft)),
@@ -242,11 +276,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
         ]),
       ]),
       foot: (ctx, setS) => GoldButton('게시하기', upper: false, onTap: () {
-        final v = ta.text.trim().isEmpty ? '오운완 💪 오늘도 완료!' : ta.text.trim();
+        final v = ta.text.trim().isEmpty ? '오운완! 오늘도 완료' : ta.text.trim();
         _s.addPost(tag, v);
         Navigator.pop(ctx);
         setState(() {});
-        _s.toast('인증글을 게시했어요 🎉');
+        _s.toast('인증글을 게시했어요');
       }),
     );
   }
@@ -274,11 +308,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
       action = '챌린지 참여하기';
       onTap = () {
         _s.joinComm(c);
-        _s.toast('🎉 챌린지에 참여했어요 · 오늘부터 ${c.days}일');
+        _s.toast('챌린지에 참여했어요 · 오늘부터 ${c.days}일');
       };
     } else if (st.finished || st.over) {
       badge = st.finished ? '완주' : '종료';
-      meta = st.finished ? '${c.days}일 모두 인증했어요 🎉' : '${st.done} / ${c.days}일 인증하고 끝났어요';
+      meta = st.finished ? '${c.days}일 모두 인증했어요' : '${st.done} / ${c.days}일 인증하고 끝났어요';
       action = '다시 도전하기';
       onTap = () {
         _s.joinComm(c);
@@ -292,7 +326,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         action = st.todayDone ? '✓ 오늘 아침 인증 완료' : (late ? '내일 오전 $morningBefore시 전에 인증해요' : '오늘 아침 운동 인증하기');
         onTap = () {
           if (st.todayDone) return _s.toast('오늘은 이미 인증했어요');
-          if (_s.checkMorning()) return _s.toast('오늘 아침 운동 인증 완료 🔥');
+          if (_s.checkMorning()) return _s.toast('오늘 아침 운동 인증 완료');
           _s.toast('아침 인증은 오전 $morningBefore시 전에만 할 수 있어요');
         };
       } else {

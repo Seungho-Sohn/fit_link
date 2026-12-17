@@ -177,18 +177,18 @@ void main() {
     }
 
     await openToday();
-    expect(find.text('💧'), findsNothing);
+    expect(find.byIcon(Icons.water_drop), findsNothing);
     await t.tap(find.bySemanticsLabel('물 3컵째'));
     await t.pump();
-    expect(find.text('💧'), findsNWidgets(3));
+    expect(find.byIcon(Icons.water_drop), findsNWidgets(3));
     await openToday();
-    expect(find.text('💧'), findsNWidgets(3));
+    expect(find.byIcon(Icons.water_drop), findsNWidgets(3));
     await t.tap(find.bySemanticsLabel('물 3컵째')); // 같은 컵을 다시 누르면 한 컵 줄어든다
     await t.pump();
-    expect(find.text('💧'), findsNWidgets(2));
+    expect(find.byIcon(Icons.water_drop), findsNWidgets(2));
 
     clock = DateTime(2026, 12, 1, 8);
     await openToday();
-    expect(find.text('💧'), findsNothing);
+    expect(find.byIcon(Icons.water_drop), findsNothing);
   });
 }

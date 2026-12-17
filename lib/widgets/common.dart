@@ -12,7 +12,8 @@ class Box extends StatelessWidget {
   final EdgeInsets margin;
   final VoidCallback? onTap;
   final double? width, height;
-  const Box({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.border = C.hairlineSoft, this.gradient, this.color, this.margin = EdgeInsets.zero, this.onTap, this.width, this.height});
+  final double radius; // 2026-12-11: 카드 모서리를 둥글게(14) — 앱 전체 통일
+  const Box({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.border = C.hairlineSoft, this.gradient, this.color, this.margin = EdgeInsets.zero, this.onTap, this.width, this.height, this.radius = 14});
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +22,8 @@ class Box extends StatelessWidget {
       height: height,
       margin: margin,
       padding: padding,
-      decoration: BoxDecoration(border: Border.all(color: border), gradient: gradient, color: color),
+      clipBehavior: radius > 0 ? Clip.antiAlias : Clip.none,
+      decoration: BoxDecoration(border: Border.all(color: border), gradient: gradient, color: color, borderRadius: BorderRadius.circular(radius)),
       child: child,
     );
     return onTap == null ? w : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: w);
@@ -47,15 +49,18 @@ class GoldButton extends StatelessWidget {
           opacity: onTap == null ? .45 : 1, // onTap이 없으면 비활성으로 표시
           child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 15),
+          constraints: const BoxConstraints(minHeight: 54),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
           alignment: Alignment.center,
+          // 2026-12-11: 둥근 모서리 + Pretendard 굵게. 예전 자간(ls .14) 때문에 한글이 '사 진 으 로'처럼 벌어져 보였음
           decoration: BoxDecoration(
             gradient: ghost ? null : goldGradient,
-            border: Border.all(color: ghost ? C.hairline : Colors.transparent),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: ghost ? C.goldDim : Colors.transparent),
           ),
           child: Text(upper ? text.toUpperCase() : text,
               textAlign: TextAlign.center,
-              style: F.inter(size: 12.5, w: FontWeight.w500, ls: upper ? .14 : .01, color: ghost ? C.textDim : C.ink)),
+              style: TextStyle(fontFamily: 'Pretendard', fontSize: ghost ? 15 : 16, fontWeight: ghost ? FontWeight.w600 : FontWeight.w700, color: ghost ? C.goldBright : C.ink)),
           ),
         ),
       ),
@@ -81,7 +86,7 @@ class LineButton extends StatelessWidget {
         width: expand ? double.infinity : null,
         alignment: expand ? Alignment.center : null,
         padding: padding,
-        decoration: BoxDecoration(border: Border.all(color: done ? C.hairlineSoft : C.gold)),
+        decoration: BoxDecoration(border: Border.all(color: done ? C.hairlineSoft : C.gold), borderRadius: BorderRadius.circular(20)),
         child: Text(text, style: F.inter(size: size, color: done ? C.textFaint : C.goldBright)),
       ),
     );
@@ -107,6 +112,7 @@ class SelChip extends StatelessWidget {
           color: on && solid ? C.gold : null,
           gradient: on && !solid ? softGold(.13) : null,
           border: Border.all(color: on ? C.gold : (solid ? C.hairline : C.hairlineSoft)),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Text(text,
             style: F.inter(size: 10.5, w: on && solid ? FontWeight.w600 : FontWeight.w400, color: on ? (solid ? C.ink : C.ivory) : C.textDim)),
@@ -166,7 +172,7 @@ class ProgHead extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text(title, style: F.inter(size: 12, w: FontWeight.w500))),
-          Text(eyebrow.toUpperCase(), style: F.inter(size: 8.5, color: C.gold, ls: .34)),
+          Text(eyebrow.toUpperCase(), style: isLatinOnly(eyebrow) ? F.serif(size: 11, w: FontWeight.w600, color: C.gold, ls: .3) : F.inter(size: 8.5, color: C.gold, ls: .34)),
         ]),
         const SizedBox(height: 5),
         Text(sub, style: F.inter(size: 10.5, color: C.textDim, w: FontWeight.w300)),
@@ -198,17 +204,18 @@ class StepTitle extends StatelessWidget {
             minSize: 32,
             label: '뒤로 가기, ${eyebrow.replaceFirst('←', '').trim()}',
             alignment: Alignment.centerLeft,
-            child: Text(eyebrow.toUpperCase(), style: F.inter(size: 10, color: C.gold, ls: .28, w: FontWeight.w500)),
+            child: eyebrowText(eyebrow),
           )
         else
-          Text(eyebrow.toUpperCase(), style: F.inter(size: 10, color: C.gold, ls: .28, w: FontWeight.w500)),
+          eyebrowText(eyebrow),
         if (title != null) ...[
           SizedBox(height: onBack != null ? 0 : 9),
-          Text(title!, style: F.serif(size: titleSize, h: 1.2)),
+          // 2026-12-11: 한글 제목은 Pretendard 굵게(가독성), 영어만 있는 제목은 세리프 유지
+          Text(title!, style: isLatinOnly(title!) ? F.serif(size: titleSize, h: 1.2) : TextStyle(fontFamily: 'Pretendard', fontSize: titleSize > 26 ? 26 : titleSize, fontWeight: FontWeight.w800, height: 1.25, letterSpacing: -.4, color: const Color(0xFFF2EDE4))),
         ],
         if (desc != null) ...[
           const SizedBox(height: 7),
-          Text(desc!, style: F.inter(size: 12, color: C.textDim, w: FontWeight.w300, h: 1.6)),
+          Text(desc!, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 14, color: C.textDim, height: 1.5)),
         ],
       ]),
     );
@@ -248,14 +255,21 @@ class HintCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 2026-12-11: 둥근 카드 + 전구 아이콘
     return Container(
       margin: EdgeInsets.only(top: top),
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 2),
-      decoration: const BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: C.hairlineSoft))),
-      child: Text.rich(TextSpan(children: [
-        TextSpan(text: bold, style: F.inter(size: 11.5, color: C.goldBright, w: FontWeight.w500)),
-        TextSpan(text: ' $rest', style: F.inter(size: 11.5, color: C.textDim, w: FontWeight.w300, h: 1.7)),
-      ])),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFF3A3222)), color: const Color(0xFF17150F)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Padding(padding: EdgeInsets.only(top: 1), child: Icon(Icons.lightbulb_outline, size: 20, color: C.goldBright)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text.rich(TextSpan(children: [
+            TextSpan(text: bold, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 13, fontWeight: FontWeight.w700, color: C.goldBright, height: 1.55)),
+            TextSpan(text: ' $rest', style: const TextStyle(fontFamily: 'Pretendard', fontSize: 13, color: Color(0xFFBDB094), height: 1.55)),
+          ])),
+        ),
+      ]),
     );
   }
 }
@@ -601,44 +615,47 @@ class DetailList extends StatelessWidget {
 class DropZone extends StatelessWidget {
   final String title;
   final VoidCallback onTap;
-  const DropZone(this.title, {super.key, required this.onTap});
+  final String? sub;
+  const DropZone(this.title, {super.key, required this.onTap, this.sub});
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
+      // 2026-12-11: 둥근 칸 + 가운데 큰 금색 카메라 버튼 (누를 곳이 한눈에 보이게)
       child: Container(
-        height: 224,
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 20),
         margin: const EdgeInsets.only(top: 6),
-        decoration: BoxDecoration(border: Border.all(color: C.hairline)),
-        child: Stack(children: [
-          Positioned(top: 0, left: 0, child: _corner(true)),
-          Positioned(bottom: 0, right: 0, child: _corner(false)),
-          Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.upload_outlined, color: C.gold, size: 30),
-              const SizedBox(height: 12),
-              Text(title, style: F.inter(size: 12.5, w: FontWeight.w500, ls: .08)),
-              const SizedBox(height: 12),
-              Text('JPG · PNG · HEIC', style: F.inter(size: 10.5, color: C.textFaint, ls: .06)),
-            ]),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: C.goldDim, width: 1.5),
+          gradient: const RadialGradient(center: Alignment(0, -1), radius: 1, colors: [Color(0xFF302A18), Color(0xFF15130E)]),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: goldGradient,
+              boxShadow: [BoxShadow(color: Color(0x40F5CD62), blurRadius: 24, offset: Offset(0, 8))],
+            ),
+            child: const Icon(Icons.photo_camera_outlined, size: 34, color: Color(0xFF121110)),
           ),
+          const SizedBox(height: 16),
+          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 17, fontWeight: FontWeight.w700, color: C.ivory)),
+          if (sub != null) ...[
+            const SizedBox(height: 6),
+            Text(sub!, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 13, color: C.textDim)),
+          ],
+          const SizedBox(height: 10),
+          const Text('JPG · PNG · HEIC', style: TextStyle(fontFamily: 'Pretendard', fontSize: 11.5, fontWeight: FontWeight.w500, color: Color(0xFF6F6650), letterSpacing: .5)),
         ]),
       ),
     );
   }
 
-  Widget _corner(bool tl) => Container(
-        width: 14,
-        height: 14,
-        decoration: BoxDecoration(
-            border: Border(
-          top: tl ? const BorderSide(color: C.gold) : BorderSide.none,
-          left: tl ? const BorderSide(color: C.gold) : BorderSide.none,
-          bottom: tl ? BorderSide.none : const BorderSide(color: C.gold),
-          right: tl ? BorderSide.none : const BorderSide(color: C.gold),
-        )),
-      );
 }
 
 /// 스캔 뷰파인더 (코너 + 위아래로 움직이는 스캔라인)
@@ -954,3 +971,63 @@ class TapArea extends StatelessWidget {
   }
 }
 
+
+
+/// 특허 등록 기술 배지 (2026-12-11, 변리사 확인 완료) — 번호 없이 짧게, 얇은 금테 안에
+class PatentBadge extends StatelessWidget {
+  const PatentBadge({super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(border: Border.all(color: C.goldDim), borderRadius: BorderRadius.circular(20), color: C.goldA(.06)),
+        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.verified_outlined, size: 14, color: C.gold),
+          SizedBox(width: 6),
+          Text('특허 등록 기술', style: TextStyle(fontFamily: 'Pretendard', fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: .4, color: C.goldBright)),
+        ]),
+      );
+}
+
+
+/// 배지 이모티콘 → 금색 선 아이콘 (2026-12-11: 이모티콘은 유치해 보여서 앱 전체를 금색 선 아이콘으로)
+const _badgeIcons = <String, IconData>{
+  '🥇': Icons.military_tech_outlined,
+  '📅': Icons.event_available_outlined,
+  '🔥': Icons.local_fire_department_outlined,
+  '💪': Icons.trending_up,
+  '🏋️': Icons.fitness_center_outlined,
+  '🧭': Icons.explore_outlined,
+  '🗺️': Icons.accessibility_new_outlined,
+  '🎓': Icons.school_outlined,
+  '🏅': Icons.emoji_events_outlined,
+};
+
+/// 배지 아이콘 — 정의된 이모티콘은 선 아이콘으로, 나머지는 그대로
+class BadgeGlyph extends StatelessWidget {
+  final String emoji;
+  final double size;
+  final Color color;
+  const BadgeGlyph(this.emoji, {super.key, this.size = 22, this.color = C.gold});
+  @override
+  Widget build(BuildContext context) {
+    final ic = _badgeIcons[emoji];
+    return ic == null ? Text(emoji, style: TextStyle(fontSize: size)) : Icon(ic, size: size, color: color);
+  }
+}
+
+/// 영어(라틴)로만 된 글자인지 — 영어 라벨은 세리프체, 한글이 섞이면 글씨체가 섞여 보여서 고딕 유지
+bool isLatinOnly(String t) => t.isNotEmpty && t.runes.every((r) => r < 0x2E80);
+
+/// 화면 머리글(eyebrow): ' · '로 나눠 영어 부분은 세리프 대문자, 한글 부분은 Pretendard — 한 줄에 글씨체가 뒤섞여 보이지 않게
+Widget eyebrowText(String e, {double size = 13, Color color = C.gold}) {
+  final parts = e.split(' · ');
+  final spans = <InlineSpan>[];
+  for (var i = 0; i < parts.length; i++) {
+    final p = parts[i];
+    if (i > 0) spans.add(TextSpan(text: '  ·  ', style: TextStyle(fontFamily: 'Pretendard', fontSize: size - 3, color: C.goldDim)));
+    spans.add(isLatinOnly(p)
+        ? TextSpan(text: p.toUpperCase(), style: F.serif(size: size, w: FontWeight.w600, color: color, ls: .26).copyWith(fontFeatures: const [FontFeature.liningFigures()]))
+        : TextSpan(text: p, style: TextStyle(fontFamily: 'Pretendard', fontSize: size - 1.5, fontWeight: FontWeight.w600, letterSpacing: .5, color: color)));
+  }
+  return Text.rich(TextSpan(children: spans));
+}
