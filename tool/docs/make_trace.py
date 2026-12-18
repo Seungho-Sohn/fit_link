@@ -318,7 +318,7 @@ NCP_ROW = {
     '2.3': dict(name='시그니처 메인 카드', does='"GYMVIA SIGNATURE" 둥근 메인 카드 — "기구 사진 한 장으로 같은 기구 있는 헬스장 찾기", 촬영 → AI 매칭 → 가까운 헬스장, "기구 촬영하고 찾기" → 헬스장 찾기 탭 (2.20.0 디자인) · 특허 표시는 시작 화면 "특허 등록 기술" 배지'),
     '2.4': dict(name='AI 코치 바로가기', how='홈 바로가기 "AI 코치"', does='AI 코치(4번)로 이동 — 2.20.0 디자인에서 카드 대신 바로가기 칸'),
     '2.5': dict(name='바로가기 4칸', how='홈 "바로가기"', does='오늘 할 운동으로(헬스장 찾기 → 운동 고르기 바로, 2.20.1) · AI 코치 · 식단 기록(오늘 kcal) · 챌린지(홈 리워드 챌린지 카드로 내려감, 2.20.1) — 2.20.0 디자인 (마켓 바로가기는 보류, D-010)',
-                left='', target='', code='lib/screens/home_screen.dart (_shortcuts · _showChallenge) · AppState.goGearRoutine', test='T-HOME-5', note='2.20.1 바로가기 다듬기 (#117) — 실기기 확인 전'),
+                left='', target='', code='lib/screens/home_screen.dart (_shortcuts · _showChallenge) · AppState.goGearRoutine', test='T-HOME-5', note='2.20.1 바로가기 다듬기 (#117) · 2026-12-18 실기기 확인'),
     '10.1': dict(how='"사진으로 칼로리 계산 (베타)" 또는 업로드 영역'),
     '12.1': dict(note='앱 아이콘: 블랙 + 금박 위치 핀(덤벨) + GYMVIA, Android 13 테마 아이콘 (2.20.0, 디자이너 2026-12-08)'),
     # 이미 이룬 옛 목표 문구 바로잡기 (2026-12-17)
