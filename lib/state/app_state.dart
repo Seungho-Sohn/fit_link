@@ -146,6 +146,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 홈 바로가기 "오늘 할 운동으로" — 헬스장 찾기를 운동 고르기(F-SIG-7)부터 연다 (2.20.1). 한 번 쓰면 지워진다.
+  bool gearRoutineNext = false;
+  void goGearRoutine() {
+    gearRoutineNext = true;
+    go(AppPage.gear);
+  }
+
   /* ---------- 헬스장 운영자 전용관 ---------- */
   B2BPage b2bPage = B2BPage.home;
 
