@@ -52,6 +52,15 @@ class _GearFlowState extends State<GearFlow> {
   AppState get s => AppState.I;
   LatLng get here => loc?.pos ?? gangnamStation;
 
+  @override
+  void initState() {
+    super.initState();
+    if (s.gearRoutineNext) {
+      s.gearRoutineNext = false; // 다음에 탭으로 들어오면 사진 단계부터
+      routine = true;
+    }
+  }
+
   void go(int n) {
     setState(() => step = n);
     if (n >= 4 && loc == null) _locate();

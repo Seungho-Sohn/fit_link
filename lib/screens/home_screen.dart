@@ -21,6 +21,8 @@ class _HomeScreenState extends State<HomeScreen> {
   GymSort sort = GymSort.near;
   MyLocation loc = (pos: gangnamStation, real: false);
   final Set<int> mateSent = {};
+  final _scroll = ScrollController();
+  final _challengeKey = GlobalKey();
 
   AppState get s => AppState.I;
 
@@ -33,9 +35,29 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// 바로가기 "챌린지" — 아래쪽 리워드 챌린지 카드까지 내려간다 (2.20.1).
+  /// 목록은 보이는 부분만 만들어지므로, 카드가 만들어질 때까지 한 화면씩 내린 뒤 맞춘다.
+  Future<void> _showChallenge() async {
+    for (var i = 0; i < 30 && _challengeKey.currentContext == null && _scroll.hasClients; i++) {
+      final p = _scroll.position;
+      if (p.pixels >= p.maxScrollExtent) break;
+      _scroll.jumpTo((p.pixels + p.viewportDimension * .8).clamp(0.0, p.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    final c = _challengeKey.currentContext;
+    if (c != null && c.mounted) await Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+  }
+
+  @override
   Widget build(BuildContext context) {
     // 2026-12-11 홈 리디자인 확정안: 인사 → 기구 찾기 메인 카드 → 바로가기 2×2 → 오늘 기록 3칸 → 헬스장 → (기존 섹션들)
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
+    return ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
       _greeting(),
       const NoticeCard(),
       _heroScan(),
@@ -45,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _todayStats(),
       ..._gymPicks(),
       ..._mates(),
-      ..._rewardChallenge(),
+      KeyedSubtree(key: _challengeKey, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _rewardChallenge())),
       const ReminderCard(),
       const NewsSection(),
       RoutineCard(loc: loc),
@@ -197,7 +219,7 @@ class _HomeScreenState extends State<HomeScreen> {
         );
     return Column(children: [
       Row(children: [
-        tile(Icons.fitness_center, '오늘 할 운동으로', '운동 고르면 헬스장 추천', () => s.go(AppPage.gear)),
+        tile(Icons.fitness_center, '오늘 할 운동으로', '운동 고르면 헬스장 추천', s.goGearRoutine),
         const SizedBox(width: 10),
         tile(Icons.auto_awesome_outlined, 'AI 코치', '내 기록 보고 답해줘요', () => s.go(AppPage.coach)),
       ]),
@@ -205,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
       Row(children: [
         tile(Icons.restaurant, '식단 기록', '오늘 ${comma(t.kcal)} / ${comma(g.kcal)}kcal', () => s.go(AppPage.cal)),
         const SizedBox(width: 10),
-        tile(Icons.emoji_events_outlined, '챌린지', s.challengeActive ? '참여 중 · 운동 기록으로 인증' : '$challengeDays일 챌린지 참가', () => s.go(AppPage.comm)),
+        tile(Icons.emoji_events_outlined, '챌린지', s.challengeActive ? '참여 중 · 운동 기록으로 인증' : '$challengeDays일 챌린지 참가', _showChallenge),
       ]),
     ]);
   }
