@@ -251,7 +251,9 @@ const dashboard: Handler = async (req, _v, deps) => {
             (SELECT version FROM catalog_meta)::int AS "catalogVersion",
             (SELECT count(*) FROM users WHERE kind = 'member')::int AS members,
             (SELECT count(*) FROM users WHERE records_consent_at IS NOT NULL)::int AS "recordsConsent",
-            (SELECT coalesce(sum(calls), 0) FROM ai_daily WHERE day = $3::date)::int AS "aiToday"`,
+            (SELECT coalesce(sum(calls), 0) FROM ai_daily WHERE day = $3::date)::int AS "aiToday",
+            (SELECT count(*) FROM posts WHERE created_at > $1)::int AS "posts1d",
+            ((SELECT count(DISTINCT post_id) FROM post_reports WHERE NOT resolved) + (SELECT count(DISTINCT comment_id) FROM comment_reports WHERE NOT resolved))::int AS "communityReported"`,
     [day, week, kstDay(deps.now())],
   );
   const { rows: miss } = await deps.sql.query<{ value: unknown }>("SELECT value FROM login_settings WHERE key = 'kakaoKeyMiss'");
@@ -584,6 +586,101 @@ const deleteMember: Handler = async (req, v, deps) => {
   return json(200, { ok: true });
 };
 
+/* ---------- 커뮤니티 관리 (N7-1) — 신고·숨김 처리, 작성자 이용 제한 (회원 ID는 보여 주지 않음) ---------- */
+
+const communityKinds = { post: { t: 'posts', reports: 'post_reports', col: 'post_id', what: '글' }, comment: { t: 'comments', reports: 'comment_reports', col: 'comment_id', what: '댓글' } } as const;
+type CommunityKind = keyof typeof communityKinds;
+
+function communityKind(v: string): (typeof communityKinds)[CommunityKind] & { kind: CommunityKind } {
+  if (v !== 'post' && v !== 'comment') throw new HttpError(404, 'not-found', '없는 주소예요.');
+  return { ...communityKinds[v], kind: v };
+}
+
+const listCommunity: Handler = async (req, _v, deps) => {
+  await session(req, deps, 'view');
+  const filter = req.query.filter ?? 'reported';
+  if (!['reported', 'hidden', 'recent'].includes(filter)) throw bad('filter는 reported(신고됨) · hidden(숨김) · recent(최근) 중 하나예요.');
+  const where = filter === 'reported' ? 'x.reports > 0' : filter === 'hidden' ? 'x.hidden IS NOT NULL' : 'true';
+  const { rows } = await deps.sql.query<Record<string, unknown>>(
+    `SELECT * FROM (
+       SELECT 'post' AS kind, p.id, NULL::uuid AS post_id, p.tag, p.body, p.created_at, p.hidden, u.nickname, u.banned_until,
+              (SELECT count(*) FROM post_reports r WHERE r.post_id = p.id AND NOT r.resolved)::int AS reports,
+              (SELECT json_object_agg(reason, n) FROM (SELECT reason, count(*)::int AS n FROM post_reports r WHERE r.post_id = p.id AND NOT r.resolved GROUP BY reason) g) AS reasons
+       FROM posts p JOIN users u ON u.id = p.user_id
+       UNION ALL
+       SELECT 'comment', c.id, c.post_id, NULL, c.body, c.created_at, c.hidden, u.nickname, u.banned_until,
+              (SELECT count(*) FROM comment_reports r WHERE r.comment_id = c.id AND NOT r.resolved)::int,
+              (SELECT json_object_agg(reason, n) FROM (SELECT reason, count(*)::int AS n FROM comment_reports r WHERE r.comment_id = c.id AND NOT r.resolved GROUP BY reason) g)
+       FROM comments c JOIN users u ON u.id = c.user_id
+     ) x WHERE ${where} ORDER BY ${filter === 'reported' ? 'x.reports DESC, ' : ''}x.created_at DESC LIMIT 100`,
+  );
+  const now = deps.now().getTime();
+  return json(200, {
+    items: rows.map((r) => ({
+      kind: r.kind,
+      id: r.id,
+      postId: r.post_id,
+      tag: r.tag,
+      text: r.body,
+      createdAt: iso(r.created_at as string),
+      hidden: r.hidden,
+      nickname: r.nickname ?? '회원',
+      reports: r.reports,
+      reasons: r.reasons ?? {},
+      authorBannedUntil: r.banned_until !== null && new Date(r.banned_until as string).getTime() > now ? iso(r.banned_until as string) : null,
+    })),
+  });
+};
+
+/** 숨기기(hidden: true) · 되돌리기(false — 그때까지의 신고는 처리됨으로) */
+const setCommunityHidden: Handler = async (req, v, deps) => {
+  const a = await session(req, deps, 'ops');
+  const k = communityKind(v.kind);
+  if (!uuidPattern.test(v.id)) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
+  if (typeof req.body.hidden !== 'boolean') throw bad('hidden(숨기기 true / 되돌리기 false)를 보내 주세요.');
+  const why = reason(req, false);
+  await tx(deps.sql, async () => {
+    const { rows } = await deps.sql.query(`UPDATE ${k.t} SET hidden = $2 WHERE id = $1 RETURNING id`, [v.id, req.body.hidden ? 'admin' : null]);
+    if (rows.length === 0) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
+    if (!req.body.hidden) await deps.sql.query(`UPDATE ${k.reports} SET resolved = true WHERE ${k.col} = $1`, [v.id]);
+    await audit(deps.sql, a.id, `community.${k.kind}.${req.body.hidden ? 'hide' : 'restore'}`, v.id, why);
+  });
+  return json(200, { ok: true });
+};
+
+const deleteCommunity: Handler = async (req, v, deps) => {
+  const a = await session(req, deps, 'ops');
+  const k = communityKind(v.kind);
+  if (!uuidPattern.test(v.id)) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
+  const why = reason(req);
+  await tx(deps.sql, async () => {
+    const { rows } = await deps.sql.query<{ body: string }>(`DELETE FROM ${k.t} WHERE id = $1 RETURNING body`, [v.id]);
+    if (rows.length === 0) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
+    await audit(deps.sql, a.id, `community.${k.kind}.delete`, v.id, why, { text: rows[0].body.slice(0, 200) });
+  });
+  return json(200, { ok: true });
+};
+
+/** 작성자 이용 제한 — days 1~365, 0이면 풀기 (사유 필수) */
+const banAuthor: Handler = async (req, v, deps) => {
+  const a = await session(req, deps, 'ops');
+  const k = communityKind(v.kind);
+  if (!uuidPattern.test(v.id)) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
+  const days = req.body.days;
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < 0 || days > 365) throw bad('제한 기간(days)은 0~365일이에요 (0 = 풀기).');
+  const why = reason(req);
+  const until = days === 0 ? null : new Date(deps.now().getTime() + days * 86400_000).toISOString();
+  await tx(deps.sql, async () => {
+    const { rows } = await deps.sql.query<{ nickname: string | null }>(
+      `UPDATE users SET banned_until = $2 WHERE id = (SELECT user_id FROM ${k.t} WHERE id = $1) RETURNING nickname`,
+      [v.id, until],
+    );
+    if (rows.length === 0) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
+    await audit(deps.sql, a.id, days === 0 ? 'community.unban' : 'community.ban', rows[0].nickname ?? v.id, why, { days, via: `${k.kind}:${v.id}` });
+  });
+  return json(200, { bannedUntil: until });
+};
+
 /* ---------- 로그인 설정 (full만) ---------- */
 
 const getLoginSettings: Handler = async (req, _v, deps) => {
@@ -729,10 +826,14 @@ export const adminRoutes: Route<AdminDeps>[] = [
   { method: 'put', path: '/admin/config/:key', handler: putConfig },
   { method: 'delete', path: '/admin/config/:key', handler: deleteConfig },
   { method: 'put', path: '/admin/admins/:id', handler: updateAdmin },
+  { method: 'put', path: '/admin/community/:kind/:id/ban', handler: banAuthor },
+  { method: 'put', path: '/admin/community/:kind/:id', handler: setCommunityHidden },
+  { method: 'delete', path: '/admin/community/:kind/:id', handler: deleteCommunity },
   { method: 'delete', path: '/admin/members/:id', handler: deleteMember },
   { method: 'put', path: '/admin/login-settings/kakao', handler: putKakaoSettings },
   { method: 'get', path: '/admin/login-settings', handler: getLoginSettings },
   { method: 'get', path: '/admin/members', handler: listMembers },
+  { method: 'get', path: '/admin/community', handler: listCommunity },
   { method: 'post', path: '/admin/bootstrap', handler: bootstrap },
   { method: 'post', path: '/admin/login', handler: login },
   { method: 'post', path: '/admin/password', handler: changePassword },

@@ -111,7 +111,7 @@ test('카카오 로그인 — 익명에 연결(같은 ID·제보 유지), 새 �
     const login = await call('post', '/auth/kakao', { token: a, body: { idToken: idToken({ nonce: 'n1' }), nonce: 'n1' } });
     assert.equal(login.status, 200, JSON.stringify(login.body));
     assert.equal(login.body.userId, aId); // 같은 사용자 ID
-    assert.deepEqual(login.body.profile, { userId: aId, member: true, providers: ['kakao'], consent: { records: false, at: null, version: null }, records: 0 });
+    assert.deepEqual(login.body.profile, { userId: aId, member: true, providers: ['kakao'], consent: { records: false, at: null, version: null }, records: 0, nickname: null, bannedUntil: null });
     const m = login.body.token;
     assert.equal((await call('get', '/gear-reports', { token: m })).body.reports[0].mine, true); // 제보 그대로
 

@@ -7,6 +7,7 @@ import '../data/mock_data.dart' show comma;
 import '../data/reminders.dart';
 import '../services/backup.dart';
 import 'home/reminder_card.dart';
+import 'community_screen.dart' show editNickname;
 import '../data/workout_stats.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
@@ -120,11 +121,12 @@ class MyScreen extends StatelessWidget {
           ),
         ] else ...[
           menu('카카오 계정', '로그인됨'),
+          menu('커뮤니티 닉네임', _s.nickname == null ? '정하기 ›' : '${_s.nickname} ›', gold: _s.nickname == null, onTap: () => editNickname(context)),
           menu('기록 서버 보관', _s.recordsConsent ? '켜짐 ›' : '꺼짐 · 켜기 ›', gold: !_s.recordsConsent, onTap: () => _consentSheet(context)),
           if (_s.recordsConsent)
             menu('지금 동기화', _s.syncing ? '동기화 중…' : _syncLabel(), onTap: _s.syncing ? null : () => _s.syncRecords(quiet: false)),
           menu('로그아웃', '›', onTap: () => _confirm(context, '로그아웃', '이 휴대폰의 기록은 그대로 남아요. 다시 로그인하면 서버의 기록이 이어져요.', '로그아웃', _s.logout)),
-          menu('회원 탈퇴', '›', onTap: () => _confirm(context, '회원 탈퇴', '서버에 있는 내 회원 정보, 보관한 기록, 기구 제보를 모두 지워요. 되돌릴 수 없어요. 이 휴대폰의 기록은 그대로 남아요.', '탈퇴하기', _s.withdraw)),
+          menu('회원 탈퇴', '›', onTap: () => _confirm(context, '회원 탈퇴', '서버에 있는 내 회원 정보, 보관한 기록, 기구 제보, 커뮤니티 글·댓글을 모두 지워요. 되돌릴 수 없어요. 이 휴대폰의 기록은 그대로 남아요.', '탈퇴하기', _s.withdraw)),
         ],
         const SectHead('개인정보 · 데이터', top: 22),
         menu('개인정보 처리방침', '›', onTap: _openPrivacy),

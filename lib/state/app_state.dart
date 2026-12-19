@@ -14,6 +14,7 @@ import '../data/equipment.dart';
 import '../data/record_sync.dart';
 import '../services/gear_cloud.dart';
 import '../services/ai_service.dart';
+import '../services/community_service.dart';
 import '../services/gear_cloud_ncp.dart' show GymviaApi, GymviaApiException;
 import '../services/kakao_auth.dart';
 import '../data/mock_data.dart';
@@ -184,8 +185,9 @@ class AppState extends ChangeNotifier {
     ));
   }
 
-  /* ---------- 커뮤니티 ---------- */
-  // 목업 글(seedPosts)은 앱에 들어 있고, 회원이 쓴 글 · 단 댓글 · 좋아요만 저장한다.
+  /* ---------- 커뮤니티 — 이 기기에만 있는 예전 글 (N7-1 전) ---------- */
+  // 2.20.x까지 회원이 쓴 글 · 단 댓글 · 좋아요는 기기에만 저장했다 (예시 글 seedPosts 위에).
+  // N7-1부터 새 글은 서버(아래 '커뮤니티 공유')로 가고, 예전 글은 지우지 않고 "이 기기에만 있는 내 글"로만 보여 준다 (2026-12-20 결정).
   static const _maxMine = 100; // 저장 용량을 위해 글·댓글은 최근 100개까지
 
   final List<Post> myPosts = []; // 최신 글이 앞
@@ -227,6 +229,157 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
     return post;
+  }
+
+  /* ---------- 커뮤니티 공유 (N7-1, 구축계획서 4-18) ---------- */
+  // 서버 글은 저장하지 않는다 (열 때마다 받음). 쓰기·좋아요·신고는 카카오 회원 + (글·댓글은) 닉네임.
+  CommunityService community = const NoCommunity();
+  List<CommunityPost> communityPosts = [];
+  DateTime? communityNext; // 다음 쪽 기준 (null = 끝)
+  bool communityLoading = false;
+  bool communityLoaded = false;
+  String? communityError;
+  String? nickname; // 서버 /me (회원만)
+  DateTime? bannedUntil;
+
+  /// 커뮤니티 이용 제한 중인지
+  bool get communityBanned => bannedUntil != null && bannedUntil!.isAfter(now());
+
+  String _communityText(Object e, String fallback) => e is CommunityException && e.code != 'bad-response' ? e.message : fallback;
+
+  /// 피드 받기 — more면 다음 쪽을 이어 붙임
+  Future<void> loadCommunity({bool more = false}) async {
+    if (communityLoading || (more && communityNext == null)) return;
+    communityLoading = true;
+    communityError = null;
+    notifyListeners();
+    try {
+      final page = await community.posts(before: more ? communityNext : null);
+      final seen = more ? {for (final p in communityPosts) p.id} : <String>{};
+      communityPosts = [if (more) ...communityPosts, for (final p in page.posts) if (!seen.contains(p.id)) p];
+      communityNext = page.next;
+      communityLoaded = true;
+    } catch (e) {
+      communityError = _communityText(e, '글을 불러오지 못했어요. 인터넷 연결을 확인해 주세요');
+    } finally {
+      communityLoading = false;
+      notifyListeners();
+    }
+  }
+
+  void _replacePost(CommunityPost p) {
+    final i = communityPosts.indexWhere((x) => x.id == p.id);
+    if (i < 0) return;
+    communityPosts = [...communityPosts]..[i] = p;
+    notifyListeners();
+  }
+
+  void _dropPost(String id) {
+    communityPosts = [for (final p in communityPosts) if (p.id != id) p];
+    notifyListeners();
+  }
+
+  /// 글쓰기 — 성공하면 맨 위에
+  Future<bool> postCommunity(String tag, String text) async {
+    try {
+      final p = await community.create(tag, text);
+      communityPosts = [p, ...communityPosts];
+      notifyListeners();
+      return true;
+    } catch (e) {
+      toast(_communityText(e, '글을 올리지 못했어요. 잠시 후 다시 시도해 주세요'));
+      return false;
+    }
+  }
+
+  /// 좋아요 — 먼저 화면에 반영하고, 실패하면 되돌림
+  Future<void> likeCommunity(CommunityPost p) async {
+    final want = !p.liked;
+    _replacePost(p.copyWith(liked: want, likes: p.likes + (want ? 1 : -1)));
+    try {
+      final r = await community.like(p.id, want);
+      final cur = communityPosts.where((x) => x.id == p.id).firstOrNull;
+      if (cur != null) _replacePost(cur.copyWith(liked: r.liked, likes: r.likes));
+    } catch (e) {
+      final cur = communityPosts.where((x) => x.id == p.id).firstOrNull;
+      if (cur != null) _replacePost(cur.copyWith(liked: p.liked, likes: p.likes));
+      toast(_communityText(e, '좋아요를 반영하지 못했어요'));
+    }
+  }
+
+  Future<bool> deleteCommunityPost(CommunityPost p) async {
+    try {
+      await community.deletePost(p.id);
+      _dropPost(p.id);
+      toast('글을 지웠어요');
+      return true;
+    } catch (e) {
+      toast(_communityText(e, '글을 지우지 못했어요'));
+      return false;
+    }
+  }
+
+  /// 신고 — 신고한 글은 내 피드에서 바로 빠진다
+  Future<bool> reportCommunity(String kind, String id, String reason) async {
+    try {
+      await community.report(kind, id, reason);
+      if (kind == 'post') _dropPost(id);
+      toast('신고했어요. 운영팀이 확인할게요');
+      return true;
+    } catch (e) {
+      toast(_communityText(e, '신고하지 못했어요'));
+      return false;
+    }
+  }
+
+  Future<List<CommunityComment>?> loadComments(CommunityPost p) async {
+    try {
+      final list = await community.comments(p.id);
+      final cur = communityPosts.where((x) => x.id == p.id).firstOrNull;
+      final visible = list.where((c) => !c.hidden).length;
+      if (cur != null && cur.comments != visible) _replacePost(cur.copyWith(comments: visible));
+      return list;
+    } catch (e) {
+      toast(_communityText(e, '댓글을 불러오지 못했어요'));
+      return null;
+    }
+  }
+
+  Future<CommunityComment?> addCommunityComment(CommunityPost p, String text) async {
+    try {
+      final c = await community.comment(p.id, text);
+      final cur = communityPosts.where((x) => x.id == p.id).firstOrNull;
+      if (cur != null) _replacePost(cur.copyWith(comments: cur.comments + 1));
+      return c;
+    } catch (e) {
+      toast(_communityText(e, '댓글을 남기지 못했어요'));
+      return null;
+    }
+  }
+
+  Future<bool> deleteCommunityComment(CommunityPost p, CommunityComment c) async {
+    try {
+      await community.deleteComment(c.id);
+      final cur = communityPosts.where((x) => x.id == p.id).firstOrNull;
+      if (cur != null && !c.hidden && cur.comments > 0) _replacePost(cur.copyWith(comments: cur.comments - 1));
+      return true;
+    } catch (e) {
+      toast(_communityText(e, '댓글을 지우지 못했어요'));
+      return false;
+    }
+  }
+
+  /// 닉네임 정하기·바꾸기 — 실패하면 그 이유 (null = 성공)
+  Future<String?> setNickname(String name) async {
+    final err = nicknameError(name);
+    if (err != null) return err;
+    try {
+      nickname = await community.setNickname(name.trim());
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return _communityText(e, '닉네임을 저장하지 못했어요. 잠시 후 다시 시도해 주세요');
+    }
   }
 
   /* ---------- 헬스장 보유 기구 (시그니처 기능 데이터 루프) ---------- */
@@ -813,6 +966,7 @@ class AppState extends ChangeNotifier {
   Future<void> attachApi(GymviaApi api) async {
     _api = api;
     ai = ServerAi(api);
+    community = ServerCommunity(api);
     api.onMemberLost = () {
       _clearMember();
       toast('로그인이 끝났어요. 기록을 서버에 보관하려면 다시 로그인해 주세요');
@@ -839,11 +993,16 @@ class AppState extends ChangeNotifier {
       syncBase = {};
     }
     recordsConsent = consent;
+    nickname = member && p['nickname'] is String ? p['nickname'] as String : null;
+    bannedUntil = member && p['bannedUntil'] is String ? DateTime.tryParse(p['bannedUntil'] as String) : null;
     notifyListeners();
   }
 
   void _clearMember() {
     member = false;
+    nickname = null;
+    bannedUntil = null;
+    communityLoaded = false; // 내 글·좋아요 표시가 바뀌므로 다시 받기
     recordsConsent = false;
     syncSince = null;
     syncBase = {};
@@ -863,6 +1022,8 @@ class AppState extends ChangeNotifier {
       final r = await kakao.login();
       if (r == null) return;
       _applyAccount(await api.loginKakao(r.idToken, nonce: r.nonce));
+      communityLoaded = false;
+      if (page == AppPage.comm) unawaited(loadCommunity()); // 내 글·좋아요 표시를 다시
       toast(recordsConsent ? '로그인했어요 · 서버의 기록을 받아 올게요' : '로그인했어요');
       if (recordsConsent) await syncRecords();
     } catch (e) {
