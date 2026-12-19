@@ -275,7 +275,7 @@ NCP_ROW = {
                  stage='1단계 기반', note='2026-12-15 실기기 확인 (탈퇴 제외)'),
     # 기구 사진 AI — HCX-005 시험 미달, SigLIP 2 시험 중 (2026-12-19), 앱은 아직 데모
     '3.2.1': dict(target='사진 → 이미지 인식(HCX-005 시험 미달 → SigLIP 2 후보, NCP 서버 또는 앱 안) → 카탈로그 후보 → 지금의 확인 화면 (정확도 시험 통과 시 앱 연결)', iface='[서버 준비] API /ai/gear → API Gateway "clova" → CLOVA Studio HCX-005 · 앱은 DemoGearRecognizer', dec='D-008, D-024, D-033',
-                  left='HCX-005 시험 1차 0/10 → 2차 7/10 → 3차(카탈로그 30장) 14/30(47%), 앱 연결 보류 · 오픈소스 SigLIP 2 시험 87%(큰 모델 + 짧은 학습) → 실제 헬스장 사진 약 50장 시험 후 적용 방식(NCP CPU 서버 / 앱 안 작은 모델) 결정 · 통과하면 앱 연결·출시 필요', note='2026-12-19 시험 기록: 4번 4-17 자 · AI 기능 검토 보고서'),
+                  left='HCX-005 시험 1차 0/10 → 2차 7/10 → 3차(카탈로그 30장) 14/30(47%), 앱 연결 보류 · 오픈소스 SigLIP 2 시험 87%(큰 모델 + 짧은 학습) · 앱용 작은 모델(EfficientNet-B0 증류) 73%·6.1MB → 실제 헬스장 사진 약 50장 시험 후 적용 방식(NCP CPU 서버 / 앱 안 작은 모델) 결정 · 통과하면 앱 연결·출시 필요', note='2026-12-19 시험 기록: 4번 4-17 자 · AI 기능 검토 보고서'),
     # 2.16.0 (N6 AI 1차, 2026-12-15 실기기 확인)
     '4.2': dict(st='실동작', does='직접 쓴 질문 → 우리 서버 → HyperCLOVA X 답 (켜 두면 이번 주 세트·연속 주·부위 밸런스·최근 체중 등 숫자 요약을 함께), 하루 5회 · 다 쓰거나 실패·오프라인이면 규칙 답 (2.16.0)',
                 left='정식 서비스 전 CLOVA Studio 서비스 API 키로 교체 · 대화 이어 가기(앞 질문 기억) 없음', code='lib/screens/coach_screen.dart · lib/services/ai_service.dart · lib/data/coach_context.dart · server/src/ai-api.ts',
