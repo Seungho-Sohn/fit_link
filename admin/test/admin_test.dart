@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymvia_admin/api.dart';
 import 'package:gymvia_admin/csv_import.dart';
 import 'package:gymvia_admin/screens/ai_usage.dart';
+import 'package:gymvia_admin/screens/community.dart';
 import 'package:gymvia_admin/main.dart';
 import 'package:gymvia_admin/screens/import.dart';
 import 'package:gymvia_admin/screens/login_settings.dart';
@@ -205,6 +206,61 @@ void main() {
     expect(find.text('탈퇴 처리했어요'), findsOneWidget);
     final del = server.requests.firstWhere((r) => r.method == 'DELETE');
     expect((jsonDecode(del.body) as Json)['reason'], '본인 요청 (문의 12-12)');
+  });
+
+  testWidgets('커뮤니티 — 신고 목록(닉네임·사유), 되돌리기·지우기(사유)·이용 제한, view는 보기만', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const pid = '11111111-0000-4000-8000-000000000001';
+    const cid = '22222222-0000-4000-8000-000000000002';
+    final server = FakeServer({
+      'GET /admin/community': (r) => {
+        'items': [
+          {'kind': 'post', 'id': pid, 'postId': null, 'tag': '꿀팁', 'text': '광고 글이에요', 'createdAt': '2026-12-20T01:00:00Z', 'hidden': 'reports', 'nickname': '철봉왕', 'reports': 3, 'reasons': {'spam': 2, 'abuse': 1}, 'authorBannedUntil': null},
+          {'kind': 'comment', 'id': cid, 'postId': pid, 'tag': null, 'text': '나쁜 댓글', 'createdAt': '2026-12-20T02:00:00Z', 'hidden': null, 'nickname': '스쿼트퀸', 'reports': 1, 'reasons': {'abuse': 1}, 'authorBannedUntil': null},
+        ],
+      },
+      'PUT /admin/community/post/$pid': (r) => {'ok': true},
+      'DELETE /admin/community/comment/$cid': (r) => {'ok': true},
+      'PUT /admin/community/comment/$cid/ban': (r) => {'bannedUntil': '2026-12-27T02:00:00Z'},
+    });
+    final ops = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-1', const Admin('a1', 'ops@gymvia.kr', 'ops'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CommunityScreen(session: ops))));
+    await tester.pumpAndSettle();
+    expect(find.text('광고 글이에요'), findsOneWidget);
+    expect(find.text('신고로 자동 숨김'), findsOneWidget);
+    expect(find.textContaining('신고 3건 — 광고·도배 2 · 욕설·비방 1'), findsOneWidget);
+    expect(server.requests.first.url.queryParameters['filter'], 'reported');
+
+    await tester.tap(find.text('되돌리기 (문제 없음)'));
+    await tester.pumpAndSettle();
+    final put = server.requests.firstWhere((r) => r.method == 'PUT');
+    expect((jsonDecode(put.body) as Json)['hidden'], false);
+
+    await tester.tap(find.text('댓글 지우기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '사유 (감사 기록에 남아요)'), '욕설');
+    await tester.tap(find.widgetWithText(FilledButton, '지우기'));
+    await tester.pumpAndSettle();
+    expect((jsonDecode(server.requests.firstWhere((r) => r.method == 'DELETE').body) as Json)['reason'], '욕설');
+
+    await tester.tap(find.text('작성자 이용 제한').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('7일'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '사유 (감사 기록에 남아요)'), '욕설 반복');
+    await tester.tap(find.widgetWithText(FilledButton, '제한하기'));
+    await tester.pumpAndSettle();
+    final ban = server.requests.lastWhere((r) => r.url.path.endsWith('/ban'));
+    expect(jsonDecode(ban.body), {'days': 7, 'reason': '욕설 반복'});
+
+    final view = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-2', const Admin('a2', 'view@gymvia.kr', 'view'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CommunityScreen(session: view, key: const ValueKey('v')))));
+    await tester.pumpAndSettle();
+    expect(find.text('광고 글이에요'), findsOneWidget);
+    expect(find.text('숨기기'), findsNothing);
+    expect(find.textContaining('지우기'), findsNothing);
   });
 
   testWidgets('AI 사용량 — 횟수·토큰만, 설정 저장 (ops 이상)', (tester) async {

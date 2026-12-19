@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import '../data/challenge.dart' show ddayLabel;
 import '../data/comm_challenge.dart';
 import '../data/mock_data.dart';
+import '../services/community_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
 AppState get _s => AppState.I;
 
-// 글·댓글·좋아요, 챌린지 참여·인증, 그룹 참여는 AppState(기기에 저장). 다른 회원과 공유는 커뮤니티 서버(N7) 뒤에.
+// 피드: 서버 글(N7-1, AppState.community — 회원끼리 공유). 챌린지 참여·인증, 그룹 참여는 기기에 저장 (AppState).
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -74,86 +75,145 @@ class _CommunityScreenState extends State<CommunityScreen> {
     ]);
   }
 
-  /* ---------------- 피드 ---------------- */
+  /* ---------------- 피드 (N7-1: 서버 글 · 회원끼리 공유) ---------------- */
+  @override
+  void initState() {
+    super.initState();
+    // 들어올 때마다 새로 받기 (빌드 중 알림을 피하려고 다음 프레임에)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _s.loadCommunity();
+    });
+  }
+
+  static const _card = Color(0xFF17150F), _cardLine = Color(0xFF3A3222);
+  static const _body = TextStyle(fontFamily: 'Pretendard', fontSize: 15, height: 1.6, color: Color(0xFFECE4D3));
+  static const _small = TextStyle(fontFamily: 'Pretendard', fontSize: 12, color: Color(0xFF8A7F66));
+
   List<Widget> _feed() => [
         Box(
           onTap: _compose,
           margin: const EdgeInsets.only(top: 14, bottom: 2),
-          border: const Color(0xFF3A3222),
-          color: const Color(0xFF17150F),
+          border: _cardLine,
+          color: _card,
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            const Avatar('F', size: 42, border: C.goldDim, serif: true),
+            Avatar(_s.nickname == null ? 'G' : _s.nickname!.characters.first, size: 42, border: C.goldDim, serif: true),
             const SizedBox(width: 12),
-            const Expanded(child: Text('오늘 운동 인증하기', style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, color: C.textDim))),
+            Expanded(child: Text(_s.member ? '오늘 운동 인증하기' : '로그인하면 글을 쓸 수 있어요', style: const TextStyle(fontFamily: 'Pretendard', fontSize: 14, color: C.textDim))),
             Container(
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), gradient: goldGradient),
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.photo_camera_outlined, size: 18, color: Color(0xFF121110)),
+                Icon(Icons.edit_outlined, size: 18, color: Color(0xFF121110)),
                 SizedBox(width: 5),
-                Text('인증', style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF121110))),
+                Text('글쓰기', style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF121110))),
               ]),
             ),
           ]),
         ),
-        for (final p in _s.feed) _post(p),
+        if (_s.communityError != null && _s.communityPosts.isEmpty)
+          _notice(_s.communityError!, action: ('다시 시도', () => _s.loadCommunity()))
+        else if (!_s.communityLoaded && _s.communityLoading)
+          const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: C.gold, strokeWidth: 2)))
+        else if (_s.communityLoaded && _s.communityPosts.isEmpty)
+          _notice('아직 글이 없어요. 첫 인증글을 남겨 보세요!'),
+        for (final p in _s.communityPosts) _post(p),
+        if (_s.communityNext != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Center(
+              child: TapArea(
+                onTap: () => _s.loadCommunity(more: true),
+                label: '글 더 보기',
+                minSize: 40,
+                child: Text(_s.communityLoading ? '불러오는 중…' : '더 보기', style: const TextStyle(fontFamily: 'Pretendard', fontSize: 14, fontWeight: FontWeight.w600, color: C.goldBright)),
+              ),
+            ),
+          ),
+        if (_s.myPosts.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          const Text('이 기기에만 있는 내 글', style: TextStyle(fontFamily: 'Pretendard', fontSize: 15, fontWeight: FontWeight.w700, color: C.ivory)),
+          const SizedBox(height: 4),
+          const Text('커뮤니티 공유 전에 쓴 글이에요. 이 휴대폰에서만 보이고, 다른 회원에게는 보이지 않아요.', style: TextStyle(fontFamily: 'Pretendard', fontSize: 12.5, height: 1.5, color: C.textDim)),
+          for (final p in _s.myPosts) _devicePost(p),
+        ],
       ];
 
-  // 2026-12-11: 글마다 둥근 카드로 구분
-  Widget _post(Post p) => Box(
+  Widget _notice(String text, {(String, VoidCallback)? action}) => Box(
         margin: const EdgeInsets.only(top: 12),
-        border: const Color(0xFF3A3222),
-        color: const Color(0xFF17150F),
+        border: _cardLine,
+        color: _card,
+        padding: const EdgeInsets.all(18),
+        child: Column(children: [
+          Text(text, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 14, height: 1.5, color: C.textDim)),
+          if (action != null) ...[
+            const SizedBox(height: 8),
+            TapArea(onTap: action.$2, label: action.$1, minSize: 40, child: Text(action.$1, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 14, fontWeight: FontWeight.w700, color: C.goldBright))),
+          ],
+        ]),
+      );
+
+  Widget _head(String name, String time, String tag, {Widget? trailing}) => Row(children: [
+        Avatar(name.isEmpty ? '?' : name.characters.first, size: 42),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 15, fontWeight: FontWeight.w700, color: C.ivory)),
+            const SizedBox(height: 2),
+            Text(time, style: _small),
+          ]),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: C.goldDim)),
+          child: Text(tag, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 12, fontWeight: FontWeight.w600, color: C.goldBright)),
+        ),
+        ?trailing,
+      ]);
+
+  // 2026-12-11: 글마다 둥근 카드로 구분
+  Widget _post(CommunityPost p) => Box(
+        margin: const EdgeInsets.only(top: 12),
+        border: _cardLine,
+        color: _card,
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Avatar(p.av, size: 42),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 15, fontWeight: FontWeight.w700, color: C.ivory))),
-                  if (p.tier.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    Container(decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(4)), padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2), child: Text(p.tier, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 10, fontWeight: FontWeight.w700, color: C.ink))),
-                  ],
-                ]),
-                const SizedBox(height: 2),
-                Text(p.timeLabel(_s.now()), style: const TextStyle(fontFamily: 'Pretendard', fontSize: 12, color: Color(0xFF8A7F66))),
-              ]),
+          _head(p.nickname, agoLabel(p.at, _s.now()), p.tag,
+              trailing: TapArea(onTap: () => _postMenu(p), label: p.mine ? '내 글 메뉴' : '글 메뉴 (신고)', minSize: 36, child: const Icon(Icons.more_vert, size: 20, color: C.textDim))),
+          if (p.hidden)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text('신고가 접수돼 다른 회원에게는 숨겨진 글이에요. 운영팀이 확인하고 있어요.', style: TextStyle(fontFamily: 'Pretendard', fontSize: 12.5, height: 1.5, color: C.live.op(.9))),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: C.goldDim)),
-              child: Text(p.tag, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 12, fontWeight: FontWeight.w600, color: C.goldBright)),
-            ),
-          ]),
           const SizedBox(height: 12),
-          Text(p.txt, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 15, height: 1.6, color: Color(0xFFECE4D3))),
+          Text(p.text, style: _body),
           const SizedBox(height: 12),
-          // 사진 자리: 이모티콘 대신 금색 선 아이콘 (실제 사진 업로드는 서버 연결 후)
-          if (p.img.isNotEmpty)
-            Container(
-              height: 168,
-              margin: const EdgeInsets.only(bottom: 12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF2A2519)),
-                gradient: const RadialGradient(center: Alignment(-.4, -.6), radius: .9, colors: [Color(0xFF443A20), Color(0xFF1D1A12)]),
-              ),
-              child: Icon(p.tag.contains('식단') ? Icons.restaurant : Icons.fitness_center, size: 44, color: C.goldDim),
-            ),
           Row(children: [
-            _act(_s.isLiked(p) ? Icons.favorite : Icons.favorite_border, '${_s.likeCount(p)}', _s.isLiked(p) ? C.live : C.textDim,
-                label: '좋아요 ${_s.likeCount(p)}개', selected: _s.isLiked(p), () => _s.toggleLike(p)),
-            _act(Icons.chat_bubble_outline, '${_s.commentCount(p)}', C.textDim, label: '댓글 ${_s.commentCount(p)}개', () => _openComments(p)),
-            _act(Icons.ios_share, '공유', C.textDim, label: '공유', () => _s.toast('공유 링크를 복사했어요')),
+            _act(p.liked ? Icons.favorite : Icons.favorite_border, '${p.likes}', p.liked ? C.live : C.textDim, label: '좋아요 ${p.likes}개', selected: p.liked, () async {
+              if (await _canWrite(needNickname: false)) _s.likeCommunity(p);
+            }),
+            _act(Icons.chat_bubble_outline, '${p.comments}', C.textDim, label: '댓글 ${p.comments}개', () => _openComments(p)),
           ]),
         ]),
       );
+
+  /// 예전에 이 기기에만 저장한 글 (보기만)
+  Widget _devicePost(Post p) {
+    final cs = _s.myComments[p.id] ?? const <Comment>[];
+    return Box(
+      margin: const EdgeInsets.only(top: 12),
+      border: _cardLine,
+      color: _card,
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _head('내 글 (이 기기)', p.timeLabel(_s.now()), p.tag),
+        const SizedBox(height: 12),
+        Text(p.txt, style: _body),
+        for (final c in cs) Padding(padding: const EdgeInsets.only(top: 6), child: Text('└ ${c.text}', style: const TextStyle(fontFamily: 'Pretendard', fontSize: 13, height: 1.5, color: C.textDim))),
+      ]),
+    );
+  }
 
   Widget _act(IconData ic, String t, Color c, VoidCallback f, {required String label, bool? selected}) => TapArea(
         onTap: f,
@@ -167,56 +227,151 @@ class _CommunityScreenState extends State<CommunityScreen> {
         ),
       );
 
-  void _openComments(Post p) {
+  /* ---------------- 쓰기 자격: 서버 연결 → 회원 → 이용 제한 → 닉네임 ---------------- */
+  Future<bool> _canWrite({bool needNickname = true}) async {
+    if (!_s.community.ready) {
+      _s.toast('커뮤니티 서버에 연결되지 않았어요. 인터넷 연결을 확인해 주세요');
+      return false;
+    }
+    if (!_s.member) {
+      await _askLogin();
+      if (!_s.member || !mounted) return false;
+    }
+    if (_s.communityBanned) {
+      _s.toast('커뮤니티 이용이 제한돼 있어요 (${_s.bannedUntil!.toLocal().toString().substring(0, 10)}까지)');
+      return false;
+    }
+    if (needNickname && _s.nickname == null) {
+      await editNickname(context);
+      return _s.nickname != null && mounted;
+    }
+    return true;
+  }
+
+  Future<void> _askLogin() => showGoldSheet(
+        context,
+        title: '회원만 쓸 수 있어요',
+        body: (ctx, setS) => const Text(
+          '글·댓글·좋아요·신고는 카카오로 로그인한 회원만 할 수 있어요. 글을 보는 건 로그인 없이도 돼요.',
+          style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, height: 1.6, color: C.textDim),
+        ),
+        foot: (ctx, setS) => GoldButton(_s.kakao.available ? '카카오로 로그인' : '확인', upper: false, onTap: () async {
+          Navigator.pop(ctx);
+          if (_s.kakao.available) {
+            await _s.loginKakao();
+          } else {
+            _s.toast('카카오 로그인은 앱(안드로이드)에서 할 수 있어요');
+          }
+        }),
+      );
+
+  void _postMenu(CommunityPost p) => showGoldSheet(
+        context,
+        title: p.mine ? '내 글' : '글 메뉴',
+        body: (ctx, setS) => Column(children: [
+          if (p.mine)
+            _menuItem(Icons.delete_outline, '글 지우기', () async {
+              Navigator.pop(ctx);
+              await _s.deleteCommunityPost(p);
+            })
+          else
+            _menuItem(Icons.flag_outlined, '신고하기', () async {
+              Navigator.pop(ctx);
+              if (await _canWrite(needNickname: false) && mounted) _report('post', p.id);
+            }),
+        ]),
+      );
+
+  Widget _menuItem(IconData icon, String label, VoidCallback onTap) => TapArea(
+        onTap: onTap,
+        label: label,
+        minSize: 48,
+        alignment: Alignment.centerLeft,
+        child: Row(children: [Icon(icon, size: 22, color: C.goldBright), const SizedBox(width: 12), Text(label, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 15, color: C.ivory))]),
+      );
+
+  Future<void> _report(String kind, String id) async {
+    final reason = await showGoldSheet<String>(
+      context,
+      title: '신고 사유',
+      body: (ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('신고한 글은 내 화면에서 바로 사라지고, 여러 회원이 신고하면 모두에게 숨겨져요.', style: TextStyle(fontFamily: 'Pretendard', fontSize: 13, height: 1.5, color: C.textDim)),
+        const SizedBox(height: 6),
+        for (final e in reportReasons.entries) _menuItem(Icons.chevron_right, e.value, () => Navigator.pop(ctx, e.key)),
+      ]),
+    );
+    if (reason != null) await _s.reportCommunity(kind, id, reason);
+  }
+
+  /* ---------------- 댓글 ---------------- */
+  void _openComments(CommunityPost p) {
     final input = TextEditingController();
+    final list = ValueNotifier<List<CommunityComment>?>(null);
+    _s.loadComments(p).then((v) => list.value = v ?? const []);
     showGoldSheet(
       context,
       title: '댓글',
-      disposables: [input],
-      body: (ctx, setS) {
-        final list = _s.commentsOf(p);
-        if (list.isEmpty) {
-          return SizedBox(height: 140, child: Center(child: Text('첫 댓글을 남겨보세요.', style: F.inter(size: 12, color: C.textFaint))));
-        }
-        return Column(children: [
-          for (final c in list)
-            Divided(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Avatar(c.av, size: 30, border: C.goldDim, serif: true),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text.rich(TextSpan(children: [
-                      TextSpan(text: c.name, style: F.inter(size: 11, w: FontWeight.w500)),
-                      TextSpan(text: '  ${c.timeLabel(_s.now())}', style: F.inter(size: 9, color: C.textFaint, w: FontWeight.w300)),
-                    ])),
-                    const SizedBox(height: 4),
-                    Text(c.text, style: F.inter(size: 11.5, color: C.textDim, w: FontWeight.w300, h: 1.5)),
-                  ]),
-                ),
-              ]),
-            ),
-        ]);
-      },
+      disposables: [input, list],
+      body: (ctx, setS) => ValueListenableBuilder(
+        valueListenable: list,
+        builder: (ctx, cs, _) {
+          if (cs == null) return const SizedBox(height: 140, child: Center(child: CircularProgressIndicator(color: C.gold, strokeWidth: 2)));
+          if (cs.isEmpty) return SizedBox(height: 140, child: Center(child: Text('첫 댓글을 남겨보세요.', style: F.inter(size: 12, color: C.textFaint))));
+          return Column(children: [
+            for (final c in cs)
+              Divided(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Avatar(c.nickname.characters.first, size: 30, border: C.goldDim, serif: true),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text.rich(TextSpan(children: [
+                        TextSpan(text: c.nickname, style: F.inter(size: 11, w: FontWeight.w500)),
+                        TextSpan(text: '  ${agoLabel(c.at, _s.now())}', style: F.inter(size: 9, color: C.textFaint, w: FontWeight.w300)),
+                      ])),
+                      const SizedBox(height: 4),
+                      Text(c.hidden ? '(신고로 숨겨진 댓글 — 나에게만 보여요) ${c.text}' : c.text, style: F.inter(size: 11.5, color: C.textDim, w: FontWeight.w300, h: 1.5)),
+                    ]),
+                  ),
+                  TapArea(
+                    onTap: () async {
+                      if (c.mine) {
+                        if (await _s.deleteCommunityComment(p, c)) list.value = [for (final x in list.value ?? const <CommunityComment>[]) if (x.id != c.id) x];
+                      } else if (await _canWrite(needNickname: false) && mounted) {
+                        final before = list.value;
+                        await _report('comment', c.id);
+                        if (before == list.value) list.value = [for (final x in list.value ?? const <CommunityComment>[]) if (x.id != c.id) x];
+                      }
+                    },
+                    label: c.mine ? '내 댓글 지우기' : '댓글 신고',
+                    minSize: 32,
+                    child: Icon(c.mine ? Icons.close : Icons.flag_outlined, size: 16, color: C.textFaint),
+                  ),
+                ]),
+              ),
+          ]);
+        },
+      ),
       foot: (ctx, setS) {
-        void post() {
+        Future<void> post() async {
           final v = input.text.trim();
-          if (v.isEmpty) return;
-          _s.addComment(p, v);
+          if (v.isEmpty || !await _canWrite()) return;
+          final c = await _s.addCommunityComment(p, v);
+          if (c == null) return;
           input.clear();
-          setS(() {});
-          setState(() {});
-          _s.toast('댓글을 남겼어요');
+          list.value = [...?list.value, c];
         }
 
         return Row(children: [
           Expanded(
             child: TextField(
               controller: input,
+              maxLength: maxCommentChars,
               onSubmitted: (_) => post(),
               style: F.inter(size: 12),
               decoration: InputDecoration(
                 hintText: '댓글 남기기...',
+                counterText: '',
                 hintStyle: F.inter(size: 12, color: C.textFaint),
                 isDense: true,
                 contentPadding: const EdgeInsets.all(12),
@@ -226,8 +381,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
             ),
           ),
           const SizedBox(width: 10),
-          GestureDetector(
+          TapArea(
             onTap: post,
+            label: '댓글 등록',
             child: Container(padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13), decoration: const BoxDecoration(gradient: goldGradient), child: Text('등록', style: F.inter(size: 12, color: C.ink, w: FontWeight.w500))),
           ),
         ]);
@@ -235,21 +391,25 @@ class _CommunityScreenState extends State<CommunityScreen> {
     );
   }
 
-  void _compose() {
+  /* ---------------- 글쓰기 ---------------- */
+  Future<void> _compose() async {
+    if (!await _canWrite() || !mounted) return;
     final ta = TextEditingController();
-    String tag = '운동 인증';
-    showGoldSheet(
+    String tag = postTags.first;
+    var sending = false;
+    await showGoldSheet(
       context,
       title: '인증 · 글쓰기',
       disposables: [ta],
-      body:(ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      body: (ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 7, runSpacing: 7, children: [
-          for (final t in ['운동 인증', '식단 인증', '꿀팁', '질문']) SelChip(t, on: tag == t, onTap: () => setS(() => tag = t)),
+          for (final t in postTags) SelChip(t, on: tag == t, onTap: () => setS(() => tag = t)),
         ]),
         const SizedBox(height: 12),
         TextField(
           controller: ta,
-          maxLines: 4,
+          maxLines: 5,
+          maxLength: maxPostChars,
           style: F.inter(size: 12.5, h: 1.6),
           decoration: InputDecoration(
             hintText: '오늘의 운동·식단을 인증해 보세요 (예: 오운완, 등 운동 완료)',
@@ -259,28 +419,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
             focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
           ),
         ),
-        const SizedBox(height: 12),
-        Row(children: [
-          for (final e in ['📷', '＋'])
-            GestureDetector(
-              onTap: () => _s.toast('사진 첨부는 개발 버전에서 연결돼요'),
-              child: Container(
-                width: 52,
-                height: 52,
-                margin: const EdgeInsets.only(right: 8),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(border: Border.all(color: C.hairline)),
-                child: Text(e, style: F.inter(size: 18, color: C.textFaint)),
-              ),
-            ),
-        ]),
+        Text('${_s.nickname} 이름으로 모든 회원에게 보여요. 다른 사람의 개인정보·비방·광고는 신고되면 숨겨지고, 이용이 제한될 수 있어요. 사진 첨부는 준비 중이에요.',
+            style: const TextStyle(fontFamily: 'Pretendard', fontSize: 12, height: 1.5, color: C.textDim)),
       ]),
-      foot: (ctx, setS) => GoldButton('게시하기', upper: false, onTap: () {
-        final v = ta.text.trim().isEmpty ? '오운완! 오늘도 완료' : ta.text.trim();
-        _s.addPost(tag, v);
-        Navigator.pop(ctx);
-        setState(() {});
-        _s.toast('인증글을 게시했어요');
+      foot: (ctx, setS) => GoldButton(sending ? '올리는 중…' : '게시하기', upper: false, onTap: () async {
+        final v = ta.text.trim();
+        if (v.isEmpty) return _s.toast('내용을 적어 주세요');
+        if (sending) return;
+        setS(() => sending = true);
+        final ok = await _s.postCommunity(tag, v);
+        if (!ctx.mounted) return;
+        setS(() => sending = false);
+        if (ok) {
+          Navigator.pop(ctx);
+          _s.toast('글을 올렸어요');
+        }
       }),
     );
   }
@@ -470,4 +623,48 @@ class _CommunityScreenState extends State<CommunityScreen> {
         ),
         Text(sc, style: F.gnum(size: 15)),
       ]);
+}
+
+/// 닉네임 정하기·바꾸기 (커뮤니티 글쓰기 전, 마이 → 닉네임) — 서버가 중복·금지어를 최종 확인
+Future<void> editNickname(BuildContext context) async {
+  final input = TextEditingController(text: _s.nickname ?? '');
+  String? error;
+  var saving = false;
+  await showGoldSheet(
+    context,
+    title: _s.nickname == null ? '닉네임 정하기' : '닉네임 바꾸기',
+    disposables: [input],
+    body: (ctx, setS) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('커뮤니티 글과 댓글에 보이는 이름이에요. 한글·영문·숫자·밑줄(_)로 2~12자, 다른 회원과 같은 이름은 쓸 수 없어요.',
+          style: TextStyle(fontFamily: 'Pretendard', fontSize: 13, height: 1.55, color: C.textDim)),
+      const SizedBox(height: 12),
+      TextField(
+        controller: input,
+        maxLength: 12,
+        style: F.inter(size: 13),
+        decoration: InputDecoration(
+          hintText: '예: 철봉왕',
+          errorText: error,
+          hintStyle: F.inter(size: 13, color: C.textFaint),
+          contentPadding: const EdgeInsets.all(13),
+          enabledBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.hairlineSoft)),
+          focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
+        ),
+      ),
+    ]),
+    foot: (ctx, setS) => GoldButton(saving ? '저장하는 중…' : '저장', upper: false, onTap: () async {
+      if (saving) return;
+      setS(() => saving = true);
+      final err = await _s.setNickname(input.text);
+      if (!ctx.mounted) return;
+      setS(() {
+        saving = false;
+        error = err;
+      });
+      if (err == null) {
+        Navigator.pop(ctx);
+        _s.toast('닉네임을 저장했어요');
+      }
+    }),
+  );
 }

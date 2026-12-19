@@ -11,7 +11,7 @@ export const maxRecordsPerPut = 500, maxRecordBytes = 64 * 1024, maxRecordsPerUs
 const kindPattern = /^[a-z][a-z0-9-]{0,31}$/;
 const versionPattern = /^[A-Za-z0-9._-]{1,20}$/;
 
-async function tx<T>(sql: Sql, work: () => Promise<T>): Promise<T> {
+export async function tx<T>(sql: Sql, work: () => Promise<T>): Promise<T> {
   await sql.exec('BEGIN');
   try {
     const out = await work();
@@ -32,7 +32,7 @@ function optionalClaims(req: Req, deps: Deps): TokenClaims | undefined {
   return m ? verifyToken(m[1], deps.secret, sec(deps)) : undefined;
 }
 
-async function member(req: Req, deps: Deps): Promise<TokenClaims> {
+export async function member(req: Req, deps: Deps): Promise<TokenClaims> {
   const me = await auth(req, deps);
   if (me.role !== 'member') throw new HttpError(403, 'member-only', '로그인한 회원만 쓸 수 있어요.');
   return me;
@@ -46,8 +46,8 @@ async function consented(req: Req, deps: Deps): Promise<TokenClaims> {
 }
 
 async function profile(sql: Sql, userId: string) {
-  const { rows } = await sql.query<{ kind: string; at: Date | string | null; version: string | null; providers: string[] | null; records: number }>(
-    `SELECT u.kind, u.records_consent_at AS at, u.records_consent_version AS version,
+  const { rows } = await sql.query<{ kind: string; at: Date | string | null; version: string | null; providers: string[] | null; records: number; nickname: string | null; banned_until: Date | string | null }>(
+    `SELECT u.kind, u.records_consent_at AS at, u.records_consent_version AS version, u.nickname, u.banned_until,
             (SELECT array_agg(provider ORDER BY provider) FROM user_logins WHERE user_id = u.id) AS providers,
             (SELECT count(*) FROM user_records WHERE user_id = u.id AND data IS NOT NULL)::int AS records
      FROM users u WHERE u.id = $1`,
@@ -60,6 +60,8 @@ async function profile(sql: Sql, userId: string) {
     providers: r.providers ?? [],
     consent: { records: r.at !== null, at: r.at === null ? null : new Date(r.at).toISOString(), version: r.version },
     records: r.records,
+    nickname: r.nickname, // N7-1 커뮤니티 닉네임 (없으면 null)
+    bannedUntil: r.banned_until === null ? null : new Date(r.banned_until).toISOString(), // 커뮤니티 이용 제한
   };
 }
 

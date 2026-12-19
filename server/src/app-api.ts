@@ -1,4 +1,4 @@
-// 앱용 API (구축 계획서 4-14 라) — 익명 토큰 · 기구 제보 · 기준 데이터 · 앱 설정 (+ 회원: member-api.ts)
+// 앱용 API (구축 계획서 4-14 라) — 익명 토큰 · 기구 제보 · 기준 데이터 · 앱 설정 (+ 회원: member-api.ts, AI: ai-api.ts, 커뮤니티: community-api.ts)
 export { tokenDays, type Deps } from './app-auth.ts';
 import { catalogVersion, idPattern, loadCatalog } from './catalog.ts';
 import { errorCode } from './db.ts';
@@ -7,6 +7,7 @@ import { auth, issue, type Deps } from './app-auth.ts';
 import { deviceHash } from './jwt.ts';
 import { memberRoutes } from './member-api.ts';
 import { aiRoutes } from './ai-api.ts';
+import { communityRoutes } from './community-api.ts';
 
 const devicePattern = /^[A-Za-z0-9_-]{16,128}$/;
 
@@ -100,6 +101,7 @@ const appConfig: Handler = async (_req, _vars, deps) => {
 export const routes: Route<Deps>[] = [
   ...memberRoutes,
   ...aiRoutes,
+  ...communityRoutes,
   { method: 'post', path: '/auth/anonymous', handler: anonymous },
   { method: 'put', path: '/gear-reports/:gym/:gear', handler: putReport },
   { method: 'delete', path: '/gear-reports/mine', handler: deleteMine },
