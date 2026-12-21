@@ -7,6 +7,7 @@ import 'package:gymvia_admin/api.dart';
 import 'package:gymvia_admin/csv_import.dart';
 import 'package:gymvia_admin/screens/ai_usage.dart';
 import 'package:gymvia_admin/screens/community.dart';
+import 'package:gymvia_admin/screens/operators.dart';
 import 'package:gymvia_admin/main.dart';
 import 'package:gymvia_admin/screens/import.dart';
 import 'package:gymvia_admin/screens/login_settings.dart';
@@ -261,6 +262,79 @@ void main() {
     expect(find.text('광고 글이에요'), findsOneWidget);
     expect(find.text('숨기기'), findsNothing);
     expect(find.textContaining('지우기'), findsNothing);
+  });
+
+  testWidgets('운영자 — 신청 승인·거절(사유), 보유 기구 기록·확인 필요·되돌리기, view는 기록만', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const id1 = '33333333-0000-4000-8000-000000000001';
+    const id2 = '33333333-0000-4000-8000-000000000002';
+    final server = FakeServer({
+      'GET /admin/catalog': (r) => {
+        'gear': [
+          {'id': 'g1', 'brand': 'Hammer', 'nameKo': '랫풀다운'},
+          {'id': 'g2', 'brand': 'Hammer', 'nameKo': '레그프레스'},
+        ],
+      },
+      'GET /admin/operators': (r) => {
+        'items': [
+          {'id': id1, 'gym': 'gym1', 'gymName': '스틸핏 강남점', 'status': 'pending', 'businessNo': '220-81-62517', 'contact': '김대표 010-1234-5678', 'note': '대표', 'reason': null, 'nickname': null, 'createdAt': '2026-12-22T01:00:00Z', 'decidedAt': null, 'gear': null},
+          {'id': id2, 'gym': 'gym2', 'gymName': '바디스퀘어', 'status': 'pending', 'businessNo': '220-81-62517', 'contact': '010-9999-0000', 'note': '', 'reason': null, 'nickname': '철봉왕', 'createdAt': '2026-12-22T02:00:00Z', 'decidedAt': null, 'gear': null},
+        ],
+      },
+      'PUT /admin/operators/$id1': (r) => {'id': id1, 'gym': 'gym1', 'status': 'approved'},
+      'PUT /admin/operators/$id2': (r) => {'id': id2, 'gym': 'gym2', 'status': 'rejected'},
+      'GET /admin/operator-gear': (r) => {
+        'gyms': [
+          {'gym': 'gym1', 'name': '스틸핏 강남점', 'gear': ['g1'], 'updatedAt': '2026-12-22T03:00:00Z', 'by': '철봉왕'},
+        ],
+        'log': [
+          {'id': 7, 'gym': 'gym1', 'name': '스틸핏 강남점', 'prev': null, 'gear': ['g1'], 'at': '2026-12-22T03:00:00Z', 'by': '운영자'},
+        ],
+        'check': [
+          {'gym': 'gym1', 'name': '스틸핏 강남점', 'gear': 'g1', 'missing': 2, 'present': 0},
+        ],
+      },
+      'POST /admin/operator-gear/7/revert': (r) => {'gym': 'gym1', 'gear': null},
+    });
+    final ops = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-1', const Admin('a1', 'ops@gymvia.kr', 'ops'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OperatorsScreen(session: ops))));
+    await tester.pumpAndSettle();
+    expect(find.text('스틸핏 강남점'), findsOneWidget);
+    expect(find.textContaining('사업자등록번호 220-81-62517 · 연락처 김대표 010-1234-5678'), findsOneWidget);
+
+    await tester.tap(find.text('승인').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '승인').last);
+    await tester.pumpAndSettle();
+    expect(jsonDecode(server.requests.firstWhere((r) => r.method == 'PUT').body), {'status': 'approved'});
+
+    await tester.tap(find.text('거절').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '사유 (감사 기록에 남아요)'), '운영자 확인 안 됨');
+    await tester.tap(find.widgetWithText(FilledButton, '거절'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(server.requests.lastWhere((r) => r.method == 'PUT').body), {'status': 'rejected', 'reason': '운영자 확인 안 됨'});
+
+    await tester.tap(find.text('보유 기구 기록'));
+    await tester.pumpAndSettle();
+    expect(find.text('스틸핏 강남점 · 랫풀다운 (Hammer)'), findsOneWidget); // 확인 필요
+    expect(find.textContaining('회원 "없어요" 2명'), findsOneWidget);
+    expect(find.textContaining('전: 기본 목록'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, '되돌리기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '사유 (감사 기록에 남아요)'), '운영자 실수');
+    await tester.tap(find.widgetWithText(FilledButton, '되돌리기'));
+    await tester.pumpAndSettle();
+    expect(server.requests.any((r) => r.method == 'POST' && r.url.path.endsWith('/admin/operator-gear/7/revert')), isTrue); // 되돌린 뒤 목록을 다시 불러옴
+
+    final view = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-2', const Admin('a2', 'view@gymvia.kr', 'view'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OperatorsScreen(session: view, key: const ValueKey('v')))));
+    await tester.pumpAndSettle();
+    expect(find.text('확인 대기'), findsNothing); // 신청서(연락처)는 ops 이상
+    expect(find.textContaining('전: 기본 목록'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '되돌리기'), findsNothing);
   });
 
   testWidgets('AI 사용량 — 횟수·토큰만, 설정 저장 (ops 이상)', (tester) async {

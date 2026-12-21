@@ -20,6 +20,7 @@ class DashboardScreen extends StatelessWidget {
         ('오늘 AI 사용', d['aiToday'], '코치·결과지·기구 (한국 날짜)'),
         ('처리할 신고', d['communityReported'], '커뮤니티 글·댓글'),
         ('오늘 새 글', d['posts1d'], '최근 24시간'),
+        ('운영자 확인 대기', d['operatorsPending'], '운영자 메뉴에서 승인'),
         ('오늘 활성', d['active1d'], '최근 24시간'),
         ('7일 활성', d['active7d'], '최근 7일'),
         ('기구 제보', d['reports'], '전체'),

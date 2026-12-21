@@ -16,6 +16,7 @@ import 'screens/ai_usage.dart';
 import 'screens/community.dart';
 import 'screens/members.dart';
 import 'screens/notices.dart';
+import 'screens/operators.dart';
 import 'screens/reports.dart';
 import 'session.dart';
 
@@ -58,6 +59,7 @@ final _sections = <_Section>[
   _Section('제보 검토', Icons.fact_check_outlined, (s) => ReportsScreen(session: s)),
   _Section('회원', Icons.people_outline, (s) => MembersScreen(session: s)),
   _Section('커뮤니티', Icons.forum_outlined, (s) => CommunityScreen(session: s)),
+  _Section('운영자', Icons.storefront_outlined, (s) => OperatorsScreen(session: s)),
   _Section('AI 사용량', Icons.auto_awesome_outlined, (s) => AiUsageScreen(session: s)),
   _Section('공지', Icons.campaign_outlined, (s) => NoticesScreen(session: s)),
   _Section('앱 설정', Icons.tune, (s) => ConfigScreen(session: s)),
