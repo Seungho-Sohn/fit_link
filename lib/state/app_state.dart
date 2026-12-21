@@ -15,6 +15,7 @@ import '../data/record_sync.dart';
 import '../services/gear_cloud.dart';
 import '../services/ai_service.dart';
 import '../services/community_service.dart';
+import '../services/operator_service.dart';
 import '../services/gear_cloud_ncp.dart' show GymviaApi, GymviaApiException;
 import '../services/kakao_auth.dart';
 import '../data/mock_data.dart';
@@ -527,7 +528,7 @@ class AppState extends ChangeNotifier {
   /// 내가 운영자로 등록한 헬스장은 내 등록을 그대로 믿는다.
   bool gearMissing(String gym, String gearId) {
     if (gearReport(gym, gearId) == false) return true;
-    if (operatorListed(gym)) return false;
+    if (operatorListed(gym) || Catalog.current.operatorGyms.contains(gym)) return false; // 운영자 목록이 이김 (D-035)
     final c = reportCount(gym, gearId);
     return c.missing >= missingQuorum && c.missing > c.present;
   }
@@ -538,7 +539,7 @@ class AppState extends ChangeNotifier {
       };
 
   GearSource gearSource(String gym, String gearId) {
-    if (operatorListed(gym)) return GearSource.operator;
+    if (operatorListed(gym) || Catalog.current.operatorGyms.contains(gym)) return GearSource.operator;
     if (gearReport(gym, gearId) == true) return GearSource.member;
     final c = reportCount(gym, gearId);
     return c.present > 0 && c.present >= c.missing ? GearSource.member : GearSource.listed;
@@ -568,6 +569,89 @@ class AppState extends ChangeNotifier {
     gearReports.removeWhere((k, _) => k.startsWith('$gym|'));
     notifyListeners();
     toast('보유 기구 ${set.length}대를 등록했어요 · 기구 매칭에 바로 반영돼요');
+  }
+
+  /* ---------- 헬스장 운영자 (N7-2, D-035) ---------- */
+  // 카카오 회원이 운영자 신청 → 운영팀 확인·승인 → 승인된 헬스장의 보유 기구를 서버에 등록 (모든 회원의 검색에 바로).
+  // 신청 상태는 서버에서 받아 쓰고 기기에는 저장하지 않는다. 서버 연결 전(웹 데모·테스트)은 예전처럼 이 기기에만 등록.
+  OperatorService operators = const NoOperator();
+  List<OperatorApplication> operatorApps = const [];
+  bool operatorLoading = false, operatorLoaded = false;
+  String? operatorError;
+
+  Gym? gymById(String id) => gyms.where((g) => g.id == id).firstOrNull;
+
+  /// 승인된 운영자로서 관리하는 헬스장 (이름)
+  List<String> get operatedGyms => [
+        for (final a in operatorApps)
+          if (a.status == OperatorStatus.approved) ?gymById(a.gymId)?.name,
+      ];
+
+  String _operatorText(Object e, String fallback) => e is OperatorException && e.code != 'bad-response' && e.code != 'network' ? e.message : fallback;
+
+  Future<void> loadOperator() async {
+    if (!operators.ready || !member || operatorLoading) return;
+    operatorLoading = true;
+    operatorError = null;
+    notifyListeners();
+    try {
+      operatorApps = await operators.mine();
+      operatorLoaded = true;
+    } catch (e) {
+      operatorError = _operatorText(e, '운영자 정보를 불러오지 못했어요. 인터넷 연결을 확인해 주세요');
+    } finally {
+      operatorLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// 운영자 신청 — 성공하면 null, 실패하면 안내 문구
+  Future<String?> applyOperator({required String gym, required String businessNo, required String contact, String note = ''}) async {
+    final id = gyms.where((g) => g.name == gym).firstOrNull?.id;
+    if (id == null) return '헬스장을 골라 주세요';
+    try {
+      final a = await operators.apply(gymId: id, businessNo: businessNo, contact: contact, note: note);
+      operatorApps = [for (final x in operatorApps) if (x.gymId != a.gymId) x, a];
+      notifyListeners();
+      toast('운영자 신청을 보냈어요 · 짐비아 운영팀이 확인한 뒤 알려 드려요');
+      return null;
+    } catch (e) {
+      return _operatorText(e, '신청하지 못했어요. 잠시 후 다시 시도해 주세요');
+    }
+  }
+
+  /// 승인된 헬스장의 보유 기구를 서버에 등록 → 기준 데이터를 다시 받아 바로 반영. 이 기기에만 있던 등록·내 제보는 정리.
+  Future<bool> saveOperatorGear(String gym, Iterable<String> ids) async {
+    final id = gyms.where((g) => g.name == gym).firstOrNull?.id;
+    if (id == null) return false;
+    final set = ids.toSet();
+    try {
+      final saved = await operators.saveGear(id, [for (final m in gearCatalog) if (set.contains(m.id)) m.id]);
+      operatorApps = [
+        for (final a in operatorApps) a.gymId == id ? OperatorApplication(gymId: a.gymId, status: a.status, reason: a.reason, at: a.at, gear: saved) : a,
+      ];
+      operatorGear.remove(gym);
+      gearReports.removeWhere((k, _) => k.startsWith('$gym|'));
+      await _refreshCatalog();
+      notifyListeners();
+      toast('보유 기구 ${saved.length}대를 등록했어요 · 모든 회원의 헬스장 찾기에 반영돼요');
+      return true;
+    } catch (e) {
+      toast(_operatorText(e, '등록하지 못했어요. 잠시 후 다시 시도해 주세요'));
+      if (e is OperatorException && e.code == 'not-operator') await loadOperator(); // 해제됐으면 신청 화면으로
+      return false;
+    }
+  }
+
+  Future<void> _refreshCatalog() async {
+    final api = _api;
+    if (api == null) return;
+    try {
+      final c = await api.call('GET', '/catalog', query: {'version': '${Catalog.current.version}'});
+      if (c['changed'] == true) applyCatalog(c);
+    } catch (e) {
+      debugPrint('기준 데이터를 다시 받지 못했어요: $e');
+    }
   }
 
   /// 내 기구 제보 수 (이 기기에 있는 것)
@@ -967,6 +1051,7 @@ class AppState extends ChangeNotifier {
     _api = api;
     ai = ServerAi(api);
     community = ServerCommunity(api);
+    operators = ServerOperator(api);
     api.onMemberLost = () {
       _clearMember();
       toast('로그인이 끝났어요. 기록을 서버에 보관하려면 다시 로그인해 주세요');
@@ -977,6 +1062,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
     if (!member) return;
+    unawaited(loadOperator());
     try {
       _applyAccount(await api.call('GET', '/me'));
       if (recordsConsent) await syncRecords();
@@ -1003,6 +1089,8 @@ class AppState extends ChangeNotifier {
     nickname = null;
     bannedUntil = null;
     communityLoaded = false; // 내 글·좋아요 표시가 바뀌므로 다시 받기
+    operatorApps = const [];
+    operatorLoaded = false;
     recordsConsent = false;
     syncSince = null;
     syncBase = {};
@@ -1024,6 +1112,7 @@ class AppState extends ChangeNotifier {
       _applyAccount(await api.loginKakao(r.idToken, nonce: r.nonce));
       communityLoaded = false;
       if (page == AppPage.comm) unawaited(loadCommunity()); // 내 글·좋아요 표시를 다시
+      unawaited(loadOperator());
       toast(recordsConsent ? '로그인했어요 · 서버의 기록을 받아 올게요' : '로그인했어요');
       if (recordsConsent) await syncRecords();
     } catch (e) {
