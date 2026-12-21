@@ -262,6 +262,7 @@ void main() {
     expect(s.nickname, '벤치왕');
 
     expect(find.text('인증 · 글쓰기'), findsOneWidget); // 닉네임을 정하면 바로 글쓰기
+    expect(find.bySemanticsLabel('커뮤니티 운영 정책 보기'), findsOneWidget);
     await t.enterText(find.byType(TextField), '오늘 등 운동 완료');
     await t.tap(find.text('게시하기'));
     await t.pumpAndSettle();
