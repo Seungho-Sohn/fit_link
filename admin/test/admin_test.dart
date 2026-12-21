@@ -8,6 +8,7 @@ import 'package:gymvia_admin/csv_import.dart';
 import 'package:gymvia_admin/screens/ai_usage.dart';
 import 'package:gymvia_admin/screens/community.dart';
 import 'package:gymvia_admin/screens/operators.dart';
+import 'package:gymvia_admin/screens/pt.dart';
 import 'package:gymvia_admin/main.dart';
 import 'package:gymvia_admin/screens/import.dart';
 import 'package:gymvia_admin/screens/login_settings.dart';
@@ -335,6 +336,42 @@ void main() {
     expect(find.text('확인 대기'), findsNothing); // 신청서(연락처)는 ops 이상
     expect(find.textContaining('전: 기본 목록'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, '되돌리기'), findsNothing);
+  });
+
+  testWidgets('PT 예약 — 헬스장별 요청 수·트레이너, 숨기기(사유), view는 보기만', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const tid = '44444444-0000-4000-8000-000000000001';
+    final server = FakeServer({
+      'GET /admin/pt': (r) => {
+        'gyms': [
+          {'gym': 'gym1', 'name': '스틸핏 강남점', 'pending': 2, 'accepted': 1, 'rejected': 0, 'canceled': 1},
+        ],
+        'trainers': [
+          {'id': tid, 'gym': 'gym1', 'gymName': '스틸핏 강남점', 'name': '박강현', 'specialties': ['웨이트', '근비대'], 'price': 55000, 'intro': '근비대 전문', 'hidden': false, 'updatedAt': '2026-12-22T01:00:00Z', 'requests30d': 4},
+        ],
+      },
+      'PUT /admin/pt/trainers/$tid': (r) => {'id': tid, 'hidden': true},
+    });
+    final ops = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-1', const Admin('a1', 'ops@gymvia.kr', 'ops'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PtScreen(session: ops))));
+    await tester.pumpAndSettle();
+    expect(find.text('기다림 2 · 수락 1 · 거절 0 · 회원 취소 1'), findsOneWidget);
+    expect(find.textContaining('웨이트 · 근비대 · 회당 55,000원'), findsOneWidget);
+    expect(find.textContaining('010'), findsNothing); // 회원 연락처 없음
+    await tester.tap(find.widgetWithText(OutlinedButton, '숨기기'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '사유 (감사 기록에 남아요)'), '이름 확인 필요');
+    await tester.tap(find.widgetWithText(FilledButton, '숨기기'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(server.requests.firstWhere((r) => r.method == 'PUT').body), {'hidden': true, 'reason': '이름 확인 필요'});
+
+    final view = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-2', const Admin('a2', 'view@gymvia.kr', 'view'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PtScreen(session: view, key: const ValueKey('v')))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('박강현'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '숨기기'), findsNothing);
   });
 
   testWidgets('AI 사용량 — 횟수·토큰만, 설정 저장 (ops 이상)', (tester) async {

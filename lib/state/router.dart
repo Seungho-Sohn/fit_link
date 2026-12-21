@@ -20,6 +20,7 @@ const routePaths = [
   '/b2b/used',
   '/b2b/dashboard',
   '/b2b/gear',
+  '/b2b/pt',
 ];
 
 /// 앱 라우터. 모든 주소가 같은 [shell] 페이지를 보여주고, 어떤 화면을 그릴지는 [AppState]가 정한다.

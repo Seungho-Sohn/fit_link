@@ -28,7 +28,7 @@ enum AppPage {
 }
 
 /// 운영자 전용관 내부 화면
-enum B2BPage { home, quote, quoteDone, used, dash, gear }
+enum B2BPage { home, quote, quoteDone, used, dash, gear, pt }
 
 /* ===================== 주소(URL) ↔ 화면 ===================== */
 // 웹에서는 주소창에 #/b2b/quote 처럼 보이고, 주소로 바로 들어오거나 브라우저 뒤로 가기를 하면
@@ -54,6 +54,7 @@ String locationOf({required AppPage page, required B2BPage b2b}) => switch (page
           B2BPage.used => '/b2b/used',
           B2BPage.dash => '/b2b/dashboard',
           B2BPage.gear => '/b2b/gear',
+          B2BPage.pt => '/b2b/pt',
         },
     };
 
@@ -78,6 +79,7 @@ NavTarget? parseLocation(Uri uri) {
     ['b2b', 'used'] => b(B2BPage.used),
     ['b2b', 'dashboard'] => b(B2BPage.dash),
     ['b2b', 'gear'] => b(B2BPage.gear),
+    ['b2b', 'pt'] => b(B2BPage.pt),
     _ => null,
   };
 }

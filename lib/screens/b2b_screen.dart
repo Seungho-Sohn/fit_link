@@ -7,6 +7,7 @@ import '../services/operator_service.dart' show OperatorStatus;
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'b2b_pt.dart';
 
 AppState get _s => AppState.I;
 
@@ -104,6 +105,7 @@ class _B2BViewState extends State<B2BView> {
         B2BPage.used => _used(),
         B2BPage.dash => _dash(),
         B2BPage.gear => _gymGear(),
+        B2BPage.pt => OperatorPtView(_f),
         B2BPage.home => _b2b(),
       };
 
@@ -199,6 +201,26 @@ class _B2BViewState extends State<B2BView> {
             ),
             const SizedBox(width: 8),
             Text('등록 ›', style: F.inter(size: 9.5, color: C.goldBright)),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        Box(
+          onTap: () => _s.goB2B(B2BPage.pt),
+          border: C.goldDim,
+          gradient: softGold(.10),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+          child: Row(children: [
+            const Icon(Icons.event_available_outlined, size: 23, color: C.goldBright),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('PT 예약 관리', style: F.inter(size: 12.5, w: FontWeight.w500)),
+                const SizedBox(height: 4),
+                Text('트레이너를 올리고 회원의 PT 요청을 수락·거절해요. 결제는 현장에서.', style: F.inter(size: 9.5, color: C.textDim, w: FontWeight.w300, h: 1.45)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Text(_s.ptPendingForMe > 0 ? '요청 ${_s.ptPendingForMe}건 ›' : '관리 ›', style: F.inter(size: 9.5, color: C.goldBright)),
           ]),
         ),
         const SectHead('운영자 전용 서비스', more: '헬스장 창업·운영', top: 22),
