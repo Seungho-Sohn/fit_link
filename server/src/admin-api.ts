@@ -472,8 +472,8 @@ const createNotice: Handler = async (req, _v, deps) => {
   const n = noticeIn(req.body);
   const row = await tx(deps.sql, async () => {
     const { rows } = await deps.sql.query<Record<string, unknown>>(
-      'INSERT INTO notices (title, body, starts_at, ends_at) VALUES ($1, $2, COALESCE($3::timestamptz, now()), $4) RETURNING *',
-      [n.title, n.body, n.startsAt, n.endsAt],
+      'INSERT INTO notices (title, body, starts_at, ends_at) VALUES ($1, $2, $3, $4) RETURNING *',
+      [n.title, n.body, n.startsAt ?? deps.now().toISOString(), n.endsAt],
     );
     await audit(deps.sql, a.id, 'notice.create', String(rows[0].id), null, n);
     return rows[0];
