@@ -7,7 +7,7 @@ import '../data/mock_data.dart' show comma;
 import '../data/reminders.dart';
 import '../services/backup.dart';
 import 'home/reminder_card.dart';
-import 'community_screen.dart' show editNickname;
+import 'community_screen.dart' show editNickname, openCommunityPolicy;
 import '../data/workout_stats.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
@@ -130,6 +130,7 @@ class MyScreen extends StatelessWidget {
         ],
         const SectHead('개인정보 · 데이터', top: 22),
         menu('개인정보 처리방침', '›', onTap: _openPrivacy),
+        menu('커뮤니티 운영 정책', '›', onTap: openCommunityPolicy),
         menu('내 기구 제보 지우기', _s.myReportCount == 0 ? '없음' : '${_s.myReportCount}건 ›', onTap: () => _confirmDelete(context)),
         menu('내 기록 백업하기', '파일로 내보내기 ›', onTap: _exportBackup),
         menu('백업 불러오기', '파일 고르기 ›', onTap: () => _importBackup(context)),

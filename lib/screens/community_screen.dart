@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../data/challenge.dart' show ddayLabel;
 import '../data/comm_challenge.dart';
 import '../data/mock_data.dart';
@@ -421,6 +422,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
         ),
         Text('${_s.nickname} 이름으로 모든 회원에게 보여요. 다른 사람의 개인정보·비방·광고는 신고되면 숨겨지고, 이용이 제한될 수 있어요. 사진 첨부는 준비 중이에요.',
             style: const TextStyle(fontFamily: 'Pretendard', fontSize: 12, height: 1.5, color: C.textDim)),
+        TapArea(
+          onTap: openCommunityPolicy,
+          label: '커뮤니티 운영 정책 보기',
+          minSize: 36,
+          alignment: Alignment.centerLeft,
+          child: Text('커뮤니티 운영 정책 보기 ›', style: F.inter(size: 11, color: C.goldBright)),
+        ),
       ]),
       foot: (ctx, setS) => GoldButton(sending ? '올리는 중…' : '게시하기', upper: false, onTap: () async {
         final v = ta.text.trim();
@@ -626,6 +634,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
 }
 
 /// 닉네임 정하기·바꾸기 (커뮤니티 글쓰기 전, 마이 → 닉네임) — 서버가 중복·금지어를 최종 확인
+/// 커뮤니티 운영 정책 (web/community.html 을 GitHub Pages로 게시)
+final communityPolicyUrl = Uri.parse('https://seungho-sohn.github.io/fit_link/community.html');
+
+Future<void> openCommunityPolicy() async {
+  if (!await launchUrl(communityPolicyUrl, mode: LaunchMode.externalApplication)) _s.toast('페이지를 열지 못했어요');
+}
+
 Future<void> editNickname(BuildContext context) async {
   final input = TextEditingController(text: _s.nickname ?? '');
   String? error;
