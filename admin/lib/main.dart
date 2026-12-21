@@ -17,6 +17,7 @@ import 'screens/community.dart';
 import 'screens/members.dart';
 import 'screens/notices.dart';
 import 'screens/operators.dart';
+import 'screens/pt.dart';
 import 'screens/reports.dart';
 import 'session.dart';
 
@@ -60,6 +61,7 @@ final _sections = <_Section>[
   _Section('회원', Icons.people_outline, (s) => MembersScreen(session: s)),
   _Section('커뮤니티', Icons.forum_outlined, (s) => CommunityScreen(session: s)),
   _Section('운영자', Icons.storefront_outlined, (s) => OperatorsScreen(session: s)),
+  _Section('PT 예약', Icons.event_available_outlined, (s) => PtScreen(session: s)),
   _Section('AI 사용량', Icons.auto_awesome_outlined, (s) => AiUsageScreen(session: s)),
   _Section('공지', Icons.campaign_outlined, (s) => NoticesScreen(session: s)),
   _Section('앱 설정', Icons.tune, (s) => ConfigScreen(session: s)),
@@ -88,7 +90,13 @@ class _ShellState extends State<Shell> {
     return Scaffold(
       body: Row(
         children: [
-          NavigationRail(
+          // 메뉴가 많아 창이 낮으면 넘침 → 메뉴만 위아래로 스크롤 (N7-3에서 메뉴 15개)
+          LayoutBuilder(
+            builder: (context, c) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: c.maxHeight),
+                child: IntrinsicHeight(
+                  child: NavigationRail(
             selectedIndex: i,
             onDestinationSelected: (n) => setState(() => _index = n),
             labelType: NavigationRailLabelType.all,
@@ -112,6 +120,10 @@ class _ShellState extends State<Shell> {
               ),
             ),
             destinations: [for (final s in sections) NavigationRailDestination(icon: Icon(s.icon), label: Text(s.label))],
+                  ),
+                ),
+              ),
+            ),
           ),
           const VerticalDivider(width: 1),
           Expanded(
