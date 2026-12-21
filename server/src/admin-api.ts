@@ -258,7 +258,8 @@ const dashboard: Handler = async (req, _v, deps) => {
             (SELECT coalesce(sum(calls), 0) FROM ai_daily WHERE day = $3::date)::int AS "aiToday",
             (SELECT count(*) FROM posts WHERE created_at > $1)::int AS "posts1d",
             ((SELECT count(DISTINCT post_id) FROM post_reports WHERE NOT resolved) + (SELECT count(DISTINCT comment_id) FROM comment_reports WHERE NOT resolved))::int AS "communityReported",
-            (SELECT count(*) FROM operators WHERE status = 'pending')::int AS "operatorsPending"`,
+            (SELECT count(*) FROM operators WHERE status = 'pending')::int AS "operatorsPending",
+            (SELECT count(*) FROM pt_requests WHERE status = 'pending')::int AS "ptPending"`,
     [day, week, kstDay(deps.now())],
   );
   const { rows: miss } = await deps.sql.query<{ value: unknown }>("SELECT value FROM login_settings WHERE key = 'kakaoKeyMiss'");
@@ -786,6 +787,49 @@ const revertOperatorGear: Handler = async (req, v, deps) => {
   return json(200, out);
 };
 
+/* ---------- PT 예약 (N7-3, D-036) — 트레이너 목록·요청 수만, 회원 전화번호·메모는 안 보임 ---------- */
+
+const ptOverview: Handler = async (req, _v, deps) => {
+  await session(req, deps, 'view');
+  const since = new Date(deps.now().getTime() - 30 * 86400_000).toISOString();
+  const [trainers, counts] = await Promise.all([
+    deps.sql.query<Record<string, unknown>>(
+      `SELECT t.id, t.gym_id, g.name AS gym_name, t.name, t.specialties, t.price, t.intro, t.hidden, t.updated_at,
+              (SELECT count(*) FROM pt_requests r WHERE r.trainer_id = t.id AND r.created_at > $1)::int AS requests
+       FROM trainers t JOIN gyms g ON g.id = t.gym_id WHERE t.deleted_at IS NULL ORDER BY t.gym_id, t.created_at`,
+      [since],
+    ),
+    deps.sql.query<Record<string, unknown>>(
+      `SELECT r.gym_id, g.name, count(*) FILTER (WHERE r.status = 'pending')::int AS pending, count(*) FILTER (WHERE r.status = 'accepted')::int AS accepted,
+              count(*) FILTER (WHERE r.status = 'rejected')::int AS rejected, count(*) FILTER (WHERE r.status = 'canceled')::int AS canceled
+       FROM pt_requests r JOIN gyms g ON g.id = r.gym_id WHERE r.created_at > $1 OR r.status = 'pending' GROUP BY r.gym_id, g.name ORDER BY r.gym_id`,
+      [since],
+    ),
+  ]);
+  return json(200, {
+    trainers: trainers.rows.map((r) => ({
+      id: r.id, gym: r.gym_id, gymName: r.gym_name, name: r.name, specialties: r.specialties, price: r.price, intro: r.intro, hidden: r.hidden,
+      updatedAt: iso(r.updated_at as string), requests30d: r.requests,
+    })),
+    gyms: counts.rows.map((r) => ({ gym: r.gym_id, name: r.name, pending: r.pending, accepted: r.accepted, rejected: r.rejected, canceled: r.canceled })),
+  });
+};
+
+/** 트레이너 숨기기·되돌리기 (사유) — 숨기면 앱 목록에서 빠지고 새 요청을 받지 않음 */
+const hideTrainer: Handler = async (req, v, deps) => {
+  const a = await session(req, deps, 'ops');
+  if (!/^[0-9a-f-]{36}$/i.test(v.id)) throw new HttpError(404, 'not-found', '트레이너를 찾을 수 없어요.');
+  if (typeof req.body.hidden !== 'boolean') throw new HttpError(400, 'invalid-argument', '숨기기 여부를 보내 주세요.');
+  const why = reason(req);
+  const hidden = req.body.hidden;
+  await tx(deps.sql, async () => {
+    const { rows } = await deps.sql.query<{ gym_id: string }>('UPDATE trainers SET hidden = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING gym_id', [v.id, hidden]);
+    if (rows.length === 0) throw new HttpError(404, 'not-found', '트레이너를 찾을 수 없어요.');
+    await audit(deps.sql, a.id, hidden ? 'pt.trainer.hide' : 'pt.trainer.show', rows[0].gym_id, why, { trainer: v.id });
+  });
+  return json(200, { id: v.id, hidden });
+};
+
 /* ---------- 로그인 설정 (full만) ---------- */
 
 const getLoginSettings: Handler = async (req, _v, deps) => {
@@ -933,6 +977,7 @@ export const adminRoutes: Route<AdminDeps>[] = [
   { method: 'put', path: '/admin/admins/:id', handler: updateAdmin },
   { method: 'post', path: '/admin/operator-gear/:id/revert', handler: revertOperatorGear },
   { method: 'put', path: '/admin/operators/:id', handler: decideOperator },
+  { method: 'put', path: '/admin/pt/trainers/:id', handler: hideTrainer },
   { method: 'put', path: '/admin/community/:kind/:id/ban', handler: banAuthor },
   { method: 'put', path: '/admin/community/:kind/:id', handler: setCommunityHidden },
   { method: 'delete', path: '/admin/community/:kind/:id', handler: deleteCommunity },
@@ -943,6 +988,7 @@ export const adminRoutes: Route<AdminDeps>[] = [
   { method: 'get', path: '/admin/community', handler: listCommunity },
   { method: 'get', path: '/admin/operator-gear', handler: operatorGear },
   { method: 'get', path: '/admin/operators', handler: listOperators },
+  { method: 'get', path: '/admin/pt', handler: ptOverview },
   { method: 'post', path: '/admin/bootstrap', handler: bootstrap },
   { method: 'post', path: '/admin/login', handler: login },
   { method: 'post', path: '/admin/password', handler: changePassword },
