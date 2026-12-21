@@ -11,6 +11,7 @@ const routePaths = [
   '/comm',
   '/cal',
   '/my',
+  '/my/inbox',
   '/coach',
   '/coach/live',
   '/inbody',

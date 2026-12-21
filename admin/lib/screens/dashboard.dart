@@ -22,6 +22,8 @@ class DashboardScreen extends StatelessWidget {
         ('오늘 새 글', d['posts1d'], '최근 24시간'),
         ('운영자 확인 대기', d['operatorsPending'], '운영자 메뉴에서 승인'),
         ('PT 요청 대기', d['ptPending'], '헬스장 운영자가 수락·거절'),
+        ('푸시 받는 회원', d['pushMembers'], '알림을 켠 기기가 있는 회원'),
+        ('오늘 보낸 푸시', d['pushSent1d'], '최근 24시간 · 실패 ${d['pushFailed1d'] ?? 0} · 대기 ${d['pushPending'] ?? 0}'),
         ('오늘 활성', d['active1d'], '최근 24시간'),
         ('7일 활성', d['active7d'], '최근 7일'),
         ('기구 제보', d['reports'], '전체'),

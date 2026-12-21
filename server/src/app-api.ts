@@ -10,6 +10,7 @@ import { aiRoutes } from './ai-api.ts';
 import { communityRoutes } from './community-api.ts';
 import { operatorRoutes } from './operator-api.ts';
 import { ptRoutes } from './pt-api.ts';
+import { pushRoutes } from './push-api.ts';
 
 const devicePattern = /^[A-Za-z0-9_-]{16,128}$/;
 
@@ -102,6 +103,7 @@ const appConfig: Handler = async (_req, _vars, deps) => {
 // 긴 경로를 먼저 (끝부분으로 맞추므로 '/gear-reports/mine'이 '/gear-reports'보다 먼저)
 export const routes: Route<Deps>[] = [
   ...ptRoutes, // N7-3 PT 예약 (긴 주소 먼저)
+  ...pushRoutes, // D-037 알림
   ...operatorRoutes, // '/operator/me'가 회원 '/me'보다 먼저
   ...memberRoutes,
   ...aiRoutes,
