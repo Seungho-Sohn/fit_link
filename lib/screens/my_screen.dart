@@ -7,6 +7,7 @@ import '../data/mock_data.dart' show comma;
 import '../data/reminders.dart';
 import '../services/backup.dart';
 import 'home/reminder_card.dart';
+import 'home/trainer_section.dart' show openMyPtRequests;
 import 'community_screen.dart' show editNickname, openCommunityPolicy;
 import '../data/workout_stats.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -106,11 +107,13 @@ class MyScreen extends StatelessWidget {
         menu('참여 중 챌린지', switch (_s.challenge) { final c? when _s.challengeActive => '운동 ${c.done} / $challengeGoal회 · ${ddayLabel(c.daysLeft)} ›', _ => '없음 · 홈에서 참가 ›' }, onTap: () => _s.go(AppPage.home)),
         menu('찜한 헬스장', '스틸핏 강남 외 2'),
         menu('내가 찾은 기구', '4개 ›'),
+        if (_s.pt.ready && _s.member)
+          menu('내 PT 예약 요청', switch (_s.ptRequests.where((r) => r.status.open).length) { 0 => _s.ptRequests.isEmpty ? '없음 · 홈에서 요청 ›' : '진행 중 없음 ›', final n => '$n건 진행 중 ›' }, onTap: () => openMyPtRequests(context)),
         menu('식단 기록', _s.mealsToday.isEmpty ? '오늘 기록 없음 ›' : '오늘 ${comma(_s.mealTotalsToday.kcal)}kcal ›', onTap: () => _s.go(AppPage.cal)),
         menu('웨어러블 연동', '워치 연결됨 ›'),
         menu('알림 설정', _s.reminders.any ? '${[if (_s.reminders.workout) '운동 ${daysLabel(_s.reminders.days)}', if (_s.reminders.water) '물'].join(' · ')} ›' : '꺼짐 ›', onTap: () => editReminders(context)),
         const SectHead('헬스장 운영자', top: 22),
-        menu('헬스장 운영자 전용관', '보유 기구 등록 · 견적 ›', gold: true, onTap: () => _s.go(AppPage.b2b), kw: const Row(children: [Icon(Icons.storefront_outlined, size: 17, color: C.gold), SizedBox(width: 8), Flexible(child: Text('헬스장 운영자 전용관', style: TextStyle(fontFamily: 'Pretendard', fontSize: 15, color: C.ivory)))])),
+        menu('헬스장 운영자 전용관', '보유 기구 · PT 예약 · 견적 ›', gold: true, onTap: () => _s.go(AppPage.b2b), kw: const Row(children: [Icon(Icons.storefront_outlined, size: 17, color: C.gold), SizedBox(width: 8), Flexible(child: Text('헬스장 운영자 전용관', style: TextStyle(fontFamily: 'Pretendard', fontSize: 15, color: C.ivory)))])),
         const SectHead('회원 · 기록 보관', top: 22),
         if (!_s.member) ...[
           if (!_s.kakao.available) menu('회원 로그인', '준비 중', onTap: _s.loginKakao),

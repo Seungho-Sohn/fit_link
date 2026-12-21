@@ -16,6 +16,7 @@ import '../services/gear_cloud.dart';
 import '../services/ai_service.dart';
 import '../services/community_service.dart';
 import '../services/operator_service.dart';
+import '../services/pt_service.dart';
 import '../services/gear_cloud_ncp.dart' show GymviaApi, GymviaApiException;
 import '../services/kakao_auth.dart';
 import '../data/mock_data.dart';
@@ -643,6 +644,117 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /* ---------- PT 예약 요청 (N7-3, D-036) ---------- */
+  // 트레이너는 승인된 운영자가 서버에 올린 것만 (평점·리뷰 없음). 회원은 희망 시간 1~3개 + 전화번호로 요청, 결제는 현장.
+  // 서버 연결 전(웹 데모·테스트)은 예시 트레이너만 보이고 요청은 보내지 않는다. 기기에 저장하지 않음.
+  PtService pt = const NoPt();
+  List<PtTrainer> ptTrainers = const [];
+  bool ptLoading = false, ptLoaded = false;
+  String? ptError;
+  List<PtRequest> ptRequests = const []; // 내 요청 (최근 순)
+  final Map<String, GymPt> gymPt = {}; // 운영자: 헬스장 이름 → 트레이너·요청
+  String? gymPtError;
+  bool gymPtLoading = false;
+
+  String _ptText(Object e, String fallback) => e is PtException && e.code != 'bad-response' && e.code != 'network' ? e.message : fallback;
+
+  /// 트레이너 목록 (+ 회원이면 내 요청)
+  Future<void> loadPt() async {
+    if (!pt.ready || ptLoading) return;
+    ptLoading = true;
+    ptError = null;
+    notifyListeners();
+    try {
+      ptTrainers = await pt.trainers();
+      if (member) ptRequests = await pt.mine();
+      ptLoaded = true;
+    } catch (e) {
+      ptError = _ptText(e, '트레이너 정보를 불러오지 못했어요. 인터넷 연결을 확인해 주세요');
+    } finally {
+      ptLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// 예약 요청 — 성공하면 null, 실패하면 안내 문구
+  Future<String?> requestPt(PtTrainer t, {required List<DateTime> slots, required String phone, String goal = '', String note = ''}) async {
+    try {
+      final r = await pt.request(trainerId: t.id, slots: slots, phone: phone, goal: goal, note: note);
+      ptRequests = [r, ...ptRequests];
+      notifyListeners();
+      toast('${t.name} 트레이너에게 예약 요청을 보냈어요 · 헬스장이 확인하면 "내 예약 요청"에 표시돼요');
+      return null;
+    } catch (e) {
+      if (e is PtException && e.code == 'not-found') unawaited(loadPt()); // 내려간 트레이너
+      return _ptText(e, '요청하지 못했어요. 잠시 후 다시 시도해 주세요');
+    }
+  }
+
+  Future<bool> cancelPt(PtRequest r) async {
+    try {
+      await pt.cancel(r.id);
+      ptRequests = [for (final x in ptRequests) x.id == r.id ? x.copyWith(status: PtStatus.canceled) : x];
+      notifyListeners();
+      toast('예약 요청을 취소했어요');
+      return true;
+    } catch (e) {
+      toast(_ptText(e, '취소하지 못했어요. 잠시 후 다시 시도해 주세요'));
+      if (e is PtException && e.code == 'not-found') unawaited(loadPt()); // 이미 처리된 요청
+      return false;
+    }
+  }
+
+  /// 운영자: 우리 헬스장 PT (트레이너·요청)
+  Future<void> loadGymPt(String gym) async {
+    final id = gyms.where((g) => g.name == gym).firstOrNull?.id;
+    if (id == null || !pt.ready || gymPtLoading) return;
+    gymPtLoading = true;
+    gymPtError = null;
+    notifyListeners();
+    try {
+      gymPt[gym] = await pt.gym(id);
+    } catch (e) {
+      gymPtError = _ptText(e, 'PT 정보를 불러오지 못했어요. 인터넷 연결을 확인해 주세요');
+      if (e is PtException && e.code == 'not-operator') unawaited(loadOperator());
+    } finally {
+      gymPtLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// 운영자가 처리할 요청 수 (불러온 헬스장만)
+  int get ptPendingForMe => [for (final g in operatedGyms) gymPt[g]?.pending ?? 0].fold(0, (a, b) => a + b);
+
+  Future<bool> _gymPtWrite(String gym, Future<void> Function(String id) work, String done, String fail) async {
+    final id = gyms.where((g) => g.name == gym).firstOrNull?.id;
+    if (id == null) return false;
+    try {
+      await work(id);
+      toast(done);
+      await Future.wait([loadGymPt(gym), loadPt()]); // 앱 목록도 새로
+      return true;
+    } catch (e) {
+      toast(_ptText(e, fail));
+      if (e is PtException && (e.code == 'not-operator' || e.code == 'wrong-status' || e.code == 'not-found')) await loadGymPt(gym);
+      if (e is PtException && e.code == 'not-operator') await loadOperator();
+      return false;
+    }
+  }
+
+  Future<bool> saveTrainer(String gym, TrainerForm t, {String? id}) =>
+      _gymPtWrite(gym, (g) => pt.saveTrainer(g, t, id: id), id == null ? '${t.name} 트레이너를 올렸어요 · 회원 앱에 바로 보여요' : '트레이너 정보를 고쳤어요', '저장하지 못했어요. 잠시 후 다시 시도해 주세요');
+
+  Future<bool> removeTrainer(String gym, PtTrainer t) =>
+      _gymPtWrite(gym, (_) => pt.deleteTrainer(t.id), '${t.name} 트레이너를 내렸어요', '내리지 못했어요. 잠시 후 다시 시도해 주세요');
+
+  /// 수락(slot) 또는 거절(reason)
+  Future<bool> decidePt(String gym, PtRequest r, {DateTime? slot, String? reason}) => _gymPtWrite(
+        gym,
+        (_) => pt.decide(r.id, slot: slot, reason: reason),
+        slot != null ? '예약을 수락했어요 · 회원 앱에 확정 시간이 보여요' : '요청을 거절했어요 · 회원 앱에 사유가 보여요',
+        '처리하지 못했어요. 잠시 후 다시 시도해 주세요',
+      );
+
   Future<void> _refreshCatalog() async {
     final api = _api;
     if (api == null) return;
@@ -1052,6 +1164,7 @@ class AppState extends ChangeNotifier {
     ai = ServerAi(api);
     community = ServerCommunity(api);
     operators = ServerOperator(api);
+    pt = ServerPt(api);
     api.onMemberLost = () {
       _clearMember();
       toast('로그인이 끝났어요. 기록을 서버에 보관하려면 다시 로그인해 주세요');
@@ -1061,6 +1174,7 @@ class AppState extends ChangeNotifier {
       if (!member) _clearMember();
       notifyListeners();
     }
+    unawaited(loadPt());
     if (!member) return;
     unawaited(loadOperator());
     try {
@@ -1091,6 +1205,8 @@ class AppState extends ChangeNotifier {
     communityLoaded = false; // 내 글·좋아요 표시가 바뀌므로 다시 받기
     operatorApps = const [];
     operatorLoaded = false;
+    ptRequests = const [];
+    gymPt.clear();
     recordsConsent = false;
     syncSince = null;
     syncBase = {};
@@ -1113,6 +1229,7 @@ class AppState extends ChangeNotifier {
       communityLoaded = false;
       if (page == AppPage.comm) unawaited(loadCommunity()); // 내 글·좋아요 표시를 다시
       unawaited(loadOperator());
+      unawaited(loadPt()); // 내 예약 요청
       toast(recordsConsent ? '로그인했어요 · 서버의 기록을 받아 올게요' : '로그인했어요');
       if (recordsConsent) await syncRecords();
     } catch (e) {

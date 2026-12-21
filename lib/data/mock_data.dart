@@ -247,24 +247,19 @@ Gym gymByName(String name) => gyms.firstWhere((g) => g.name == name);
 /// 헬스장 데이터에 있는 체인 이름 (처음 나온 순서)
 List<String> get gymChains => [for (final g in gyms) g.chain].where((c) => c.isNotEmpty).toSet().toList();
 
-/* ===== PT 트레이너 ===== */
+/* ===== PT 트레이너 (예시) ===== */
+// 서버에 연결되기 전(웹 데모·테스트)에만 보이는 예시. 실제 트레이너는 승인된 헬스장 운영자가 올린다 (N7-3).
+// 예전 시안의 평점·리뷰 수는 실제 데이터가 아니라서 뺐다.
 class Trainer {
-  final String av, nm, gym, price;
+  final String nm, gym; // gym = 헬스장 이름
   final List<String> spec;
-  final double rate;
-  final int rev;
-  final bool match;
-  const Trainer(this.av, this.nm, this.spec, this.gym, this.rate, this.rev, this.price, {this.match = false});
+  final int price; // 회당 원
+  const Trainer(this.nm, this.spec, this.gym, this.price);
 }
 
 const trainers = [
-  Trainer('🧑‍🦱', '박강현', ['웨이트', '근비대'], '스틸핏 강남', 4.9, 212, '55,000', match: true),
-  Trainer('🧑‍🦰', '이수민', ['다이어트', '체형교정'], '파워짐 역삼', 4.8, 168, '50,000'),
-  Trainer('👨', '정태우', ['파워리프팅', '3대 중량'], '아이언웍스 선릉', 5.0, 94, '60,000'),
-  Trainer('👩', '김하늘', ['재활', '코어'], '헬스킹 논현', 4.7, 131, '45,000'),
+  Trainer('박강현', ['웨이트', '근비대'], '스틸핏 강남점', 55000),
+  Trainer('이수민', ['다이어트', '체형교정'], '코어짐24 역삼', 50000),
+  Trainer('정태우', ['파워리프팅', '3대 중량'], '머슬팩토리 선릉', 60000),
+  Trainer('김하늘', ['재활', '코어'], '바디스퀘어 논현', 45000),
 ];
-const bkDays = [
-  (label: '오늘', date: '10'), (label: '목', date: '11'), (label: '금', date: '12'),
-  (label: '토', date: '13'), (label: '일', date: '14'), (label: '월', date: '15'),
-];
-const bkTimes = ['07:00', '09:00', '11:00', '14:00', '18:00', '20:00'];
