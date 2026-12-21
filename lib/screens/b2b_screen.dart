@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../data/b2b_form.dart';
+import '../data/catalog.dart';
 import '../data/equipment.dart';
 import '../data/mock_data.dart';
+import '../services/operator_service.dart' show OperatorStatus;
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -20,6 +22,20 @@ class B2BFilters {
   final Set<String> cart = {};
   // 보유 기구 등록: 저장 전 선택 (null이면 지금 등록된 목록에서 시작)
   Set<String>? gearDraft;
+  String? gearDraftGym;
+  // 운영자 신청 (N7-2): 고른 헬스장(관리 중인 헬스장이 여럿이면 opGym), 신청서
+  String? opGym, opApplyGym;
+  bool opApply = false, opShowErrors = false;
+  final opBiz = TextEditingController(), opContact = TextEditingController(), opNote = TextEditingController();
+
+  void resetOperatorForm() {
+    for (final c in [opBiz, opContact, opNote]) {
+      c.clear();
+    }
+    opApplyGym = null;
+    opShowErrors = false;
+    opApply = false;
+  }
 
   void reset() {
     for (final c in [name, bizNo, contact, addr, note]) {
@@ -31,7 +47,7 @@ class B2BFilters {
   }
 
   void dispose() {
-    for (final c in [name, bizNo, contact, addr, note]) {
+    for (final c in [name, bizNo, contact, addr, note, opBiz, opContact, opNote]) {
       c.dispose();
     }
   }
@@ -400,8 +416,24 @@ class _B2BViewState extends State<B2BView> {
 
   /// 대시보드: 기구 매칭 노출 상태와 회원 제보
   List<Widget> _gearExposure() {
-    const gym = AppState.myGym;
-    final registered = _s.operatorGear.containsKey(gym);
+    final server = _s.operators.ready;
+    final gym = server ? _s.operatedGyms.firstOrNull : AppState.myGym;
+    if (gym == null) {
+      return [
+        const SectHead('기구 매칭 노출', more: '운영자 신청', top: 20),
+        Box(
+          onTap: () => _s.goB2B(B2BPage.gear),
+          border: C.goldDim,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(children: [
+            Expanded(child: Text('운영자로 확인되면 우리 헬스장 보유 기구를 직접 등록할 수 있어요', style: F.inter(size: 11.5, h: 1.4))),
+            const SizedBox(width: 8),
+            Text('신청 ›', style: F.inter(size: 9.5, color: C.goldBright)),
+          ]),
+        ),
+      ];
+    }
+    final registered = _s.operatorGear.containsKey(gym) || (server && Catalog.current.operatorGyms.contains(gym));
     final r = _s.gearReportCount(gym);
     final reports = r.present + r.missing == 0 ? '회원 제보 없음' : '회원 확인 ${r.present}건 · 없음 제보 ${r.missing}건';
     return [
@@ -428,19 +460,175 @@ class _B2BViewState extends State<B2BView> {
   }
 
   /* ================= 보유 기구 등록 ================= */
+  // 서버에 연결되면 (N7-2) 카카오 회원 → 운영자 신청 → 운영팀 승인 → 승인된 헬스장의 기구를 서버에 등록 (모든 회원에게 바로).
+  // 서버 연결 전(웹 데모·테스트)은 예전처럼 데모 헬스장을 이 기기에만 등록한다.
+  bool _saving = false;
+
+  StepTitle _gearHeader(String desc) => StepTitle(eyebrow: '← 전용관', onBack: () => _s.goB2B(B2BPage.home), title: '보유 기구 등록', titleSize: 22, desc: desc);
+
   Widget _gymGear() {
-    const gym = AppState.myGym;
+    if (!_s.operators.ready) return _gearEditor(AppState.myGym, server: false);
+    const desc = '승인된 운영자가 등록한 기구는 모든 회원의 헬스장 찾기(기구 사진 검색)에 바로 반영돼요.';
+    if (!_s.member) {
+      return ScreenFrame(
+        header: _gearHeader(desc),
+        footer: [GoldButton(_s.kakao.available ? '카카오로 로그인' : '카카오 로그인 준비 중', upper: false, onTap: _s.kakao.available ? _s.loginKakao : null)],
+        children: const [
+          HintCard('카카오 회원만 운영자 신청을 할 수 있어요.', '로그인하고 운영자 신청을 보내면 짐비아 운영팀이 사업자등록증이나 전화로 헬스장 운영자인지 확인한 뒤 승인해 드려요.', top: 0),
+        ],
+      );
+    }
+    if (!_s.operatorLoaded) {
+      if (!_s.operatorLoading && _s.operatorError == null) WidgetsBinding.instance.addPostFrameCallback((_) => _s.loadOperator());
+      return ScreenFrame(header: _gearHeader(desc), children: [
+        if (_s.operatorError == null)
+          Padding(padding: const EdgeInsets.only(top: 30), child: Center(child: Text('운영자 정보를 불러오는 중…', style: F.inter(size: 12, color: C.textDim))))
+        else ...[
+          HintCard('불러오지 못했어요.', _s.operatorError!, top: 0),
+          const SizedBox(height: 14),
+          LineButton('다시 시도', onTap: _s.loadOperator),
+        ],
+      ]);
+    }
+    final operated = _s.operatedGyms;
+    if (operated.isEmpty || _f.opApply) return _operatorApply(desc, hasGym: operated.isNotEmpty);
+    final gym = operated.contains(_f.opGym) ? _f.opGym! : operated.first;
+    return _gearEditor(gym, server: true, operated: operated);
+  }
+
+  /// 운영자 신청서 + 내 신청 상태
+  Widget _operatorApply(String desc, {required bool hasGym}) {
+    final apps = [for (final a in _s.operatorApps) if (a.status != OperatorStatus.approved) a];
+    final errors = <String, String>{
+      if (_f.opShowErrors && _f.opApplyGym == null) 'gym': '헬스장을 골라 주세요',
+      if (_f.opShowErrors && !bizNoValid(_f.opBiz.text)) 'biz': '사업자등록번호 10자리를 확인해 주세요',
+      if (_f.opShowErrors && !hasPhone(_f.opContact.text)) 'contact': '연락 가능한 전화번호를 적어 주세요 (예: 김대표 010-1234-5678)',
+    };
+    Widget err(String k) => errors[k] == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(top: 6), child: Text(errors[k]!, style: F.inter(size: 10, color: C.cHigh)));
+    Widget input(String hint, TextEditingController c, {String? field, TextInputType? type, int lines = 1}) => TextField(
+          controller: c,
+          maxLines: lines,
+          keyboardType: type,
+          onChanged: _f.opShowErrors ? (_) => setState(() {}) : null,
+          style: F.inter(size: 12.5),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: F.inter(size: 12.5, color: C.textFaint),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: errors.containsKey(field) ? C.cHigh : C.hairlineSoft)),
+            focusedBorder: const OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: C.gold)),
+          ),
+        );
+    Widget label(String t, {bool req = true}) => Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 7),
+          child: Text.rich(TextSpan(children: [
+            TextSpan(text: t, style: F.inter(size: 10.5, color: C.textDim, ls: .02)),
+            if (req) TextSpan(text: ' *', style: F.inter(size: 10.5, color: C.cHigh)),
+          ])),
+        );
+
+    Future<void> submit() async {
+      setState(() => _f.opShowErrors = true);
+      final ok = _f.opApplyGym != null && bizNoValid(_f.opBiz.text) && hasPhone(_f.opContact.text);
+      if (!ok || _saving) return;
+      setState(() => _saving = true);
+      final error = await _s.applyOperator(gym: _f.opApplyGym!, businessNo: _f.opBiz.text, contact: _f.opContact.text.trim(), note: _f.opNote.text.trim());
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        if (error == null) _f.resetOperatorForm();
+      });
+      if (error != null) _s.toast(error);
+    }
+
+    return ScreenFrame(
+      header: _gearHeader(desc),
+      footer: [GoldButton(_saving ? '보내는 중…' : '운영자 신청 보내기', upper: false, onTap: _saving ? null : submit)],
+      children: [
+        if (hasGym)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TapArea(
+              onTap: () => setState(() => _f.opApply = false),
+              label: '내 헬스장 보유 기구로 돌아가기',
+              minSize: 36,
+              alignment: Alignment.centerLeft,
+              child: Text('← 내 헬스장 보유 기구', style: F.inter(size: 11.5, color: C.gold)),
+            ),
+          ),
+        for (final a in apps)
+          Box(
+            margin: const EdgeInsets.only(bottom: 8),
+            border: a.status == OperatorStatus.pending ? C.goldDim : C.hairlineSoft,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text(_s.gymById(a.gymId)?.name ?? a.gymId, style: F.inter(size: 12.5, w: FontWeight.w500))),
+                Text(a.status.label, style: F.inter(size: 10.5, color: a.status == OperatorStatus.pending ? C.goldBright : C.cHigh)),
+              ]),
+              const SizedBox(height: 4),
+              Text(
+                switch (a.status) {
+                  OperatorStatus.pending => '짐비아 운영팀이 사업자등록증·전화로 확인하고 있어요. 승인되면 이 화면에서 기구를 등록할 수 있어요.',
+                  _ => '사유: ${a.reason ?? '-'} · 내용을 고쳐 다시 신청할 수 있어요.',
+                },
+                style: F.inter(size: 10, color: C.textDim, h: 1.45),
+              ),
+            ]),
+          ),
+        HintCard(
+          '헬스장 운영자 신청.',
+          '운영자로 확인되면 우리 헬스장의 보유 기구를 직접 등록할 수 있고, 모든 회원에게 "운영자 등록" 표시로 보여요. 사업자등록증 사본을 gymvia.cs@gmail.com 으로 보내 주시면 더 빨리 확인돼요.',
+          top: apps.isEmpty ? 0 : 10,
+        ),
+        label('헬스장'),
+        Wrap(runSpacing: 8, children: [
+          for (final g in gyms)
+            SelChip(g.name, on: _f.opApplyGym == g.name, onTap: () => setState(() => _f.opApplyGym = g.name)),
+        ]),
+        err('gym'),
+        label('사업자등록번호'),
+        input('숫자 10자리 (예: 123-45-67890)', _f.opBiz, field: 'biz', type: TextInputType.number),
+        err('biz'),
+        label('담당자 · 연락처'),
+        input('이름과 전화번호 (확인 전화용)', _f.opContact, field: 'contact', type: TextInputType.text),
+        err('contact'),
+        label('메모', req: false),
+        input('직책, 연락 가능한 시간 등 (선택)', _f.opNote, lines: 2),
+        const SizedBox(height: 10),
+        Text('사업자등록번호와 연락처는 운영자 확인에만 쓰고 다른 회원에게 보이지 않아요.', style: F.inter(size: 9.5, color: C.textFaint, h: 1.45)),
+      ],
+    );
+  }
+
+  Widget _gearEditor(String gym, {required bool server, List<String> operated = const []}) {
+    if (_f.gearDraftGym != gym) {
+      _f.gearDraft = null;
+      _f.gearDraftGym = gym;
+    }
     final current = _s.listedGear(gym).toSet();
     final draft = _f.gearDraft ??= {...current};
-    final registered = _s.operatorGear.containsKey(gym);
+    final onDevice = _s.operatorGear.containsKey(gym);
+    final registered = server ? Catalog.current.operatorGyms.contains(gym) && !onDevice : onDevice;
     final changed = draft.length != current.length || !draft.containsAll(current);
-    final canSave = draft.isNotEmpty && (changed || !registered);
+    final canSave = draft.isNotEmpty && (changed || !registered) && !_saving;
     final missing = _s.gearReportCount(gym).missing;
 
     void toggle(String id) => setState(() => draft.contains(id) ? draft.remove(id) : draft.add(id));
-    void save() {
-      _s.registerGymGear(gym, draft);
-      setState(() => _f.gearDraft = null);
+    Future<void> save() async {
+      if (!server) {
+        _s.registerGymGear(gym, draft);
+        setState(() => _f.gearDraft = null);
+        return;
+      }
+      setState(() => _saving = true);
+      final ok = await _s.saveOperatorGear(gym, draft);
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        if (ok) _f.gearDraft = null;
+      });
     }
 
     Widget tile(GearModel m) {
@@ -472,23 +660,30 @@ class _B2BViewState extends State<B2BView> {
       );
     }
 
+    final (hintBold, hintRest) = switch ((server, registered)) {
+      (true, true) => ('운영자 등록 완료.', '모든 회원에게 "운영자 등록" 표시로 보여요. 기구가 바뀌면 언제든 고쳐 주세요 — 저장하면 바로 반영돼요.'),
+      (true, false) => ('승인된 운영자예요.', '저장하면 모든 회원의 헬스장 찾기에 바로 반영되고 "운영자 등록" 표시가 붙어요.'),
+      (false, true) => ('운영자 등록 완료.', '회원에게 "운영자 등록" 표시로 보여요. 기구가 바뀌면 언제든 고쳐 주세요.'),
+      (false, false) => ('아직 운영자 확인 전이에요.', '지금은 제휴 데이터 기준으로 노출돼요. 확인하고 저장하면 "운영자 등록" 표시가 붙어요.'),
+    };
     return ScreenFrame(
-      header: StepTitle(eyebrow: '← 전용관', onBack: () => _s.goB2B(B2BPage.home), title: '보유 기구 등록', titleSize: 22, desc: '$gym · 등록한 기구는 회원의 헬스장 찾기(기구 사진 검색)에 바로 반영돼요.'),
+      header: _gearHeader('$gym · 등록한 기구는 회원의 헬스장 찾기(기구 사진 검색)에 바로 반영돼요.'),
       footer: [
         GoldButton(
-          canSave ? '저장하고 매칭에 반영 (${draft.length}대)' : (draft.isEmpty ? '기구를 1대 이상 골라 주세요' : '등록된 내용과 같아요'),
+          _saving ? '저장하는 중…' : canSave ? '저장하고 매칭에 반영 (${draft.length}대)' : (draft.isEmpty ? '기구를 1대 이상 골라 주세요' : '등록된 내용과 같아요'),
           upper: false,
           onTap: canSave ? save : null,
         ),
       ],
       children: [
-        HintCard(
-          registered ? '운영자 등록 완료.' : '아직 운영자 확인 전이에요.',
-          registered
-              ? '회원에게 "운영자 등록" 표시로 보여요. 기구가 바뀌면 언제든 고쳐 주세요.'
-              : '지금은 제휴 데이터 기준으로 노출돼요. 확인하고 저장하면 "운영자 등록" 표시가 붙어요.',
-          top: 0,
-        ),
+        if (operated.length > 1) ...[
+          Wrap(runSpacing: 8, children: [
+            for (final g in operated) SelChip(g, on: g == gym, onTap: () => setState(() => _f.opGym = g)),
+          ]),
+          const SizedBox(height: 12),
+        ],
+        HintCard(hintBold, hintRest, top: 0),
+        if (server && onDevice) const HintCard('이 휴대폰에만 저장해 둔 목록을 불러왔어요.', '저장하면 서버에 등록돼 모든 회원에게 반영돼요.', top: 10),
         if (missing > 0) HintCard('회원 제보 $missing건.', '"없어요" 제보가 있는 기구는 확인 후 다시 저장해 주세요. 저장하면 제보는 처리 완료돼요.', top: 10),
         for (final c in GearCategory.values) ...[
           SectHead(c.label, more: '${gearCatalog.where((m) => m.category == c && draft.contains(m.id)).length}대 선택', top: 18),
@@ -505,6 +700,17 @@ class _B2BViewState extends State<B2BView> {
             child: Text('목록에 없는 기구 추가 요청 ›', style: F.inter(size: 11.5, color: C.gold)),
           ),
         ),
+        if (server)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TapArea(
+              onTap: () => setState(() => _f.opApply = true),
+              label: '다른 헬스장 운영자 신청',
+              minSize: 36,
+              alignment: Alignment.centerLeft,
+              child: Text('다른 헬스장 운영자 신청 ›', style: F.inter(size: 11.5, color: C.gold)),
+            ),
+          ),
       ],
     );
   }

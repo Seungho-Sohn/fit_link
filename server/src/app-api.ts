@@ -1,4 +1,4 @@
-// 앱용 API (구축 계획서 4-14 라) — 익명 토큰 · 기구 제보 · 기준 데이터 · 앱 설정 (+ 회원: member-api.ts, AI: ai-api.ts, 커뮤니티: community-api.ts)
+// 앱용 API (구축 계획서 4-14 라) — 익명 토큰 · 기구 제보 · 기준 데이터 · 앱 설정 (+ 회원: member-api.ts, AI: ai-api.ts, 커뮤니티: community-api.ts, 운영자: operator-api.ts)
 export { tokenDays, type Deps } from './app-auth.ts';
 import { catalogVersion, idPattern, loadCatalog } from './catalog.ts';
 import { errorCode } from './db.ts';
@@ -8,6 +8,7 @@ import { deviceHash } from './jwt.ts';
 import { memberRoutes } from './member-api.ts';
 import { aiRoutes } from './ai-api.ts';
 import { communityRoutes } from './community-api.ts';
+import { operatorRoutes } from './operator-api.ts';
 
 const devicePattern = /^[A-Za-z0-9_-]{16,128}$/;
 
@@ -99,6 +100,7 @@ const appConfig: Handler = async (_req, _vars, deps) => {
 
 // 긴 경로를 먼저 (끝부분으로 맞추므로 '/gear-reports/mine'이 '/gear-reports'보다 먼저)
 export const routes: Route<Deps>[] = [
+  ...operatorRoutes, // '/operator/me'가 회원 '/me'보다 먼저
   ...memberRoutes,
   ...aiRoutes,
   ...communityRoutes,

@@ -14,6 +14,10 @@ import {
   verifyPassword,
 } from './auth-crypto.ts';
 import { bumpCatalog, checkId, exerciseIn, gearIn, gearList, gymIn, loadCatalog, setGymGear, upsertExercise, upsertGear, upsertGym } from './catalog.ts';
+import { setOperatorGear } from './operator-api.ts';
+
+/** 운영자 목록에 있는 기구에 회원 "없어요"가 이만큼이면 관리자 웹 "확인 필요" (D-035) */
+export const operatorCheckAt = 2;
 import { errorCode } from './db.ts';
 import { findIn, HttpError, json, run, type Found, type Http, type Req, type Route } from './http.ts';
 import { signJwt, verifyJwt } from './jwt.ts';
@@ -253,7 +257,8 @@ const dashboard: Handler = async (req, _v, deps) => {
             (SELECT count(*) FROM users WHERE records_consent_at IS NOT NULL)::int AS "recordsConsent",
             (SELECT coalesce(sum(calls), 0) FROM ai_daily WHERE day = $3::date)::int AS "aiToday",
             (SELECT count(*) FROM posts WHERE created_at > $1)::int AS "posts1d",
-            ((SELECT count(DISTINCT post_id) FROM post_reports WHERE NOT resolved) + (SELECT count(DISTINCT comment_id) FROM comment_reports WHERE NOT resolved))::int AS "communityReported"`,
+            ((SELECT count(DISTINCT post_id) FROM post_reports WHERE NOT resolved) + (SELECT count(DISTINCT comment_id) FROM comment_reports WHERE NOT resolved))::int AS "communityReported",
+            (SELECT count(*) FROM operators WHERE status = 'pending')::int AS "operatorsPending"`,
     [day, week, kstDay(deps.now())],
   );
   const { rows: miss } = await deps.sql.query<{ value: unknown }>("SELECT value FROM login_settings WHERE key = 'kakaoKeyMiss'");
@@ -299,7 +304,7 @@ const aiUsage: Handler = async (req, _v, deps) => {
 
 const getCatalog: Handler = async (req, _v, deps) => {
   await session(req, deps, 'view');
-  return json(200, await loadCatalog(deps.sql));
+  return json(200, await loadCatalog(deps.sql, { operators: false })); // 관리자 웹은 기본 목록을 고침 (운영자 목록은 "운영자" 화면)
 };
 
 const putGym: Handler = async (req, v, deps) => {
@@ -681,6 +686,106 @@ const banAuthor: Handler = async (req, v, deps) => {
   return json(200, { bannedUntil: until });
 };
 
+/* ---------- 헬스장 운영자 (N7-2, D-035) — 신청 확인·승인, 보유 기구 바뀐 기록·되돌리기, 확인 필요 ---------- */
+
+const operatorStatus = ['pending', 'approved', 'rejected', 'revoked'] as const;
+
+/** 신청 목록 — 사업자번호·연락처는 확인 전화용이라 ops 이상만 */
+const listOperators: Handler = async (req, _v, deps) => {
+  await session(req, deps, 'ops');
+  const filter = req.query.filter ?? 'pending';
+  if (!['pending', 'approved', 'all'].includes(filter)) throw bad('filter는 pending(확인 대기) · approved(승인됨) · all(전체) 중 하나예요.');
+  const { rows } = await deps.sql.query<Record<string, unknown>>(
+    `SELECT o.id, o.gym_id, g.name AS gym_name, o.status, o.business_no, o.contact, o.note, o.reason, o.created_at, o.decided_at, u.nickname,
+            cardinality(og.gear) AS gear
+     FROM operators o JOIN gyms g ON g.id = o.gym_id JOIN users u ON u.id = o.user_id
+     LEFT JOIN operator_gyms og ON og.gym_id = o.gym_id
+     WHERE ($1 = 'all' OR o.status = $1) ORDER BY o.created_at DESC LIMIT 200`,
+    [filter],
+  );
+  return json(200, {
+    items: rows.map((r) => {
+      const no = r.business_no as string;
+      return {
+        id: r.id,
+        gym: r.gym_id,
+        gymName: r.gym_name,
+        status: r.status,
+        businessNo: `${no.slice(0, 3)}-${no.slice(3, 5)}-${no.slice(5)}`,
+        contact: r.contact,
+        note: r.note,
+        reason: r.reason,
+        nickname: r.nickname ?? null,
+        createdAt: iso(r.created_at as string),
+        decidedAt: iso(r.decided_at as string | null),
+        gear: r.gear === null ? null : Number(r.gear),
+      };
+    }),
+  });
+};
+
+/** 승인(approved) · 거절(rejected, 확인 대기만) · 해제(revoked, 승인된 것만) — 거절·해제는 사유 필수(신청자에게 보임) */
+const decideOperator: Handler = async (req, v, deps) => {
+  const a = await session(req, deps, 'ops');
+  if (!uuidPattern.test(v.id)) throw new HttpError(404, 'not-found', '신청을 찾을 수 없어요.');
+  const to = req.body.status;
+  if (to !== 'approved' && to !== 'rejected' && to !== 'revoked') throw bad('status는 approved(승인) · rejected(거절) · revoked(해제) 중 하나예요.');
+  const why = reason(req, to !== 'approved');
+  const from = to === 'revoked' ? ['approved'] : ['pending'];
+  const row = await tx(deps.sql, async () => {
+    const { rows } = await deps.sql.query<{ gym_id: string; status: string }>('SELECT gym_id, status FROM operators WHERE id = $1 FOR UPDATE', [v.id]);
+    if (rows.length === 0) throw new HttpError(404, 'not-found', '신청을 찾을 수 없어요.');
+    if (!from.includes(rows[0].status)) throw new HttpError(409, 'wrong-status', `지금 상태(${rows[0].status})에서는 할 수 없어요.`);
+    await deps.sql.query('UPDATE operators SET status = $2, reason = $3, decided_at = $4, decided_by = $5 WHERE id = $1', [v.id, to, why, deps.now().toISOString(), a.id]);
+    await audit(deps.sql, a.id, `operator.${to === 'approved' ? 'approve' : to === 'rejected' ? 'reject' : 'revoke'}`, rows[0].gym_id, why, { application: v.id });
+    return rows[0];
+  });
+  return json(200, { id: v.id, gym: row.gym_id, status: to });
+};
+
+/** 운영자가 등록한 헬스장 · 최근 바뀐 기록 · 확인 필요(운영자 목록에 있는데 회원 "없어요" ≥ 2) */
+const operatorGear: Handler = async (req, _v, deps) => {
+  await session(req, deps, 'view');
+  const [gyms, log, check] = await Promise.all([
+    deps.sql.query<Record<string, unknown>>(
+      `SELECT og.gym_id, g.name, og.gear, og.updated_at, u.nickname FROM operator_gyms og JOIN gyms g ON g.id = og.gym_id
+       LEFT JOIN users u ON u.id = og.updated_by ORDER BY og.updated_at DESC`,
+    ),
+    deps.sql.query<Record<string, unknown>>(
+      `SELECT l.id, l.gym_id, g.name, l.prev, l.gear, l.at, u.nickname, a.email FROM operator_gear_log l JOIN gyms g ON g.id = l.gym_id
+       LEFT JOIN users u ON u.id = l.user_id LEFT JOIN admins a ON a.id = l.admin_id ORDER BY l.id DESC LIMIT 100`,
+    ),
+    deps.sql.query<Record<string, unknown>>(
+      `SELECT og.gym_id, g.name, r.gear_id, count(*) FILTER (WHERE NOT r.present)::int AS missing, count(*) FILTER (WHERE r.present)::int AS present
+       FROM operator_gyms og JOIN gyms g ON g.id = og.gym_id JOIN gear_reports r ON r.gym_id = og.gym_id AND r.gear_id = ANY(og.gear)
+       GROUP BY og.gym_id, g.name, r.gear_id HAVING count(*) FILTER (WHERE NOT r.present) >= $1 ORDER BY missing DESC, og.gym_id`,
+      [operatorCheckAt],
+    ),
+  ]);
+  return json(200, {
+    gyms: gyms.rows.map((r) => ({ gym: r.gym_id, name: r.name, gear: r.gear, updatedAt: iso(r.updated_at as string), by: r.nickname ?? null })),
+    log: log.rows.map((r) => ({ id: Number(r.id), gym: r.gym_id, name: r.name, prev: r.prev, gear: r.gear, at: iso(r.at as string), by: r.email ? `관리자 ${r.email}` : (r.nickname ?? '운영자') })),
+    check: check.rows.map((r) => ({ gym: r.gym_id, name: r.name, gear: r.gear_id, missing: r.missing, present: r.present })),
+  });
+};
+
+/** 기록 한 줄을 되돌림 — 그 변경 직전 목록으로 (직전이 기본 목록이면 운영자 목록을 지움) */
+const revertOperatorGear: Handler = async (req, v, deps) => {
+  const a = await session(req, deps, 'ops');
+  const n = Number(v.id);
+  if (!Number.isInteger(n) || n < 1) throw new HttpError(404, 'not-found', '기록을 찾을 수 없어요.');
+  const why = reason(req);
+  const out = await tx(deps.sql, async () => {
+    const { rows } = await deps.sql.query<{ gym_id: string; prev: string[] | null; gear: string[] | null }>('SELECT gym_id, prev, gear FROM operator_gear_log WHERE id = $1', [n]);
+    if (rows.length === 0) throw new HttpError(404, 'not-found', '기록을 찾을 수 없어요.');
+    const { gym_id: gym, prev } = rows[0];
+    await setOperatorGear(deps.sql, gym, prev, { admin: a.id }, deps.now());
+    await audit(deps.sql, a.id, 'operator.gear.revert', gym, why, { log: n, to: prev });
+    return { gym, gear: prev };
+  });
+  return json(200, out);
+};
+
 /* ---------- 로그인 설정 (full만) ---------- */
 
 const getLoginSettings: Handler = async (req, _v, deps) => {
@@ -826,6 +931,8 @@ export const adminRoutes: Route<AdminDeps>[] = [
   { method: 'put', path: '/admin/config/:key', handler: putConfig },
   { method: 'delete', path: '/admin/config/:key', handler: deleteConfig },
   { method: 'put', path: '/admin/admins/:id', handler: updateAdmin },
+  { method: 'post', path: '/admin/operator-gear/:id/revert', handler: revertOperatorGear },
+  { method: 'put', path: '/admin/operators/:id', handler: decideOperator },
   { method: 'put', path: '/admin/community/:kind/:id/ban', handler: banAuthor },
   { method: 'put', path: '/admin/community/:kind/:id', handler: setCommunityHidden },
   { method: 'delete', path: '/admin/community/:kind/:id', handler: deleteCommunity },
@@ -834,6 +941,8 @@ export const adminRoutes: Route<AdminDeps>[] = [
   { method: 'get', path: '/admin/login-settings', handler: getLoginSettings },
   { method: 'get', path: '/admin/members', handler: listMembers },
   { method: 'get', path: '/admin/community', handler: listCommunity },
+  { method: 'get', path: '/admin/operator-gear', handler: operatorGear },
+  { method: 'get', path: '/admin/operators', handler: listOperators },
   { method: 'post', path: '/admin/bootstrap', handler: bootstrap },
   { method: 'post', path: '/admin/login', handler: login },
   { method: 'post', path: '/admin/password', handler: changePassword },

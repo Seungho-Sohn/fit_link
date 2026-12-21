@@ -37,6 +37,8 @@ export interface Catalog {
   gear: GearIn[];
   exercises: ExerciseIn[];
   gymGear: Record<string, string[]>;
+  /** 승인된 운영자가 보유 기구를 등록한 헬스장 (N7-2) — gymGear가 운영자 목록, 회원 제보로 빼지 않음 */
+  operatorGyms: string[];
 }
 
 export async function catalogVersion(sql: Sql): Promise<number> {
@@ -46,7 +48,7 @@ export async function catalogVersion(sql: Sql): Promise<number> {
 
 export const bumpCatalog = (sql: Sql) => sql.query('UPDATE catalog_meta SET version = version + 1, updated_at = now()');
 
-export async function loadCatalog(sql: Sql): Promise<Catalog> {
+export async function loadCatalog(sql: Sql, { operators = true } = {}): Promise<Catalog> {
   const version = await catalogVersion(sql);
   const gyms = await sql.query<Record<string, unknown>>('SELECT id, name, lat, lng, area, rating, hours, perk, chain FROM gyms ORDER BY id');
   const gear = await sql.query<Record<string, unknown>>('SELECT id, brand, line, name_ko, name_en, category, drive, target FROM gear_catalog ORDER BY id');
@@ -54,6 +56,10 @@ export async function loadCatalog(sql: Sql): Promise<Catalog> {
   const owned = await sql.query<{ gym_id: string; gear_id: string }>('SELECT gym_id, gear_id FROM gym_gear ORDER BY gym_id, gear_id');
   const gymGear: Record<string, string[]> = {};
   for (const r of owned.rows) (gymGear[r.gym_id] ??= []).push(r.gear_id);
+  // 운영자 등록이 있으면 기본 목록을 통째로 대신 (목록에서 빠진 기구는 거름)
+  const known = new Set(gear.rows.map((g) => g.id as string));
+  const operated = operators ? await sql.query<{ gym_id: string; gear: string[] }>('SELECT gym_id, gear FROM operator_gyms ORDER BY gym_id') : { rows: [] };
+  for (const r of operated.rows) gymGear[r.gym_id] = r.gear.filter((g) => known.has(g)).sort();
   return {
     version,
     gyms: gyms.rows.map((g) => ({
@@ -79,6 +85,7 @@ export async function loadCatalog(sql: Sql): Promise<Catalog> {
     })),
     exercises: exercises.rows.map((e) => ({ id: e.id, name: e.name, part: e.part, needs: e.needs })),
     gymGear,
+    operatorGyms: operated.rows.map((r) => r.gym_id),
   };
 }
 

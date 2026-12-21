@@ -22,7 +22,10 @@ class Catalog {
   final Map<String, List<String>> gymGear;
   final List<Exercise> exercises;
 
-  const Catalog({required this.version, required this.gear, required this.gyms, required this.gymGear, required this.exercises});
+  /// 승인된 운영자가 보유 기구를 등록한 헬스장 이름 (N7-2) — [gymGear]가 운영자 목록이고, 다른 회원 제보로 빼지 않는다
+  final Set<String> operatorGyms;
+
+  const Catalog({required this.version, required this.gear, required this.gyms, required this.gymGear, required this.exercises, this.operatorGyms = const {}});
 
   static const bundledCatalog = Catalog(version: 0, gear: bundled.gearCatalog, gyms: bundled.gyms, gymGear: bundled.gymGear, exercises: bundled.exercises);
 
@@ -70,7 +73,9 @@ class Catalog {
         if ([for (final n in e['needs'] as List) category(n)] case final needs when needs.isNotEmpty && !needs.contains(null))
           Exercise(str(e, 'id'), str(e, 'name'), str(e, 'part'), [for (final n in needs) n!]),
     ];
-    return Catalog(version: version, gear: gear, gyms: gyms, gymGear: gymGear, exercises: exercises);
+    final operated = {for (final id in j['operatorGyms'] as List? ?? const []) id}; // 2.22.0 서버부터 (없으면 빈 목록)
+    final operatorGyms = {for (final g in gyms) if (operated.contains(g.id)) g.name};
+    return Catalog(version: version, gear: gear, gyms: gyms, gymGear: gymGear, exercises: exercises, operatorGyms: operatorGyms);
   }
 }
 
