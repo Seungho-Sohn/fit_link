@@ -67,8 +67,9 @@ async function operatorOf(s: Awaited<ReturnType<typeof setup>>, gym = 'gym1') {
 const slot = (h: number, d = 23) => `2026-12-${d}T${String(h).padStart(2, '0')}:00:00.000Z`;
 const TOKEN = (n: number) => `fcm-token-${String(n).padStart(20, '0')}`;
 
-test('알림: PT·운영자·댓글 이벤트가 알림함에 쌓이고 읽음 처리', async () => {
+test('알림: PT·운영자·댓글 이벤트가 알림함에 쌓이고 읽음 처리', async (t) => {
   const s = await setup();
+  t.after(() => s.db.close()); // CI의 PostgreSQL 연결을 닫아야 테스트가 끝남
   const op = await operatorOf(s); // 승인 → 신청자에게 알림
   const inboxOp = (await s.call('get', '/notifications', op.token)).body;
   assert.equal(inboxOp.unread, 1);
@@ -123,8 +124,9 @@ test('알림: PT·운영자·댓글 이벤트가 알림함에 쌓이고 읽음 �
   assert.equal((await s.call('get', '/notifications', anon.token)).body.code, 'member-only');
 });
 
-test('푸시 토큰: 등록·옮기기·지우기, 탈퇴하면 사라짐', async () => {
+test('푸시 토큰: 등록·옮기기·지우기, 탈퇴하면 사라짐', async (t) => {
   const s = await setup();
+  t.after(() => s.db.close()); // CI의 PostgreSQL 연결을 닫아야 테스트가 끝남
   const a = await s.user('member'), b = await s.user('member');
   assert.equal((await s.call('put', '/push/token', a.token, { token: 'short' })).status, 400);
   assert.equal((await s.call('put', '/push/token', a.token, { token: TOKEN(1), platform: 'pc' })).status, 400);
@@ -165,9 +167,10 @@ function fakeGoogle(answer: (token: string) => { status: number; body?: object }
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const account = JSON.stringify({ type: 'service_account', project_id: 'gymvia-test', client_email: 'push@gymvia-test.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
 
-test('push 액션: 대기 알림을 기기마다 보내고, 지워진 토큰 정리 · 재시도 · 만료', async () => {
+test('push 액션: 대기 알림을 기기마다 보내고, 지워진 토큰 정리 · 재시도 · 만료', async (t) => {
   resetFcmCache();
   const s = await setup();
+  t.after(() => s.db.close()); // CI의 PostgreSQL 연결을 닫아야 테스트가 끝남
   assert.equal(readFcmEnv({}), undefined);
   assert.equal(readFcmEnv({ FCM_SERVICE_ACCOUNT: '{"x":1}' }), undefined);
   assert.equal(readFcmEnv({ FCM_SERVICE_ACCOUNT: Buffer.from(account).toString('base64') })?.account.projectId, 'gymvia-test');
