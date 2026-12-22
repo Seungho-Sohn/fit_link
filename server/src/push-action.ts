@@ -12,6 +12,8 @@ export const batchSize = 200, maxAttempts = 3, expireHours = 24, budgetMs = 40_0
 export interface PushSummary {
   ok: boolean;
   error?: string;
+  missing?: string[]; // 설정이 빠졌을 때 — 키 이름만 (값은 절대 넣지 않음)
+  received?: string[]; // 함수가 받은 설정 키 이름만
   sent: number;
   none: number;
   retry: number;
@@ -106,10 +108,12 @@ export type Connect = <T>(config: DbConfig, work: (sql: Sql) => Promise<T>) => P
 
 export async function runPush(params: Record<string, unknown>, connect: Connect = withPg, now = () => new Date(), fetcher: typeof fetch = fetch): Promise<PushSummary> {
   const empty = { sent: 0, none: 0, retry: 0, failed: 0, expired: 0, removedTokens: 0 };
-  const { config } = readDbConfig(params);
+  const { config, missing } = readDbConfig(params);
   const env = readFcmEnv(params, fetcher);
-  if (!config) return { ok: false, error: 'not-configured', ...empty };
-  if (!env) return { ok: false, error: 'fcm-not-configured', ...empty };
+  // 콘솔에서 설정을 넣었는데 안 들어갈 때 원인을 볼 수 있게 키 이름만 (2026-12-22)
+  const received = Object.keys(params).filter((k) => !k.startsWith('__')).sort();
+  if (!config) return { ok: false, error: 'not-configured', missing, received, ...empty };
+  if (!env) return { ok: false, error: 'fcm-not-configured', missing: ['FCM_SERVICE_ACCOUNT'], received, ...empty };
   try {
     const r = await connect(config, (sql) => pushOnce(sql, env, now));
     if (!r.ok) console.error('push: stopped', r.error);

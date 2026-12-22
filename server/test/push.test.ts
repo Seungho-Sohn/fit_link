@@ -174,7 +174,13 @@ test('push 액션: 대기 알림을 기기마다 보내고, 지워진 토큰 정
   assert.equal(readFcmEnv({}), undefined);
   assert.equal(readFcmEnv({ FCM_SERVICE_ACCOUNT: '{"x":1}' }), undefined);
   assert.equal(readFcmEnv({ FCM_SERVICE_ACCOUNT: Buffer.from(account).toString('base64') })?.account.projectId, 'gymvia-test');
-  assert.equal((await runPush({})).error, 'not-configured');
+  const nc = await runPush({ DB_HOST: 'h', DB_PORT: 'ncpkms:abc', FCM_SEND_URL: 'u' });
+  assert.equal(nc.error, 'not-configured');
+  assert.deepEqual(nc.missing, ['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_PORT']);
+  assert.deepEqual(nc.received, ['DB_HOST', 'DB_PORT', 'FCM_SEND_URL']);
+  assert.doesNotMatch(JSON.stringify(nc), /ncpkms|"h"/); // 값은 넣지 않음
+  const nf = await runPush({ DB_HOST: 'h', DB_NAME: 'n', DB_USER: 'u', DB_PASSWORD: 'p', FCM_SERVICE_ACCOUNT: 'ncpkms:x' });
+  assert.equal(nf.error, 'fcm-not-configured');
 
   const a = await s.user('member'), b = await s.user('member'), c = await s.user('member');
   await s.call('put', '/push/token', a.token, { token: TOKEN(1) });
