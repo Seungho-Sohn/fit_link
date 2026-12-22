@@ -794,10 +794,13 @@ Future<T?> showGoldSheet<T>(
     barrierColor: const Color(0x9E000000),
     shape: const RoundedRectangleBorder(side: BorderSide(color: C.goldDim)),
     builder: (ctx) => _DisposeWith(disposables, child: StatefulBuilder(builder: (ctx, setS) {
+      // 아래쪽: 키보드(viewInsets) + 안드로이드 버튼 줄(padding) — 버튼 줄에 마지막 버튼이 가려지던 문제 (2.24.0)
+      // (키보드가 올라오면 padding.bottom은 0이 되므로 둘을 더해도 겹치지 않는다)
+      final mq = MediaQuery.of(ctx);
       return Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        padding: EdgeInsets.only(bottom: mq.viewInsets.bottom + mq.padding.bottom),
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * .86),
+          constraints: BoxConstraints(maxHeight: (mq.size.height - mq.padding.vertical) * .86),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
               padding: const EdgeInsets.fromLTRB(18, 16, 10, 14),
