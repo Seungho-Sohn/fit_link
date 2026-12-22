@@ -112,8 +112,10 @@ export async function runPush(params: Record<string, unknown>, connect: Connect 
   const env = readFcmEnv(params, fetcher);
   // 콘솔에서 설정을 넣었는데 안 들어갈 때 원인을 볼 수 있게 키 이름만 (2026-12-22)
   const received = Object.keys(params).filter((k) => !k.startsWith('__')).sort();
-  if (!config) return { ok: false, error: 'not-configured', missing, received, ...empty };
-  if (!env) return { ok: false, error: 'fcm-not-configured', missing: ['FCM_SERVICE_ACCOUNT'], received, ...empty };
+  // Cloud Functions는 결과에 error가 있으면 error 값만 남기므로 키 이름을 error 글자에도 넣는다
+  const detail = (m: string[]) => ` (빠짐: ${m.join(',') || '-'} / 받음: ${received.join(',') || '-'})`;
+  if (!config) return { ok: false, error: 'not-configured' + detail(missing), missing, received, ...empty };
+  if (!env) return { ok: false, error: 'fcm-not-configured' + detail(['FCM_SERVICE_ACCOUNT']), missing: ['FCM_SERVICE_ACCOUNT'], received, ...empty };
   try {
     const r = await connect(config, (sql) => pushOnce(sql, env, now));
     if (!r.ok) console.error('push: stopped', r.error);
