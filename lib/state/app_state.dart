@@ -17,6 +17,8 @@ import '../services/ai_service.dart';
 import '../services/community_service.dart';
 import '../services/operator_service.dart';
 import '../services/pt_service.dart';
+import '../services/inbox_service.dart';
+import '../services/push.dart';
 import '../services/gear_cloud_ncp.dart' show GymviaApi, GymviaApiException;
 import '../services/kakao_auth.dart';
 import '../data/mock_data.dart';
@@ -644,6 +646,130 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /* ---------- 알림함 · 푸시 (D-037) ---------- */
+  // 서버가 쌓은 알림(PT 결과·운영자 신청 결과·내 글 댓글…)을 알림함에 보이고, 푸시는 FCM으로 받는다. 회원만.
+
+  InboxService inbox = const NoInbox();
+  PushChannel push = const NoPush();
+  List<InboxItem> notices = const [];
+  int unreadNotices = 0;
+  bool noticesLoading = false;
+  bool noticesLoaded = false;
+  String? noticesError;
+  /// 푸시 받기 (마이 → 알림 설정, 저장) — 꺼도 알림함에는 쌓인다
+  bool pushOn = true;
+  String? _pushToken; // 서버에 올린 이 기기의 토큰
+  final _openedIds = <int>{}; // 서버 연결 전에 눌러 연 푸시
+  final _pushSubs = <StreamSubscription<Object?>>[];
+
+  /// main에서 FcmPush.init 뒤 (서버 연결 전에 — 푸시를 눌러 앱을 연 것도 받으려고)
+  void attachPush(PushChannel p) {
+    for (final s in _pushSubs) {
+      unawaited(s.cancel());
+    }
+    _pushSubs.clear();
+    push = p;
+    _pushSubs
+      ..add(p.tokenRefresh.listen((t) {
+        if (member && pushOn && inbox.ready) unawaited(_putToken(t));
+      }))
+      ..add(p.received.listen((m) {
+        // 앱이 열려 있을 때는 시스템 알림이 안 뜨므로 토스트로
+        if (m.title.isNotEmpty) toast(m.title);
+        unawaited(loadNotices());
+        if (m.target.startsWith('pt')) unawaited(loadPt());
+        if (m.target == 'operator') unawaited(loadOperator());
+      }))
+      ..add(p.opened.listen(openPush));
+  }
+
+  /// 푸시를 눌러 앱을 열었을 때 → 알림함
+  void openPush(PushTap m) {
+    if (m.id != null) _openedIds.add(m.id!);
+    go(AppPage.inbox);
+    if (inbox.ready && member) unawaited(loadNotices());
+  }
+
+  Future<void> loadNotices() async {
+    if (!member || !inbox.ready || noticesLoading) return;
+    noticesLoading = true;
+    notifyListeners();
+    try {
+      if (_openedIds.isNotEmpty) {
+        final ids = _openedIds.toList();
+        _openedIds.clear();
+        await inbox.markRead(ids);
+      }
+      final r = await inbox.list();
+      notices = r.items;
+      unreadNotices = r.unread;
+      noticesError = null;
+      noticesLoaded = true;
+    } catch (e) {
+      noticesError = _errorText(e, '알림을 받지 못했어요. 인터넷 연결을 확인해 주세요');
+    } finally {
+      noticesLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// 읽음 — [ids]가 없으면 모두
+  Future<void> readNotices([List<int>? ids]) async {
+    final unread = {for (final n in notices) if (!n.read && (ids == null || ids.contains(n.id))) n.id};
+    if (unread.isEmpty && ids == null) return;
+    notices = [for (final n in notices) unread.contains(n.id) ? n.copyWith(read: true) : n];
+    unreadNotices = ids == null ? 0 : (unreadNotices - unread.length).clamp(0, 1 << 30);
+    notifyListeners();
+    try {
+      await inbox.markRead(ids);
+    } catch (e) {
+      debugPrint('알림 읽음 표시 실패: $e');
+    }
+  }
+
+  Future<void> _putToken(String t) async {
+    try {
+      await inbox.putToken(t);
+      _pushToken = t;
+    } catch (e) {
+      debugPrint('푸시 토큰을 올리지 못했어요: $e');
+    }
+  }
+
+  /// 로그인·앱 시작(회원)·푸시 켜기 때 이 기기 토큰 올리기 — [ask]면 알림 권한을 묻는다
+  Future<void> _syncPush({bool ask = false}) async {
+    if (!member || !pushOn || !push.supported || !inbox.ready) return;
+    try {
+      if (ask) await push.requestPermission();
+      final t = await push.token();
+      if (t != null) await _putToken(t);
+    } catch (e) {
+      debugPrint('푸시를 준비하지 못했어요: $e');
+    }
+  }
+
+  /// 로그아웃·푸시 끄기 — 서버에서 이 기기 토큰만 지움
+  Future<void> _dropPushToken() async {
+    if (!push.supported || !inbox.ready) return;
+    try {
+      final t = _pushToken ?? await push.token();
+      if (t != null) await inbox.removeToken(t);
+      _pushToken = null;
+    } catch (e) {
+      debugPrint('푸시 토큰을 지우지 못했어요: $e');
+    }
+  }
+
+  Future<void> setPushOn(bool on) async {
+    pushOn = on;
+    notifyListeners();
+    if (on) {
+      await _syncPush(ask: true);
+    } else {
+      await _dropPushToken();
+    }
+  }
+
   /* ---------- PT 예약 요청 (N7-3, D-036) ---------- */
   // 트레이너는 승인된 운영자가 서버에 올린 것만 (평점·리뷰 없음). 회원은 희망 시간 1~3개 + 전화번호로 요청, 결제는 현장.
   // 서버 연결 전(웹 데모·테스트)은 예시 트레이너만 보이고 요청은 보내지 않는다. 기기에 저장하지 않음.
@@ -1165,6 +1291,7 @@ class AppState extends ChangeNotifier {
     community = ServerCommunity(api);
     operators = ServerOperator(api);
     pt = ServerPt(api);
+    inbox = ServerInbox(api);
     api.onMemberLost = () {
       _clearMember();
       toast('로그인이 끝났어요. 기록을 서버에 보관하려면 다시 로그인해 주세요');
@@ -1177,6 +1304,8 @@ class AppState extends ChangeNotifier {
     unawaited(loadPt());
     if (!member) return;
     unawaited(loadOperator());
+    unawaited(loadNotices());
+    unawaited(_syncPush());
     try {
       _applyAccount(await api.call('GET', '/me'));
       if (recordsConsent) await syncRecords();
@@ -1207,6 +1336,11 @@ class AppState extends ChangeNotifier {
     operatorLoaded = false;
     ptRequests = const [];
     gymPt.clear();
+    notices = const [];
+    unreadNotices = 0;
+    noticesLoaded = false;
+    noticesError = null;
+    _pushToken = null;
     recordsConsent = false;
     syncSince = null;
     syncBase = {};
@@ -1230,6 +1364,8 @@ class AppState extends ChangeNotifier {
       if (page == AppPage.comm) unawaited(loadCommunity()); // 내 글·좋아요 표시를 다시
       unawaited(loadOperator());
       unawaited(loadPt()); // 내 예약 요청
+      unawaited(loadNotices());
+      unawaited(_syncPush(ask: true)); // 처음 로그인하면 알림 권한을 묻는다
       toast(recordsConsent ? '로그인했어요 · 서버의 기록을 받아 올게요' : '로그인했어요');
       if (recordsConsent) await syncRecords();
     } catch (e) {
@@ -1329,6 +1465,7 @@ class AppState extends ChangeNotifier {
     final api = _api;
     if (api == null) return;
     try {
+      await _dropPushToken(); // 로그아웃한 기기로는 보내지 않게
       await kakao.logout().catchError((_) {});
       await api.logout();
       _clearMember();
@@ -1414,6 +1551,7 @@ class AppState extends ChangeNotifier {
         'reminders': reminders.toJson(),
         'healthLinked': healthLinked,
         if (!aiRecords) 'aiRecords': false,
+        if (!pushOn) 'push': false,
         if (_catalogJson != null) 'catalog': _catalogJson,
         if (dismissedNotices.isNotEmpty) 'dismissedNotices': dismissedNotices.toList(),
         if (member)
@@ -1662,6 +1800,7 @@ class AppState extends ChangeNotifier {
     reminders = savedReminders;
     healthLinked = j['healthLinked'] == true; // 2.12.0 이하 저장본에는 없다
     aiRecords = j['aiRecords'] != false; // 2.15.0 이하 저장본에는 없다 (켜짐)
+    pushOn = j['push'] != false; // 2.23.0 이하 저장본에는 없다 (켜짐)
     member = accMember;
     recordsConsent = accMember && acc['recordsConsent'] == true;
     syncSince = accMember && acc['syncSince'] is String ? acc['syncSince'] as String : null;

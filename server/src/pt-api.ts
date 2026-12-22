@@ -7,6 +7,7 @@ import { auth } from './app-auth.ts';
 import { idPattern } from './catalog.ts';
 import { HttpError, json, type Handler as H, type Route } from './http.ts';
 import { member, tx } from './member-api.ts';
+import { gymOperators, kstWhen, notify } from './notify.ts';
 import type { Sql } from './sql.ts';
 
 type Handler = H<Deps>;
@@ -115,6 +116,10 @@ const createRequest: Handler = async (req, _v, deps) => {
       `INSERT INTO pt_requests (user_id, trainer_id, gym_id, slots, goal, note, phone, created_at) VALUES ($1, $2, $3, $4::timestamptz[], $5, $6, $7, $8) RETURNING id`,
       [me.sub, b.trainer, t.rows[0].gym_id, slots, goal, note, phone, now.toISOString()],
     );
+    const tn = await deps.sql.query<{ name: string }>('SELECT name FROM trainers WHERE id = $1', [b.trainer]);
+    await notify(deps.sql, await gymOperators(deps.sql, t.rows[0].gym_id), {
+      kind: 'pt.request', title: 'PT 예약 요청이 왔어요', body: `${tn.rows[0].name} 트레이너 · 희망 시간 ${slots.length}개 · 운영자 전용관에서 확인해 주세요`, target: `pt.gym:${t.rows[0].gym_id}`,
+    }, now);
     return rows[0].id;
   });
   const { rows } = await deps.sql.query<RequestRow>(`SELECT ${requestCols} WHERE r.id = $1`, [id]);
@@ -131,11 +136,16 @@ const myRequests: Handler = async (req, _v, deps) => {
 const cancelRequest: Handler = async (req, v, deps) => {
   const me = await member(req, deps);
   if (!uuid.test(v.id)) throw new HttpError(404, 'not-found', '요청을 찾을 수 없어요.');
-  const { rows } = await deps.sql.query<{ id: string }>(
-    `UPDATE pt_requests SET status = 'canceled', decided_at = $3 WHERE id = $1 AND user_id = $2 AND status IN ('pending', 'accepted') RETURNING id`,
+  const { rows } = await deps.sql.query<{ gym_id: string; name: string; confirmed_at: Date | string | null }>(
+    `UPDATE pt_requests r SET status = 'canceled', decided_at = $3 FROM trainers t
+     WHERE r.id = $1 AND r.user_id = $2 AND r.status IN ('pending', 'accepted') AND t.id = r.trainer_id RETURNING r.gym_id, t.name, r.confirmed_at`,
     [v.id, me.sub, deps.now().toISOString()],
   );
   if (rows.length === 0) throw new HttpError(404, 'not-found', '취소할 수 있는 요청이 없어요.');
+  const c = rows[0];
+  await notify(deps.sql, await gymOperators(deps.sql, c.gym_id), {
+    kind: 'pt.canceled', title: '회원이 PT 요청을 취소했어요', body: `${c.name} 트레이너${c.confirmed_at ? ` · ${kstWhen(c.confirmed_at)} 확정분` : ''}`, target: `pt.gym:${c.gym_id}`,
+  }, deps.now());
   return json(200, { ok: true });
 };
 
@@ -210,11 +220,15 @@ const deleteTrainer: Handler = async (req, v, deps) => {
     await ownTrainer(deps.sql, me.sub, v.id);
     const at = deps.now().toISOString();
     await deps.sql.query('UPDATE trainers SET deleted_at = $2, updated_at = $2 WHERE id = $1', [v.id, at]);
-    await deps.sql.query(
+    const closed = await deps.sql.query<{ user_id: string }>(
       `UPDATE pt_requests SET status = 'rejected', reason = '트레이너 정보가 내려갔어요. 헬스장에 문의해 주세요.', decided_at = $2, decided_by = $3
-       WHERE trainer_id = $1 AND status = 'pending'`,
+       WHERE trainer_id = $1 AND status = 'pending' RETURNING user_id`,
       [v.id, at, me.sub],
     );
+    const tn = await deps.sql.query<{ name: string }>('SELECT name FROM trainers WHERE id = $1', [v.id]);
+    await notify(deps.sql, closed.rows.map((r) => r.user_id), {
+      kind: 'pt.rejected', title: 'PT 예약 요청이 거절됐어요', body: `${tn.rows[0].name} 트레이너 · 트레이너 정보가 내려갔어요. 헬스장에 문의해 주세요.`, target: 'pt.mine',
+    }, deps.now());
   });
   return json(200, { ok: true });
 };
@@ -242,8 +256,12 @@ const decideRequest: Handler = async (req, v, deps) => {
       'UPDATE pt_requests SET status = $2, confirmed_at = $3, reason = $4, decided_at = $5, decided_by = $6 WHERE id = $1',
       [v.id, b.status, confirmed, reason, deps.now().toISOString(), me.sub],
     );
-    const { rows } = await deps.sql.query<RequestRow>(`SELECT ${requestCols} WHERE r.id = $1`, [v.id]);
-    return rows[0];
+    const { rows } = await deps.sql.query<RequestRow & { user_id: string }>(`SELECT r.user_id, ${requestCols} WHERE r.id = $1`, [v.id]);
+    const r = rows[0];
+    await notify(deps.sql, [r.user_id], b.status === 'accepted'
+      ? { kind: 'pt.accepted', title: 'PT 예약이 확정됐어요', body: `${r.trainer_name} 트레이너 · ${kstWhen(confirmed!)} · 결제는 헬스장에서`, target: 'pt.mine' }
+      : { kind: 'pt.rejected', title: 'PT 예약 요청이 거절됐어요', body: `${r.trainer_name} 트레이너 · ${reason}`, target: 'pt.mine' }, deps.now());
+    return r;
   });
   return json(200, { request: { ...requestOut(row), phone: row.phone } });
 };

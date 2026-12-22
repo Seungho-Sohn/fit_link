@@ -6,6 +6,7 @@ import { auth, type Deps } from './app-auth.ts';
 import { errorCode } from './db.ts';
 import { HttpError, json, type Handler as H, type Route } from './http.ts';
 import { member, tx } from './member-api.ts';
+import { notify } from './notify.ts';
 import type { Req } from './http.ts';
 import type { TokenClaims } from './jwt.ts';
 
@@ -223,6 +224,12 @@ const createComment: Handler = async (req, v, deps) => {
     deps.now().toISOString(),
   ]);
   const { rows: made } = await deps.sql.query<CommentRow>(`${commentSelect} AND c.id = $2`, [me.sub, rows[0].id]);
+  // 내 글에 남이 댓글을 달면 글쓴이에게 알림 (D-037)
+  const author = await deps.sql.query<{ user_id: string }>('SELECT user_id FROM posts WHERE id = $1 AND user_id <> $2', [postId, me.sub]);
+  if (author.rows.length) {
+    // 댓글 내용은 넣지 않음 (푸시는 구글을 거침)
+    await notify(deps.sql, [author.rows[0].user_id], { kind: 'community.comment', title: '내 글에 댓글이 달렸어요', body: `${made[0].nickname ?? '회원'}님이 댓글을 남겼어요`, target: `comm:${postId}` }, deps.now());
+  }
   return json(200, { comment: commentOut(made[0]) });
 };
 

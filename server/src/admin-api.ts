@@ -15,6 +15,7 @@ import {
 } from './auth-crypto.ts';
 import { bumpCatalog, checkId, exerciseIn, gearIn, gearList, gymIn, loadCatalog, setGymGear, upsertExercise, upsertGear, upsertGym } from './catalog.ts';
 import { setOperatorGear } from './operator-api.ts';
+import { notify } from './notify.ts';
 
 /** 운영자 목록에 있는 기구에 회원 "없어요"가 이만큼이면 관리자 웹 "확인 필요" (D-035) */
 export const operatorCheckAt = 2;
@@ -259,7 +260,11 @@ const dashboard: Handler = async (req, _v, deps) => {
             (SELECT count(*) FROM posts WHERE created_at > $1)::int AS "posts1d",
             ((SELECT count(DISTINCT post_id) FROM post_reports WHERE NOT resolved) + (SELECT count(DISTINCT comment_id) FROM comment_reports WHERE NOT resolved))::int AS "communityReported",
             (SELECT count(*) FROM operators WHERE status = 'pending')::int AS "operatorsPending",
-            (SELECT count(*) FROM pt_requests WHERE status = 'pending')::int AS "ptPending"`,
+            (SELECT count(*) FROM pt_requests WHERE status = 'pending')::int AS "ptPending",
+            (SELECT count(DISTINCT user_id) FROM push_tokens)::int AS "pushMembers",
+            (SELECT count(*) FROM notifications WHERE push_state = 'sent' AND created_at > $1)::int AS "pushSent1d",
+            (SELECT count(*) FROM notifications WHERE push_state IN ('failed', 'expired') AND created_at > $1)::int AS "pushFailed1d",
+            (SELECT count(*) FROM notifications WHERE push_state = 'pending')::int AS "pushPending"`,
     [day, week, kstDay(deps.now())],
   );
   const { rows: miss } = await deps.sql.query<{ value: unknown }>("SELECT value FROM login_settings WHERE key = 'kakaoKeyMiss'");
@@ -646,8 +651,16 @@ const setCommunityHidden: Handler = async (req, v, deps) => {
   if (typeof req.body.hidden !== 'boolean') throw bad('hidden(숨기기 true / 되돌리기 false)를 보내 주세요.');
   const why = reason(req, false);
   await tx(deps.sql, async () => {
-    const { rows } = await deps.sql.query(`UPDATE ${k.t} SET hidden = $2 WHERE id = $1 RETURNING id`, [v.id, req.body.hidden ? 'admin' : null]);
+    const { rows } = await deps.sql.query<{ user_id: string; post: string }>(
+      `UPDATE ${k.t} SET hidden = $2 WHERE id = $1 RETURNING user_id, ${k.kind === 'post' ? 'id' : 'post_id'} AS post`,
+      [v.id, req.body.hidden ? 'admin' : null],
+    );
     if (rows.length === 0) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
+    if (req.body.hidden) {
+      await notify(deps.sql, [rows[0].user_id], {
+        kind: 'community.hidden', title: `운영 정책에 따라 내 ${k.what}이 숨겨졌어요`, body: why ? `사유: ${why}` : '커뮤니티 운영 정책을 확인해 주세요.', target: `comm:${rows[0].post}`,
+      }, deps.now());
+    }
     if (!req.body.hidden) await deps.sql.query(`UPDATE ${k.reports} SET resolved = true WHERE ${k.col} = $1`, [v.id]);
     await audit(deps.sql, a.id, `community.${k.kind}.${req.body.hidden ? 'hide' : 'restore'}`, v.id, why);
   });
@@ -660,8 +673,9 @@ const deleteCommunity: Handler = async (req, v, deps) => {
   if (!uuidPattern.test(v.id)) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
   const why = reason(req);
   await tx(deps.sql, async () => {
-    const { rows } = await deps.sql.query<{ body: string }>(`DELETE FROM ${k.t} WHERE id = $1 RETURNING body`, [v.id]);
+    const { rows } = await deps.sql.query<{ body: string; user_id: string }>(`DELETE FROM ${k.t} WHERE id = $1 RETURNING body, user_id`, [v.id]);
     if (rows.length === 0) throw new HttpError(404, 'not-found', `${k.what}을(를) 찾을 수 없어요.`);
+    await notify(deps.sql, [rows[0].user_id], { kind: 'community.deleted', title: `운영 정책에 따라 내 ${k.what}이 지워졌어요`, body: `사유: ${why}`, target: 'comm' }, deps.now());
     await audit(deps.sql, a.id, `community.${k.kind}.delete`, v.id, why, { text: rows[0].body.slice(0, 200) });
   });
   return json(200, { ok: true });
@@ -737,7 +751,14 @@ const decideOperator: Handler = async (req, v, deps) => {
     const { rows } = await deps.sql.query<{ gym_id: string; status: string }>('SELECT gym_id, status FROM operators WHERE id = $1 FOR UPDATE', [v.id]);
     if (rows.length === 0) throw new HttpError(404, 'not-found', '신청을 찾을 수 없어요.');
     if (!from.includes(rows[0].status)) throw new HttpError(409, 'wrong-status', `지금 상태(${rows[0].status})에서는 할 수 없어요.`);
-    await deps.sql.query('UPDATE operators SET status = $2, reason = $3, decided_at = $4, decided_by = $5 WHERE id = $1', [v.id, to, why, deps.now().toISOString(), a.id]);
+    const app = await deps.sql.query<{ user_id: string; name: string }>(
+      'UPDATE operators o SET status = $2, reason = $3, decided_at = $4, decided_by = $5 FROM gyms g WHERE o.id = $1 AND g.id = o.gym_id RETURNING o.user_id, g.name',
+      [v.id, to, why, deps.now().toISOString(), a.id],
+    );
+    const { user_id: who, name } = app.rows[0];
+    await notify(deps.sql, [who], to === 'approved'
+      ? { kind: 'operator.approved', title: '운영자 신청이 승인됐어요', body: `${name} · 운영자 전용관에서 보유 기구와 PT 예약을 관리할 수 있어요`, target: 'operator' }
+      : { kind: `operator.${to}`, title: to === 'rejected' ? '운영자 신청이 거절됐어요' : '운영자 권한이 해제됐어요', body: `${name} · 사유: ${why}`, target: 'operator' }, deps.now());
     await audit(deps.sql, a.id, `operator.${to === 'approved' ? 'approve' : to === 'rejected' ? 'reject' : 'revoke'}`, rows[0].gym_id, why, { application: v.id });
     return rows[0];
   });

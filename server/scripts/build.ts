@@ -11,6 +11,7 @@ export const actions: Record<string, string> = {
   migrate: 'src/migrate-action.ts',
   api: 'src/api-action.ts',
   admin: 'src/admin-action.ts',
+  push: 'src/push-action.ts',
 };
 
 for (const [name, entry] of Object.entries(actions)) {

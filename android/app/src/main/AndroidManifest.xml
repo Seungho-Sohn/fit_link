@@ -15,6 +15,9 @@
         android:label="짐비아"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- 푸시(FCM, D-037): 앱이 꺼져 있을 때 시스템이 띄우는 알림의 아이콘·채널 (lib/services/push.dart의 pushChannelId) -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_gymvia" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="gymvia_push" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

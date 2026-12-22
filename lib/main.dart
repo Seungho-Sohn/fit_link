@@ -15,6 +15,7 @@ import 'state/app_state.dart';
 import 'state/persistence.dart';
 import 'state/router.dart';
 import 'theme.dart';
+import 'widgets/common.dart' show TapArea;
 import 'screens/onboarding.dart';
 import 'screens/home_screen.dart';
 import 'screens/coach_screen.dart';
@@ -24,6 +25,8 @@ import 'screens/community_screen.dart';
 import 'screens/b2b_screen.dart';
 import 'screens/calorie_screen.dart';
 import 'screens/my_screen.dart';
+import 'screens/inbox_screen.dart';
+import 'services/push.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,6 +53,8 @@ Future<void> main() async {
 /// 우리 서버(네이버클라우드, N4) 연결: 익명 토큰 → 기준 데이터·공지 받기 → 기구 제보 공유
 Future<void> _connectCloud() async {
   try {
+    // 푸시(FCM, D-037) — 설정이 없거나 Android가 아니면 앱 안 알림함만
+    AppState.I.attachPush(await FcmPush.init());
     final cloud = await NcpGearCloud.connect(deviceId: await _deviceId(), tokens: PrefsTokenStore()).timeout(const Duration(seconds: 20));
     AppState.I.attachCloud(cloud);
     await syncFromServer(cloud.api, AppState.I);
@@ -164,7 +169,10 @@ class Shell extends StatelessWidget {
                   child: SafeArea(
                     child: Stack(children: [
                       Column(children: [
-                        const _Wordmark(),
+                        Stack(children: [
+                          const _Wordmark(),
+                          if (s.member && s.inbox.ready) Positioned(right: 12, top: 0, bottom: 0, child: Center(child: _Bell(unread: s.unreadNotices))),
+                        ]),
                         Expanded(child: _page(s)),
                         _TabBar(current: s.page.tab),
                       ]),
@@ -191,6 +199,7 @@ class Shell extends StatelessWidget {
       AppPage.coach => CoachScreen(key: k),
       AppPage.live => LiveCoachScreen(key: k),
       AppPage.inbody => InbodyScreen(key: k),
+      AppPage.inbox => InboxScreen(key: k),
       AppPage.b2b => B2BScreen(key: k),
     };
   }
@@ -207,6 +216,28 @@ class _Wordmark extends StatelessWidget {
         const SizedBox(height: 6),
         Container(width: 36, height: 1, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Colors.transparent, C.gold, Colors.transparent]))),
       ]),
+    );
+  }
+}
+
+/// 오른쪽 위 알림함 (회원) — 안 읽은 알림이 있으면 금색 점
+class _Bell extends StatelessWidget {
+  final int unread;
+  const _Bell({required this.unread});
+  @override
+  Widget build(BuildContext context) {
+    return TapArea(
+      label: unread > 0 ? '알림함, 안 읽은 알림 $unread개' : '알림함',
+      onTap: () => AppState.I.go(AppPage.inbox),
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Stack(alignment: Alignment.center, children: [
+          const Icon(Icons.notifications_none, size: 22, color: C.textDim),
+          if (unread > 0)
+            Positioned(top: 7, right: 8, child: Container(width: 7, height: 7, decoration: const BoxDecoration(color: C.goldBright, shape: BoxShape.circle))),
+        ]),
+      ),
     );
   }
 }

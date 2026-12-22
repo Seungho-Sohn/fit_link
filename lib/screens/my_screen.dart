@@ -111,6 +111,13 @@ class MyScreen extends StatelessWidget {
           menu('내 PT 예약 요청', switch (_s.ptRequests.where((r) => r.status.open).length) { 0 => _s.ptRequests.isEmpty ? '없음 · 홈에서 요청 ›' : '진행 중 없음 ›', final n => '$n건 진행 중 ›' }, onTap: () => openMyPtRequests(context)),
         menu('식단 기록', _s.mealsToday.isEmpty ? '오늘 기록 없음 ›' : '오늘 ${comma(_s.mealTotalsToday.kcal)}kcal ›', onTap: () => _s.go(AppPage.cal)),
         menu('웨어러블 연동', '워치 연결됨 ›'),
+        if (_s.member && _s.inbox.ready) menu('알림함', _s.unreadNotices > 0 ? '안 읽은 알림 ${_s.unreadNotices}개 ›' : '›', onTap: () => _s.go(AppPage.inbox)),
+        if (_s.member && _s.push.supported)
+          menu('푸시 알림', _s.pushOn ? 'PT·운영자·댓글 켜짐 ›' : '꺼짐 ›', onTap: () async {
+            final on = !_s.pushOn;
+            await _s.setPushOn(on);
+            _s.toast(on ? '푸시 알림을 켰어요' : '푸시 알림을 껐어요 · 알림함에는 계속 쌓여요');
+          }),
         menu('알림 설정', _s.reminders.any ? '${[if (_s.reminders.workout) '운동 ${daysLabel(_s.reminders.days)}', if (_s.reminders.water) '물'].join(' · ')} ›' : '꺼짐 ›', onTap: () => editReminders(context)),
         const SectHead('헬스장 운영자', top: 22),
         menu('헬스장 운영자 전용관', '보유 기구 · PT 예약 · 견적 ›', gold: true, onTap: () => _s.go(AppPage.b2b), kw: const Row(children: [Icon(Icons.storefront_outlined, size: 17, color: C.gold), SizedBox(width: 8), Flexible(child: Text('헬스장 운영자 전용관', style: TextStyle(fontFamily: 'Pretendard', fontSize: 15, color: C.ivory)))])),

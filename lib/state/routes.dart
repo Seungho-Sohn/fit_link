@@ -10,19 +10,20 @@ enum AppPage {
   coach,
   live,
   inbody,
+  inbox, // 알림함 (D-037, 마이 탭)
   b2b; // 헬스장 운영자 전용관 (마이 탭에서 진입)
 
   /// 하단 탭바에서 강조할 탭
   AppPage get tab => switch (this) {
         coach || live || inbody => home,
-        b2b => my,
+        b2b || inbox => my,
         _ => this,
       };
 
   /// 안드로이드 뒤로가기로 돌아갈 화면 (운영자 전용관 내부 화면은 Shell에서 따로 처리)
   AppPage get parent => switch (this) {
         live => coach,
-        b2b => my,
+        b2b || inbox => my,
         _ => home,
       };
 }
@@ -47,6 +48,7 @@ String locationOf({required AppPage page, required B2BPage b2b}) => switch (page
       AppPage.coach => '/coach',
       AppPage.live => '/coach/live',
       AppPage.inbody => '/inbody',
+      AppPage.inbox => '/my/inbox',
       AppPage.b2b => switch (b2b) {
           B2BPage.home => '/b2b',
           B2BPage.quote => '/b2b/quote',
@@ -70,6 +72,7 @@ NavTarget? parseLocation(Uri uri) {
     ['comm'] => to(AppPage.comm),
     ['cal'] => to(AppPage.cal),
     ['my'] => to(AppPage.my),
+    ['my', 'inbox'] => to(AppPage.inbox),
     ['coach'] => to(AppPage.coach),
     ['coach', 'live'] => to(AppPage.live),
     ['inbody'] => to(AppPage.inbody),
