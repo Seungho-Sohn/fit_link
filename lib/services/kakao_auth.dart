@@ -81,7 +81,15 @@ class SdkKakaoAuth implements KakaoAuth {
   }
 
   @override
-  Future<void> logout() => UserApi.instance.logout();
+  Future<void> logout() async {
+    // SDK의 logout()은 Future<UserIdResponse> — 그대로 넘기면 호출하는 쪽의 catchError((_) {})가 null을 돌려줄 수 없어
+    // 오류가 다시 터진다(카카오 토큰이 없거나 만료되면 항상 실패 → 우리 로그아웃까지 실패하던 문제, 2.24.0). 여기서 삼킨다.
+    try {
+      await UserApi.instance.logout();
+    } catch (e) {
+      debugPrint('카카오 로그아웃 실패(무시): $e');
+    }
+  }
 }
 
 /// 사용자가 로그인 창을 닫은 경우 (오류 안내 없이 조용히 끝냄)
