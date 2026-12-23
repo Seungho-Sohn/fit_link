@@ -22,6 +22,13 @@ class FakeKakao implements KakaoAuth {
   Future<void> logout() async {}
 }
 
+/// 휴대폰에서 실제로 난 경우: 카카오 SDK의 logout()은 Future<UserIdResponse>이고 카카오 토큰이 없으면 실패한다 (2.24.0)
+class FailingLogoutKakao extends FakeKakao {
+  FailingLogoutKakao(super.sub);
+  @override
+  Future<void> logout() => Future<Object>.error(StateError('kakao token not found'));
+}
+
 /// 서버 흉내 (server/src/member-api.ts와 같은 규칙만 간단히)
 class MemberServer {
   final users = <String, ({bool member, String? consent, Map<String, ({Object? data, int at})> records})>{};
@@ -269,6 +276,40 @@ void main() {
       expect(tokens.token, isNull);
       final anon = GymviaApi('https://api.test/dev', 'device-phone-a-00000', client: server.client, tokens: tokens);
       expect(await anon.signIn(), isNot(memberId));
+    });
+
+    test('카카오 로그아웃이 실패해도, 새 익명 토큰을 못 받아도 이 기기에서는 로그아웃된다', () async {
+      final server = MemberServer();
+      final tokens = MemoryTokenStore();
+      final s = await connect(server, 'device-phone-a-00000', tokens: tokens);
+      s.kakao = FailingLogoutKakao('12345');
+      await s.loginKakao();
+      expect(s.member, isTrue);
+      await s.logout();
+      expect(s.member, isFalse, reason: '카카오 쪽 실패는 무시');
+      expect(tokens.token, isNull);
+      expect(server.requests.last, 'POST /auth/anonymous');
+
+      // 인터넷이 끊긴 채 로그아웃 → 그래도 로그아웃, 회원 토큰은 버린다
+      var online = true;
+      final flaky = MockClient((req) async {
+        if (!online) throw http.ClientException('offline');
+        final copy = http.Request(req.method, req.url)
+          ..headers.addAll(req.headers)
+          ..bodyBytes = req.bodyBytes;
+        return http.Response.fromStream(await server.client.send(copy));
+      });
+      final t2 = MemoryTokenStore();
+      final s2 = AppState.fresh()..kakao = FailingLogoutKakao('777');
+      final api2 = GymviaApi('https://api.test/dev', 'device-phone-b-00000', client: flaky, tokens: t2);
+      await api2.signIn();
+      await s2.attachApi(api2);
+      await s2.loginKakao();
+      expect(s2.member, isTrue);
+      online = false;
+      await s2.logout();
+      expect(s2.member, isFalse);
+      expect(t2.token, isNull);
     });
 
     test('카카오 키가 없으면 "준비 중", 서버 연결 전이면 안내', () async {

@@ -1464,14 +1464,24 @@ class AppState extends ChangeNotifier {
   Future<void> logout() async {
     final api = _api;
     if (api == null) return;
+    await _dropPushToken(); // 로그아웃한 기기로는 보내지 않게
+    await _kakaoLogout();
     try {
-      await _dropPushToken(); // 로그아웃한 기기로는 보내지 않게
-      await kakao.logout().catchError((_) {});
       await api.logout();
-      _clearMember();
-      toast('로그아웃했어요');
     } catch (e) {
-      toast(_errorText(e, '로그아웃하지 못했어요. 인터넷 연결을 확인해 주세요'));
+      // 회원 토큰은 이미 버렸다 — 새 익명 토큰은 다음에 서버를 쓸 때 받는다 (로그아웃은 인터넷이 안 돼도 이 기기에서 끝남)
+      debugPrint('익명 토큰을 바로 받지 못했어요: $e');
+    }
+    _clearMember();
+    toast('로그아웃했어요');
+  }
+
+  /// 카카오 쪽 로그아웃 — 실패해도(토큰 없음·만료·인터넷) 우리 로그아웃·탈퇴는 계속
+  Future<void> _kakaoLogout() async {
+    try {
+      await kakao.logout();
+    } catch (e) {
+      debugPrint('카카오 로그아웃 실패(무시): $e');
     }
   }
 
@@ -1481,7 +1491,7 @@ class AppState extends ChangeNotifier {
     if (api == null) return;
     try {
       await api.withdraw();
-      await kakao.logout().catchError((_) {});
+      await _kakaoLogout();
       _clearMember();
       toast('탈퇴했어요. 서버의 내 정보와 기록을 지웠어요');
     } catch (e) {

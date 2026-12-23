@@ -169,8 +169,9 @@ class Shell extends StatelessWidget {
                   child: SafeArea(
                     child: Stack(children: [
                       Column(children: [
-                        Stack(children: [
-                          const _Wordmark(),
+                        // 폭을 화면 전체로 — 안 그러면 머리말이 GYMVIA 글자 폭만큼이라 종이 글자 위에 겹쳐 숨는다 (2.24.0)
+                        Stack(alignment: Alignment.topCenter, children: [
+                          const SizedBox(width: double.infinity, child: _Wordmark()),
                           if (s.member && s.inbox.ready) Positioned(right: 12, top: 0, bottom: 0, child: Center(child: _Bell(unread: s.unreadNotices))),
                         ]),
                         Expanded(child: _page(s)),
