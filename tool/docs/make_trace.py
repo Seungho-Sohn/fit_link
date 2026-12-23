@@ -1,4 +1,4 @@
-# GYMVIA-5 기능 추적표 r2 (Excel) — 짐비아 2.x 기준 (현재 2.23.0)
+# GYMVIA-5 기능 추적표 r2 (Excel) — 짐비아 2.x 기준 (현재 2.24.0)
 import os
 import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -310,15 +310,15 @@ NCP_ROW = {
                    left='정시만 고름 · 트레이너의 실제 빈 시간은 모름(운영자가 확인 후 수락)', code='lib/screens/home/trainer_section.dart (openPtRequest) · lib/data/pt.dart · server/src/pt-api.ts',
                    target='현재 유지 (일정 관리는 헬스장)', iface='[현재] API POST /pt/requests · Cloud DB pt_requests (2.23.0)', stage='완료', test='T-HOME-16', dec='D-017, D-036', note='2026-12-21 실기기 확인 (2.23.0-rc1)'),
     '2.16.2': dict(st='실동작', does='요청 → 그 헬스장의 승인된 운영자가 전용관에서 희망 시간·연락처·메모를 보고 시간 하나로 수락 또는 사유를 적어 거절 → 회원은 홈 "내 예약 요청" 카드·마이 "내 PT 예약 요청"에서 확정 시간·거절 사유 확인, 기다리는 중·확정 요청 취소 · 전화번호는 그 헬스장 운영자만 봄 · 결제는 현장 (2.23.0)',
-                   left='알림 없음(화면을 다시 열어 확인) · 결제·노쇼 관리 없음', code='lib/screens/home/trainer_section.dart (MyPtCard · openMyPtRequests) · lib/screens/b2b_pt.dart · lib/state/app_state.dart (requestPt · decidePt) · server/src/pt-api.ts · admin/lib/screens/pt.dart',
-                   target='수락·거절 알림(FCM·SENS) (N7 이후)', iface='[현재] API GET /pt/requests/mine · DELETE /pt/requests/{id} · GET /operator/gyms/{gym}/pt · PUT /operator/pt-requests/{id} (2.23.0)',
+                   left='결제·노쇼 관리 없음 · 문자 알림 없음(푸시·알림함은 2.24.0, F-SYS-9)', code='lib/screens/home/trainer_section.dart (MyPtCard · openMyPtRequests) · lib/screens/b2b_pt.dart · lib/state/app_state.dart (requestPt · decidePt) · server/src/pt-api.ts · admin/lib/screens/pt.dart',
+                   target='현재 유지 (수락·거절·취소 알림은 F-SYS-9, 2.24.0)', iface='[현재] API GET /pt/requests/mine · DELETE /pt/requests/{id} · GET /operator/gyms/{gym}/pt · PUT /operator/pt-requests/{id} (2.23.0)',
                    cost='C-2', stage='완료', test='T-HOME-16', dec='D-017, D-036', note='2026-12-21 실기기 확인 (2.23.0-rc1: 요청·수락·거절·취소)'),
     # 2.22.0 (2026-12-22) — N7-2 헬스장 운영자 (자동 테스트 server/test/operator.test.ts · test/operator_test.dart · admin 운영자, 2026-12-21 실기기 확인 2.22.0-rc1)
     '8.2': dict(does='승인된 운영자가 우리 헬스장 보유 기구를 체크 → 저장하면 서버 기준 데이터에 바로 반영(모든 회원의 기구 매칭), "운영자 등록" 표시, 관리 중인 헬스장이 여럿이면 골라서 · 이 기기에만 등록해 둔 목록은 처음 한 번 불러옴 · 웹 데모(서버 연결 없음)는 예전처럼 데모 헬스장을 기기에만 (2.22.0)',
                 code='lib/screens/b2b_screen.dart (_gymGear · _gearEditor) · lib/state/app_state.dart (saveOperatorGear) · server/src/operator-api.ts', iface='[현재] API PUT /operator/gyms/{gym}/gear · Cloud DB operator_gyms (2.22.0)', dec='D-005, D-035', note='2026-12-21 실기기 확인 (2.22.0-rc1)'),
     '8.2.1': dict(st='실동작', does='카카오 회원이 앱에서 운영자 신청(헬스장·사업자등록번호 검증 숫자·담당자 연락처·메모, 한 회원 최대 5곳) → 책임자가 서류(이메일)·전화로 확인해 관리자 웹 "운영자"에서 승인·거절(사유)·해제(사유) → 승인된 운영자의 등록이 모든 회원에게 공유, 검색에서는 운영자 목록이 다른 회원 "없어요"보다 우선, 바뀐 기록·관리자 되돌리기, 회원 2명 이상 "없어요"는 관리자 웹 "확인 필요" (2.22.0)',
-                  left='국세청 진위확인 없음(책임자 직접 확인, D-035) · 승인 알림 없음 · 헬스장 목록에 없는 곳은 신청 불가', code='server/src/operator-api.ts · server/db/migrations/006_operators.sql · admin/lib/screens/operators.dart · lib/services/operator_service.dart',
-                  target='승인 알림(FCM·SENS), 다지점 관리·헬스장 직접 추가 (N7 이후)', iface='[현재] API /operator/me · /operator/apply · /operator/gyms/{gym}/gear · /admin/operators · /admin/operator-gear · Cloud DB operators · operator_gyms · operator_gear_log (2.22.0)',
+                  left='국세청 진위확인 없음(책임자 직접 확인, D-035) · 헬스장 목록에 없는 곳은 신청 불가 · 승인·거절·해제 알림은 2.24.0(F-SYS-9)', code='server/src/operator-api.ts · server/db/migrations/006_operators.sql · admin/lib/screens/operators.dart · lib/services/operator_service.dart',
+                  target='다지점 관리·헬스장 직접 추가 (N7 이후)', iface='[현재] API /operator/me · /operator/apply · /operator/gyms/{gym}/gear · /admin/operators · /admin/operator-gear · Cloud DB operators · operator_gyms · operator_gear_log (2.22.0)',
                   stage='완료', test='T-B2B-2', dec='D-005, D-035', note='2026-12-21 실기기 확인 (2.22.0-rc1: 신청·승인·등록·반영·되돌리기) · 확인 필요 목록은 서버 자동 시험'),
     '8.6.1': dict(does='보유 기구 수, 운영자 등록 여부(서버 운영자 목록 포함), 회원 확인·없음 제보 수 → 보유 기구 등록으로 이동 · 운영자 승인 전이면 "운영자 신청" 카드 (2.22.0)', note='2.22.0 운영자 신청 연결'),
     '3.4.4': dict(does='등록 정보 / 운영자 등록 / 이용자 확인 — 승인된 운영자가 서버에 등록한 헬스장은 모든 회원에게 "운영자 등록" (2.22.0)'),
@@ -327,7 +327,7 @@ NCP_ROW = {
                   code='lib/screens/community_screen.dart · lib/services/community_service.dart · server/src/community-api.ts', iface='[현재] API /community/posts · /me/nickname (2.21.0)', note='2026-12-21 실기기 확인 (2.21.0-rc1)'),
     '6.1.3': dict(does='♡ 누르면 바로 수 증감(서버 실패 시 되돌림), 회원끼리 같은 수 (2.21.0)', code='lib/state/app_state.dart (likeCommunity) · server/src/community-api.ts',
                   iface='[현재] API PUT /community/posts/{id}/like (2.21.0)', note='2026-12-21 실기기 확인 (2.21.0-rc1)'),
-    '6.1.4': dict(does='댓글 창에서 300자까지 등록 → 서버 저장, 회원끼리 보임, 내 댓글 지우기·남의 댓글 신고, 하루 100개 (2.21.0)', code='lib/screens/community_screen.dart (_openComments) · server/src/community-api.ts',
+    '6.1.4': dict(does='댓글 창에서 300자까지 등록 → 서버 저장, 회원끼리 보임, 내 댓글 지우기·남의 댓글 신고, 하루 100개 (2.21.0) · 내 글에 남이 댓글을 달면 알림함·푸시 (댓글 내용은 보내지 않음, 2.24.0)', code='lib/screens/community_screen.dart (_openComments) · server/src/community-api.ts',
                   iface='[현재] API /community/posts/{id}/comments · /community/comments/{id} (2.21.0)', note='2026-12-21 실기기 확인 (2.21.0-rc1)'),
     '6.1.5': dict(st='미구현', does='가짜 "공유 링크 복사" 알림 버튼을 뺌 (2.21.0)', left='글 공유 링크는 웹에서 글을 볼 수 있게 된 뒤', note='2.21.0에서 버튼 제거'),
     '6.1.6': dict(st='실동작', does='글·댓글·좋아요를 우리 서버(네이버클라우드)로 회원끼리 공유 — 읽기는 누구나, 쓰기·좋아요·신고는 카카오 회원(닉네임 2~12자, 겹침·사칭 금지), 신고(사유 5가지, 신고한 사람 화면에서 바로 사라짐, 서로 다른 3명이면 자동 숨김 — 작성자에게는 "숨겨진 글"), 관리자 웹에서 숨김·되돌리기·삭제(사유)·작성자 이용 제한(0~365일), 운영 정책 페이지 (2.21.0)',
@@ -440,12 +440,12 @@ COLS = [  # (머리글, 키, 너비, 묶음)
 ]
 NC = len(COLS)
 KEYCOL = {k: get_column_letter(i + 1) for i, (_, k, _, _) in enumerate(COLS)}
-ws['A1'] = 'GYMVIA-5 기능 추적표 r2 — 짐비아 2.23.0 기준 · 기능 ID 하나로 원본 · 현재 · 목표 · 설계 · 비용 · 단계 · 결정 · 테스트 연결 (2026-12-17 · 목표는 네이버클라우드 기준, D-020~D-025)'
+ws['A1'] = 'GYMVIA-5 기능 추적표 r2 — 짐비아 2.24.0 기준 · 기능 ID 하나로 원본 · 현재 · 목표 · 설계 · 비용 · 단계 · 결정 · 테스트 연결 (2026-12-17 · 목표는 네이버클라우드 기준, D-020~D-025)'
 ws['A1'].font = f(13, True)
 ws['A2'] = '수준 1 = 영역, 2 = 화면·단계, 3 = 세부 동작 · 왼쪽 [1][2][3] 버튼으로 접고 펼치기 · 상태·단계는 목록에서 선택 → 요약·점검 시트 자동 재계산 · 각 열의 뜻은 "범례" 시트'
 ws['A2'].font = f(9, color='666666')
 # 묶음 머리글 (3행) + 열 머리글 (4행)
-GROUPS = {'연결': '식별', '기준선': '[기준선] 원본 설계', '현재': '[현재] 2.23.0', '목표': '[목표] 앞으로', '공통': '연결 · 관리'}
+GROUPS = {'연결': '식별', '기준선': '[기준선] 원본 설계', '현재': '[현재] 2.24.0', '목표': '[목표] 앞으로', '공통': '연결 · 관리'}
 start = 1
 for i in range(1, NC + 1):
     grp = COLS[i - 1][3]
@@ -696,10 +696,10 @@ head_row(dl, 3, ['번호', '문서', '시점', '파일명 (docs/)', '판', '상�
 DOCS = [
     ('1', '서비스·기능 정의서', '[기준선]', 'GYMVIA-1_서비스기능정의서_r2.docx', 'r2', '작성 완료', '2026-12-07', '책임자',
      'FIT_LINK_prototype.html, 범위 조정안(2026-11-21), 이 추적표, README 대응표'),
-    ('2', '버전 보고서', '[현재]', 'GYMVIA-2_버전보고서_v2.23.0.docx', 'v2.23.0', '작성 완료', '2026-12-23', '릴리스 담당',
-     '이전 판 v2.22.0 · v2.21.0 · v2.20.1 · v2.20.0 · v2.19.0 · v2.17.0 · v2.16.0 · v2.15.0 · v2.14.0 · v2.13.0 · v2.12.0 · v2.11.0 · v2.10.0 · v2.9.0 · v2.8.0 · v2.7.0 · v2.6.0 · v2.5.0 · v2.4.1 · v2.4.0 · v2.3.0 · v2.2.0 · v2.1.0 · v2.0.2 · v2.0.1 · v2.0.0 · FITLINK-2 v1.0.3(_보관), 이 추적표 "요약" 시트, GitHub Releases'),
-    ('2 부록', '실동작 테스트 가이드', '[현재]', 'GYMVIA-2_부록_실동작테스트가이드_v2.23.0.docx', 'v2.23.0', '작성 완료', '2026-12-23', '릴리스 담당',
-     '이 추적표의 실동작 기능 전부 (tool/docs/make_test_guide.py) · 이전 판 v2.22.0 · v2.21.0 · v2.20.1 · v2.20.0(_보관)'),
+    ('2', '버전 보고서', '[현재]', 'GYMVIA-2_버전보고서_v2.24.0.docx', 'v2.24.0', '작성 완료', '2026-12-24', '릴리스 담당',
+     '이전 판 v2.23.0 · v2.22.0 · v2.21.0 · v2.20.1 · v2.20.0 · v2.19.0 · v2.17.0 · v2.16.0 · v2.15.0 · v2.14.0 · v2.13.0 · v2.12.0 · v2.11.0 · v2.10.0 · v2.9.0 · v2.8.0 · v2.7.0 · v2.6.0 · v2.5.0 · v2.4.1 · v2.4.0 · v2.3.0 · v2.2.0 · v2.1.0 · v2.0.2 · v2.0.1 · v2.0.0 · FITLINK-2 v1.0.3(_보관), 이 추적표 "요약" 시트, GitHub Releases'),
+    ('2 부록', '실동작 테스트 가이드', '[현재]', 'GYMVIA-2_부록_실동작테스트가이드_v2.24.0.docx', 'v2.24.0', '작성 완료', '2026-12-24', '릴리스 담당',
+     '이 추적표의 실동작 기능 전부 (tool/docs/make_test_guide.py) · 이전 판 v2.23.0 · v2.22.0 · v2.21.0 · v2.20.1 · v2.20.0(_보관)'),
     ('3', '시스템 설계서', '[현재→목표]', 'GYMVIA-3_시스템설계서_r2.docx', 'r2', '작성 완료', '2026-12-07', '개발',
      '이전 판 FITLINK-3 r1(_보관), CLAUDE.md, data/README.md, firestore.rules, server/ (NCP 서버 코드) — 목표 구조는 NCP (D-020~D-025)'),
     ('4', '구축 계획서', '[목표]', 'GYMVIA-4_구축계획서_r2.docx', 'r2', '작성 완료', '2026-12-07', '책임자',
@@ -743,7 +743,7 @@ LEG = [
     ('× 없음', '기능이 없음'),
     ('— 보류', '범위 조정으로 앱에서 뺌 (D-010 보류 · D-014 빼기 · D-007 실시간 인원)'),
 ]] + [
-    ('[현재] 2.23.0', '상태 · 현재 동작 · 코드 위치(저장소 경로) · 남은 일'),
+    ('[현재] 2.24.0', '상태 · 현재 동작 · 코드 위치(저장소 경로) · 남은 일'),
     ('[목표] 앞으로', '목표 동작("현재 유지" = 더 할 일 없음, "하위 기능 참조" = 묶음 행) · 설계 위치(3번 시스템 설계서 장) · 인터페이스·데이터 · 비용 항목 · 단계'),
     ('연결 · 관리', '관련 결정 · 테스트 · 웹 바로가기 · 비고 · 점검(자동 — 빈 칸·불일치 표시)'),
     ('설계 위치 (3번 장)', None),
@@ -752,7 +752,7 @@ LEG = [
 ] + [(k, nm + ' — 4번 구축 계획서 1-3') for k, nm in COSTS] + [
     ('없음 / — / 미집계', '"없음" = 남은 일이 있으나 비용 없음 · "—" = 남은 일 없음 · "미집계" = 제휴·견적 필요'),
     ('단계 (4번 2장)', None),
-    ('완료', '현재 버전(2.23.0)까지 끝남(더 할 일 없음)'),
+    ('완료', '현재 버전(2.24.0)까지 끝남(더 할 일 없음)'),
     ('1단계 기반', '계정·로그인, 기기 기록 저장, 네이버 지도, 개발·운영 서버 분리'),
     ('2단계 공유', '헬스장·기구 데이터 서버 이전, 사업자 인증, 커뮤니티·챌린지·랭킹, 푸시'),
     ('3단계 AI', '휴대폰 안 AI(ML Kit·Health Connect), 서버 AI(코치·기구·음식 인식), 리포트'),
@@ -786,7 +786,7 @@ LEG = [
     ('D-024 (2026-12-04)', '서버 AI도 네이버클라우드(CLOVA Studio·OCR·Speech·Voice 등)로 — 4번 구축 계획서 4-4'),
     ('D-025 (2026-12-04)', '클라우드 DB는 1개만 — 개발·테스트는 노트북·CI의 PostgreSQL'),
     ('기준', None),
-    ('기준 버전', '2.23.0 (2026-12-23 배포, Android 앱 · 웹 데모는 지도만 OpenStreetMap) · 원본 FIT_LINK_prototype.html 대비'),
+    ('기준 버전', '2.24.0 (2026-12-24 배포, Android 앱 · 웹 데모는 지도만 OpenStreetMap) · 원본 FIT_LINK_prototype.html 대비'),
     ('출처', 'FIT_LINK_1.0.3_기능_구현현황_수정본.xlsx의 152행을 이어받아 열 추가 · 상태 변환: 구현→실동작(화면만 동작하면 화면 동작), 부분 구현→화면 동작(데모면 데모), 미구현→데모 또는 미구현'),
     ('2.0.0 변경', 'tool/docs/scope_v2.py — 범위 조정안(2026-11-21) 넣기/빼기와 Q-14~Q-23 결정을 1.0.3 행 위에 덧씌움 · 보류 기능은 ID 유지(재사용 금지), 상태 "범위 제외" + 단계 "보류"'),
 ]
