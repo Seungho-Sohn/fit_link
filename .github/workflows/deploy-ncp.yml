@@ -5,6 +5,8 @@
 # 필요한 설정 (책임자가 GitHub 저장소 Settings에서 직접):
 #   Secrets  NCP_ACCESS_KEY · NCP_SECRET_KEY — 서브 계정 gymvia-deploy의 API 인증키 (채팅·저장소에 두지 않음)
 #   Variables NCP_FUNCTIONS_PACKAGE (예: gymvia) · NCP_API_BASE (API Gateway 주소, 스테이지까지) · NCP_ADMIN_BUCKET (버킷 이름)
+#             (선택) NCP_ADMIN_EDGE_DOMAIN · NCP_ADMIN_EDGE_ID — 관리자 웹 Global Edge (없으면 지금 주소로 찾음)
+#   관리자 웹을 올린 뒤 Global Edge 전체 Purge (server/scripts/purge.ts) — gymvia-deploy에 Global Edge 권한이 있어야 함, 실패해도 배포는 성공(요약에 안내)
 name: NCP 배포
 
 on:
@@ -115,3 +117,18 @@ jobs:
           # 파일 이름에 버전이 없어서(main.dart.js 등) 캐시는 매번 확인하게(no-cache)
           aws s3 sync build/web "s3://$BUCKET" --endpoint-url https://kr.object.ncloudstorage.com --delete --acl public-read --cache-control no-cache --only-show-errors
           echo "### 관리자 웹 — 버킷 $BUCKET 에 올림" >> "$GITHUB_STEP_SUMMARY"
+
+      # Global Edge가 예전 파일(특히 압축본)을 계속 주지 않게 전체 Purge (2026-12-21 문제) — 실패해도 배포는 끝난 것이므로 경고만
+      # 필요: gymvia-deploy 서브 계정에 Global Edge 권한(NCP_GLOBAL_EDGE_MANAGER). 엣지는 주소로 찾음(NCP_ADMIN_EDGE_ID를 넣으면 그대로)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Global Edge Purge
+        continue-on-error: true
+        working-directory: server
+        env:
+          NCP_ACCESS_KEY: ${{ secrets.NCP_ACCESS_KEY }}
+          NCP_SECRET_KEY: ${{ secrets.NCP_SECRET_KEY }}
+          EDGE_DOMAIN: ${{ vars.NCP_ADMIN_EDGE_DOMAIN || 'bhazsnjnb57t6ggk4t8t17164.edge.naverncp.com' }}
+          EDGE_ID: ${{ vars.NCP_ADMIN_EDGE_ID }}
+        run: node scripts/purge.ts --domain "$EDGE_DOMAIN" ${EDGE_ID:+--edge "$EDGE_ID"}
