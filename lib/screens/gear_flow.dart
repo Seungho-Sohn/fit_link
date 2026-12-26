@@ -74,7 +74,8 @@ class _GearFlowState extends State<GearFlow> {
 
   /// 사진을 고르고 분석을 시작한다. 취소하면 그대로.
   Future<void> _pick() async {
-    final p = await (widget.pick ?? pickPhoto)(context);
+    // 판단 서버는 224px로 줄여 보므로 1024px면 충분 — 올리는 양·시간을 줄이고 서버 한도(100만 자)에 여유를 둔다
+    final p = await (widget.pick ?? _pickGearPhoto)(context);
     if (p == null || !mounted) return;
     setState(() {
       photo = p;
@@ -752,3 +753,5 @@ class _MachinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
+
+Future<PickedPhoto?> _pickGearPhoto(BuildContext context) => pickPhoto(context, maxEdge: 1024);
