@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,8 @@ import 'package:latlong2/latlong.dart';
 
 import 'package:fit_link/data/mock_data.dart';
 import 'package:fit_link/screens/gear_flow.dart';
+import 'package:fit_link/services/ai_service.dart';
+import 'package:fit_link/services/gear_recognizer.dart';
 import 'package:fit_link/services/location.dart';
 import 'package:fit_link/services/photo_picker.dart';
 import 'package:fit_link/state/app_state.dart';
@@ -43,6 +46,27 @@ void main() {
   }
 
   Finder rich(String text) => find.textContaining(text, findRichText: true);
+
+  testWidgets('AI 인식 — 데모 표시 없이 AI 후보, 횟수를 다 쓰면 안내 + 직접 찾기', (t) async {
+    final ai = _GearAi();
+    t.view.physicalSize = const Size(430 * 3, 932 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: GearFlow(recognizer: AiGearRecognizer(ai), pick: picked, locate: () async => (pos: gangnamStation, real: false), mapTiles: false))));
+    await tapText(t, '사진으로 계속하기');
+    await tapText(t, '분석 결과 보기');
+    expect(find.text('이 기구가 맞나요?'), findsOneWidget);
+    expect(find.text('데모 후보'), findsNothing);
+    expect(find.textContaining('예시 후보'), findsNothing);
+    expect(find.text('64%'), findsOneWidget);
+
+    ai.fail = const AiException('ai-limit', '오늘 기구 사진 인식을(를) 모두 썼어요 (하루 10회).');
+    await tapText(t, '다시 촬영하기');
+    await tapText(t, '사진으로 계속하기');
+    expect(find.textContaining('하루 10회'), findsOneWidget);
+    expect(find.textContaining('직접 찾아 주세요'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5)); // 분석 화면 연출 끝내기
+  });
 
   testWidgets('사진 → 분석(끝나야 진행) → 후보 확인 → 매칭·필터 → 지도 핀 → 확정', (t) async {
     var located = 0;
@@ -206,3 +230,18 @@ void main() {
 
 /// 화면에 실제로 그릴 수 있는 1×1 PNG
 final _png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+
+class _GearAi implements AiService {
+  AiException? fail;
+  @override
+  bool get ready => true;
+  @override
+  Future<CoachReply> coach(String question, Map<String, Object> context) => throw UnimplementedError();
+  @override
+  Future<InbodyRead> inbody(Uint8List jpgOrPng, String mediaType) => throw UnimplementedError();
+  @override
+  Future<GearRead> gear(Uint8List jpgOrPng, String mediaType) async {
+    if (fail != null) throw fail!;
+    return (candidates: [(id: 'hs-sel-pulldown', confidence: .64)], remaining: 9);
+  }
+}

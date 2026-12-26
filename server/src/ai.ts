@@ -53,6 +53,8 @@ export interface AiEnv {
   gatewayKey?: string; // CLOVA_GW_KEY — 'clova' API에 API Key를 켰을 때 (선택)
   ocrUrl?: string; // OCR_URL — CLOVA OCR 도메인의 General 호출 주소
   ocrSecret?: string; // OCR_SECRET
+  gearUrl?: string; // GEAR_AI_URL — 사설 서브넷의 기구 사진 판단 서버 (http://사설IP:8080, 2026-12-26 4차 시험 85%)
+  gearKey?: string; // GEAR_AI_KEY — 그 서버의 X-Gear-Key
   fetch: typeof fetch;
   timeoutMs?: number;
 }
@@ -286,6 +288,44 @@ export function parseInbody(fields: OcrField[]): InbodyValues {
     }
   }
   return out;
+}
+
+/* ---------- 기구 사진 — 판단 서버 (SigLIP 2, GEAR_AI_URL) ---------- */
+
+export interface GearClass {
+  label: string; // 카탈로그 category와 같은 글자, '기타' = 목록에 없는 기구
+  p: number;
+}
+
+/** 판단 서버에 사진 → 종류별 확률 (높은 순). 서버 주소·키가 없으면 not-configured */
+export async function classifyGear(env: AiEnv, image: Image): Promise<GearClass[]> {
+  if (!env.gearUrl || !env.gearKey) throw new AiError('not-configured');
+  const r = (await post({ ...env, timeoutMs: env.timeoutMs ?? 15_000 }, `${env.gearUrl.replace(/\/+$/, '')}/classify`, { 'X-Gear-Key': env.gearKey }, {
+    image: image.data,
+  })) as { classes?: { label?: unknown; p?: unknown }[] };
+  if (!Array.isArray(r?.classes)) throw new AiError('gear-bad-answer');
+  const out = r.classes
+    .filter((c) => typeof c?.label === 'string' && typeof c.p === 'number' && Number.isFinite(c.p))
+    .map((c) => ({ label: (c.label as string).slice(0, 30), p: Math.min(1, Math.max(0, c.p as number)) }))
+    .sort((x, y) => y.p - x.p);
+  if (out.length === 0) throw new AiError('gear-bad-answer');
+  return out;
+}
+
+/** 종류별 확률 → 카탈로그 후보: 1순위 종류의 기구(최대 3개) + 2순위 종류가 15% 이상이면 그 기구(최대 2개).
+ *  4차 시험: 1순위 85%, 2순위 안 94% — 회원이 확인 화면에서 고르므로 2순위도 보여 준다. '기타'가 1순위면 category는 null. */
+export function gearFromClasses(classes: GearClass[], gear: GearRow[]): GearRead & { classes: GearClass[] } {
+  const known = (label: string) => gear.find((g) => norm(g.category) === norm(label))?.category;
+  const picks: { cat: string; p: number; max: number }[] = [];
+  classes.forEach((c, i) => {
+    const cat = known(c.label);
+    if (!cat || picks.some((x) => x.cat === cat)) return;
+    if (i === 0 || (picks.length < 2 && c.p >= 0.15)) picks.push({ cat, p: c.p, max: picks.length === 0 ? 3 : 2 });
+  });
+  const candidates = picks.flatMap(({ cat, p, max }) =>
+    gear.filter((g) => g.category === cat).sort((x, y) => x.id.localeCompare(y.id)).slice(0, max).map((g) => ({ id: g.id, confidence: Math.round(p * 100) / 100 })),
+  );
+  return { category: known(classes[0].label) ?? null, brand: '', candidates, classes: classes.slice(0, 5) };
 }
 
 /* ---------- 기구 사진 (HCX-005) ---------- */

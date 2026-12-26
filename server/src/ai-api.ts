@@ -1,7 +1,7 @@
 // AI API (구축 계획서 4-17, N6) — AI 코치 질문 · 인바디 결과지 읽기 · 기구 사진 인식
 // 순서: 기능 켜짐 확인 → 사람별 하루 횟수 예약 → 서비스 전체 하루 상한 예약 → AI 호출 → (실패하면 내 횟수 돌려줌)
 // 실패·한도 초과 때 앱은 지금의 규칙 답·직접 입력으로 돌아간다. 질문·답·사진은 저장하지 않는다.
-import { AiError, chat, coachMessages, plainText, contextIn, gearMessages, imageIn, kstDay, ocr, parseAiSettings, parseGear, parseInbody, type AiSettings, type Feature } from './ai.ts';
+import { AiError, chat, classifyGear, coachMessages, plainText, contextIn, gearFromClasses, gearMessages, imageIn, kstDay, ocr, parseAiSettings, parseGear, parseInbody, type AiSettings, type Feature } from './ai.ts';
 import { auth, type Deps } from './app-auth.ts';
 import { HttpError, json, type Handler as H, type Route } from './http.ts';
 
@@ -107,7 +107,12 @@ const gear: Handler = async (req, _v, deps) => {
   const { rows } = await deps.sql.query<{ id: string; brand: string; name_ko: string; category: string }>(
     'SELECT id, brand, name_ko, category FROM gear_catalog ORDER BY id',
   );
-  return metered('gear', me.sub, deps, async () => {
+  return metered<Record<string, unknown>>('gear', me.sub, deps, async () => {
+    if (ai.gearUrl) {
+      // 판단 서버 (SigLIP 2, 2026-12-26~) — 토큰이 없어 사용량은 횟수만
+      const g = gearFromClasses(await classifyGear(ai, image), rows);
+      return { out: { candidates: g.candidates, category: g.category, brand: g.brand, classes: g.classes } };
+    }
     const r = await chat(ai, gearMessages(image, rows), { maxTokens: 120, temperature: 0 });
     const g = parseGear(r.text, rows);
     return { out: { candidates: g.candidates, category: g.category, brand: g.brand }, promptTokens: r.promptTokens, completionTokens: r.completionTokens };

@@ -1,0 +1,4 @@
+# 모델·분류기는 저장소에 넣지 않는다 (1.7GB, 제조사 사진 학습 허락 전)
+*.onnx
+classifier.json
+__pycache__/

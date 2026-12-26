@@ -193,7 +193,7 @@ class Shell extends StatelessWidget {
     final k = ValueKey('${s.page.name}-${s.pageSeq}');
     return switch (s.page) {
       AppPage.home => HomeScreen(key: k),
-      AppPage.gear => GearFlow(key: k),
+      AppPage.gear => GearFlow(key: k, recognizer: AppState.I.gearRecognizer),
       AppPage.comm => CommunityScreen(key: k),
       AppPage.cal => CalorieScreen(key: k),
       AppPage.my => MyScreen(key: k),

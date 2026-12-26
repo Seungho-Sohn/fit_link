@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleAdmin, type AdminDeps } from '../src/admin-api.ts';
-import { defaultAiSettings, gearMessages, kstDay, parseAiSettings, parseGear, parseInbody, plainText, type AiEnv } from '../src/ai.ts';
+import { defaultAiSettings, gearFromClasses, gearMessages, kstDay, parseAiSettings, parseGear, parseInbody, plainText, type AiEnv } from '../src/ai.ts';
 import { readAiEnv, runApi } from '../src/api-action.ts';
 import { handle, type Deps } from '../src/app-api.ts';
 import type { Req } from '../src/http.ts';
@@ -257,6 +257,49 @@ test('기구 사진 — 켜면 HCX-005에 사진+목록, 목록에 있는 후보
   } finally {
     await db.close();
   }
+});
+
+test('기구 사진 — 판단 서버(GEAR_AI_URL)가 있으면 HCX-005 대신, 1·2순위 종류의 기구를 후보로', async () => {
+  const sent: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+  let reply: { status: number; body: unknown } = { status: 200, body: { classes: [{ label: '랫풀다운', p: 0.7 }, { label: '로우', p: 0.2 }, { label: '기타', p: 0.1 }], ms: 900 } };
+  const fetcher = (async (url: string, init: RequestInit) => {
+    sent.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { 'Content-Type': 'application/json' } });
+  }) as unknown as typeof fetch;
+  const { db, call, anon, setConfig } = await setup({ gearUrl: 'http://10.0.2.6:8080/', gearKey: 'k'.repeat(40), fetch: fetcher });
+  try {
+    await db.sql.exec(`INSERT INTO gear_catalog VALUES ('hs-pl-low-row', 'Hammer Strength', 'Plate-Loaded', '로우 로우', 'Low Row', '로우', '플레이트 로디드', '광배근');`);
+    const t = await anon('device-ai-gear-server');
+    assert.equal((await call('post', '/ai/gear', { image, format: 'jpg' }, t)).body.code, 'ai-off'); // 켜기 전엔 그대로 꺼짐
+    await setConfig({ gear: { on: true, perUser: 2, dailyCap: 500 } });
+    const r = await call('post', '/ai/gear', { image, format: 'jpg' }, t);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.candidates, [{ id: 'hs-pl-pulldown', confidence: 0.7 }, { id: 'lf-ins-pulldown', confidence: 0.7 }, { id: 'hs-pl-low-row', confidence: 0.2 }]);
+    assert.equal(r.body.category, '랫풀다운');
+    assert.equal(r.body.classes.length, 3);
+    assert.equal(r.body.remaining, 1);
+    assert.equal(sent[0].url, 'http://10.0.2.6:8080/classify');
+    assert.equal(sent[0].headers['X-Gear-Key'], 'k'.repeat(40));
+    assert.deepEqual(Object.keys(sent[0].body), ['image']); // 사진만 (사용자 정보 없음)
+
+    reply = { status: 401, body: { code: 'unauthenticated' } }; // 키가 틀림 → 502, 횟수 돌려줌
+    const bad = await call('post', '/ai/gear', { image, format: 'jpg' }, t);
+    assert.equal(bad.status, 502);
+    assert.equal(bad.body.code, 'ai-failed');
+    reply = { status: 200, body: { classes: [{ label: '기타', p: 0.8 }, { label: '로우', p: 0.1 }] } }; // 목록에 없는 기구
+    const other = await call('post', '/ai/gear', { image, format: 'jpg' }, t);
+    assert.equal(other.body.category, null);
+    assert.deepEqual(other.body.candidates, []);
+  } finally {
+    await db.close();
+  }
+});
+
+test('gearFromClasses — 2순위는 15% 이상일 때만, 같은 종류는 한 번, 모르는 이름은 무시', () => {
+  const gear = [{ id: 'a-pull', brand: 'A', name_ko: '', category: '랫풀다운' }, { id: 'b-row', brand: 'B', name_ko: '', category: '로우' }, { id: 'c-chest', brand: 'C', name_ko: '', category: '체스트 프레스' }];
+  assert.deepEqual(gearFromClasses([{ label: '로우', p: 0.9 }, { label: '랫풀다운', p: 0.1 }], gear).candidates, [{ id: 'b-row', confidence: 0.9 }]);
+  assert.deepEqual(gearFromClasses([{ label: '체스트프레스', p: 0.5 }, { label: '로우', p: 0.3 }, { label: '랫풀다운', p: 0.2 }], gear).candidates.map((c) => c.id), ['c-chest', 'b-row']);
+  assert.deepEqual(gearFromClasses([{ label: '기타', p: 0.5 }, { label: '로우', p: 0.4 }], gear), { category: null, brand: '', candidates: [{ id: 'b-row', confidence: 0.4 }], classes: [{ label: '기타', p: 0.5 }, { label: '로우', p: 0.4 }] });
 });
 
 test('api 액션 — AI 설정값이 없어도 다른 주소는 그대로', async () => {
