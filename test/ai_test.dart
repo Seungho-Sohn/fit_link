@@ -39,6 +39,13 @@ class FakeAi implements AiService {
     if (fail != null) throw fail!;
     return read;
   }
+
+  GearRead gearRead = (candidates: [(id: 'no-such-gear', confidence: .9), (id: 'hs-sel-pulldown', confidence: .7)], remaining: 9);
+  @override
+  Future<GearRead> gear(Uint8List jpgOrPng, String mediaType) async {
+    if (fail != null) throw fail!;
+    return gearRead;
+  }
 }
 
 http.Response _json(int status, Object body) =>
@@ -136,6 +143,56 @@ void main() {
       await expectLater(ai.inbody(jpg, 'image/webp'), throwsA(isA<AiException>()));
       await expectLater(ai.inbody(Uint8List(800000), 'image/jpeg'), throwsA(isA<AiException>().having((e) => e.message, 'm', contains('너무 커요'))));
       expect(sent.length, n); // 서버로 안 감
+    });
+
+    test('기구 사진 — jpg로 보내고 후보 ID·확신도를 받는다, 이상한 값은 버림', () async {
+      final jpg = Uint8List.fromList([0xFF, 0xD8, 0xFF, ...List.filled(200, 1)]);
+      reply = (path, body) {
+        expect(path, '/ai/gear');
+        expect(body.keys.toSet(), {'image', 'format'});
+        return _json(200, {
+          'candidates': [
+            {'id': 'hs-pl-pulldown', 'confidence': 0.82},
+            {'id': 3, 'confidence': 0.5},
+            {'id': 'x', 'confidence': 'high'},
+            {'id': 'hs-sel-pulldown', 'confidence': 1.7},
+          ],
+          'category': '랫풀다운',
+          'remaining': 8,
+        });
+      };
+      final r = await ai.gear(jpg, 'image/jpeg');
+      expect(r.candidates, [(id: 'hs-pl-pulldown', confidence: .82), (id: 'hs-sel-pulldown', confidence: 1.0)]);
+      expect(r.remaining, 8);
+      final n = sent.length;
+      await expectLater(ai.gear(jpg, 'image/webp'), throwsA(isA<AiException>()));
+      expect(sent.length, n);
+    });
+  });
+
+  group('기구 사진 인식 고르기', () {
+    final s = AppState.I;
+    tearDown(() {
+      s.ai = const NoAi();
+      s.applyServerConfig(ServerConfig.none);
+    });
+    ServerConfig gearOn(bool on) => ServerConfig.fromJson({
+          'config': {
+            'ai': {'gear': {'on': on, 'perUser': 10}},
+          },
+        });
+
+    test('서버 AI가 있고 관리자 웹에서 켰을 때만 AI, 아니면 데모', () async {
+      expect(s.gearRecognizer.isDemo, isTrue); // 서버 없음
+      s.ai = FakeAi();
+      expect(s.gearRecognizer.isDemo, isTrue); // 설정을 못 받음 → 데모 (켜진 것으로 보지 않음)
+      s.applyServerConfig(gearOn(false));
+      expect(s.gearRecognizer.isDemo, isTrue);
+      s.applyServerConfig(gearOn(true));
+      final r = s.gearRecognizer;
+      expect(r.isDemo, isFalse);
+      final c = await r.recognize(Uint8List(4), 'image/jpeg');
+      expect([for (final x in c) (x.model.id, x.confidence)], [('hs-sel-pulldown', .7)]); // 카탈로그에 없는 ID는 뺌
     });
   });
 

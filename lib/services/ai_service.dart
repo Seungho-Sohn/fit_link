@@ -18,6 +18,9 @@ class AiException implements Exception {
 
 typedef CoachReply = ({String answer, int remaining});
 
+/// 기구 사진 → 카탈로그 기구 ID 후보 (확신도 높은 순, 목록에 없는 기구면 빈 목록)
+typedef GearRead = ({List<({String id, double confidence})> candidates, int remaining});
+
 /// 결과지에서 읽은 숫자 — 못 읽은 칸은 null (회원이 확인·고친 뒤 저장)
 typedef InbodyRead = ({double? weight, double? muscle, double? fatPct, int remaining});
 
@@ -26,6 +29,7 @@ abstract class AiService {
   bool get ready;
   Future<CoachReply> coach(String question, Map<String, Object> context);
   Future<InbodyRead> inbody(Uint8List jpgOrPng, String mediaType);
+  Future<GearRead> gear(Uint8List jpgOrPng, String mediaType);
 }
 
 /// 서버 연결 전 · 웹 시험 — 언제나 준비 중
@@ -38,6 +42,8 @@ class NoAi implements AiService {
   Future<CoachReply> coach(String question, Map<String, Object> context) => Future.error(_e);
   @override
   Future<InbodyRead> inbody(Uint8List jpgOrPng, String mediaType) => Future.error(_e);
+  @override
+  Future<GearRead> gear(Uint8List jpgOrPng, String mediaType) => Future.error(_e);
 }
 
 /// 서버가 받는 사진 크기 (server/src/ai.ts maxImageChars — base64 글자 수)
@@ -80,5 +86,23 @@ class ServerAi implements AiService {
     final v = r['values'] is Map ? r['values'] as Map : const {};
     double? n(Object? x) => x is num && x.isFinite ? x.toDouble() : null;
     return (weight: n(v['weight']), muscle: n(v['muscle']), fatPct: n(v['fatPct']), remaining: _remaining(r));
+  }
+
+  @override
+  Future<GearRead> gear(Uint8List bytes, String mediaType) async {
+    final format = switch (mediaType) { 'image/jpeg' => 'jpg', 'image/png' => 'png', _ => null };
+    if (format == null) throw const AiException('invalid-argument', 'JPG·PNG 사진만 인식할 수 있어요');
+    final data = base64Encode(bytes);
+    if (data.length > maxAiImageChars) throw const AiException('invalid-argument', '사진이 너무 커요');
+    final r = await _post('/ai/gear', {'image': data, 'format': format});
+    final list = r['candidates'] is List ? r['candidates'] as List : const [];
+    return (
+      candidates: [
+        for (final c in list)
+          if (c is Map && c['id'] is String && c['confidence'] is num && (c['confidence'] as num).isFinite)
+            (id: c['id'] as String, confidence: (c['confidence'] as num).toDouble().clamp(0.0, 1.0)),
+      ],
+      remaining: _remaining(r),
+    );
   }
 }

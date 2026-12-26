@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import '../data/equipment.dart';
 import '../data/mock_data.dart';
 import '../services/directions.dart';
+import '../services/ai_service.dart' show AiException;
 import '../services/gear_recognizer.dart';
 import '../services/location.dart';
 import '../services/photo_picker.dart';
@@ -100,8 +101,10 @@ class _GearFlowState extends State<GearFlow> {
         chosen = c.isEmpty ? null : c.first.model;
         browsing = c.isEmpty; // 후보가 없으면 바로 직접 찾기
       });
-    } catch (_) {
-      if (mounted && run == _run) setState(() => error = '기구를 분석하지 못했어요. 다시 시도하거나 직접 찾아 주세요.');
+    } catch (e) {
+      // 횟수 초과·쉬는 중 같은 서버 안내는 그 문구로
+      final why = e is AiException && const {'ai-limit', 'ai-off', 'ai-busy', 'invalid-argument'}.contains(e.code) ? '${e.message} ' : '';
+      if (mounted && run == _run) setState(() => error = '$why기구를 분석하지 못했어요. 다시 시도하거나 직접 찾아 주세요.');
     }
   }
 

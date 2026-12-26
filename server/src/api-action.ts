@@ -1,6 +1,7 @@
 // api 액션 (구축 계획서 4-14) — API Gateway의 앱용 경로가 모두 여기로 온다. 웹 액션.
 // 디폴트 파라미터(암호화, D-027): DB_HOST · DB_PORT · DB_NAME · DB_USER · DB_PASSWORD · JWT_SECRET
 // N6 AI (없으면 AI만 'ai-not-ready'): CLOVA_CHAT_URL · CLOVA_API_KEY · (CLOVA_GW_KEY) · OCR_URL · OCR_SECRET
+// 기구 사진 판단 서버 (선택, 2026-12-26~): GEAR_AI_URL · GEAR_AI_KEY — 있으면 /ai/gear가 HCX-005 대신 이 서버를 씀
 import type { AiEnv } from './ai.ts';
 import { handle, findRoute } from './app-api.ts';
 import { errorCode, errorTag, readDbConfig, withPg, type DbConfig } from './db.ts';
@@ -20,9 +21,11 @@ export function readAiEnv(params: Record<string, unknown>, fetcher: typeof fetch
     gatewayKey: str(params.CLOVA_GW_KEY),
     ocrUrl: str(params.OCR_URL),
     ocrSecret: str(params.OCR_SECRET),
+    gearUrl: str(params.GEAR_AI_URL),
+    gearKey: str(params.GEAR_AI_KEY),
     fetch: fetcher,
   };
-  return env.chatUrl || env.apiKey || env.ocrUrl || env.ocrSecret ? env : undefined;
+  return env.chatUrl || env.apiKey || env.ocrUrl || env.ocrSecret || env.gearUrl ? env : undefined;
 }
 
 export async function runApi(params: Record<string, unknown>, connect: Connect = withPg, now = () => new Date(), fetcher: typeof fetch = fetch): Promise<Http> {

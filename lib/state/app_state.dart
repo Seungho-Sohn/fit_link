@@ -14,6 +14,7 @@ import '../data/equipment.dart';
 import '../data/record_sync.dart';
 import '../services/gear_cloud.dart';
 import '../services/ai_service.dart';
+import '../services/gear_recognizer.dart';
 import '../services/community_service.dart';
 import '../services/operator_service.dart';
 import '../services/pt_service.dart';
@@ -1187,6 +1188,9 @@ class AppState extends ChangeNotifier {
 
   /// AI (N6) — 서버에 연결되면 ServerAi. 실패하면 화면이 규칙 답·직접 입력으로 돌아간다.
   AiService ai = const NoAi();
+
+  /// 기구 사진 인식 — 서버 AI가 연결되고 관리자 웹에서 gear를 켰을 때만 실제 인식, 아니면 데모 후보
+  GearRecognizer get gearRecognizer => ai.ready && (serverConfig.ai['gear']?.on ?? false) ? AiGearRecognizer(ai) : const DemoGearRecognizer();
 
   /// AI 코치에게 '내 기록' 요약(숫자만)을 함께 보낼지 — 코치 화면에서 끌 수 있다
   bool aiRecords = true;
