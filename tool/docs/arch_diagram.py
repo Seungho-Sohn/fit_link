@@ -47,7 +47,7 @@ def arrow(x1, y1, x2, y2, label=None, both=False, dy=0.9, color='#6B5A33', ls='-
                 bbox=dict(fc='white', ec='none', pad=0.6, alpha=0.9))
 
 
-ax.text(80, 106.2, '짐비아(GYMVIA) 아키텍처 (네이버클라우드 · D-020~D-038, 2026-12-28)', fontsize=16, weight='bold', ha='center', va='top', color=INK)
+ax.text(80, 106.2, '짐파인드(GYMFIND) 아키텍처 (네이버클라우드 · D-020~D-039, 2026-12-29)', fontsize=16, weight='bold', ha='center', va='top', color=INK)
 
 # 1) 사용자 기기
 group(2, 44, 46, 55, '사용자 기기 · Flutter 앱', C_APP, 'Android(현재) · 웹(현재) · iOS(예정)')
