@@ -25,7 +25,7 @@ void main() {
     await pumpOverlay(tester);
     final hero = find.byWidgetPredicate((w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName == heroImage);
     expect(hero, findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('짐비아 GYMVIA')), findsOneWidget); // 화면 낭독기용 이름
+    expect(find.bySemanticsLabel(RegExp('짐파인드 GYMFIND')), findsOneWidget); // 화면 낭독기용 이름
     expect(find.text('다음'), findsNothing);
 
     await tester.tap(find.text('시작하기'));

@@ -1,15 +1,15 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo_dark.png">
-    <img src="assets/brand/logo_light.png" alt="짐비아 GYMVIA" width="200">
+    <img src="assets/brand/logo_light.png" alt="짐파인드 GYMFIND" width="200">
   </picture>
 </p>
 
-# 짐비아 (GYMVIA)
+# 짐파인드 (GYMFIND)
 
 🌐 웹 데모: **https://seungho-sohn.github.io/fit_link/**
 
-내 운동 기구가 있는 헬스장을 찾아 주는 피트니스 앱 **짐비아(GYMVIA)**의 Flutter 앱입니다 (v1.0.3까지 이름 FIT LINK). 단일 HTML 프로토타입(`FIT_LINK_prototype.html`)의 화면·문구·인터랙션을 옮긴 뒤,
+내 운동 기구가 있는 헬스장을 찾아 주는 피트니스 앱 **짐파인드(GYMFIND)**의 Flutter 앱입니다 (v1.0.3까지 이름 FIT LINK). 단일 HTML 프로토타입(`FIT_LINK_prototype.html`)의 화면·문구·인터랙션을 옮긴 뒤,
 데이터 저장·실제 지도·접근성 등을 더했습니다. 대부분의 데이터(헬스장, 게시글 등)는 아직 **목업**입니다.
 
 ## 실행
@@ -108,7 +108,7 @@ assets/
   - 웹 주소 예: `…/fit_link/#/gear`, `#/b2b/quote`, `#/b2b/gear`, `#/coach/live`. 모르는 주소(예전 마켓·배달 주소 포함)는 홈으로 갑니다.
   - 화면을 추가하면 `routes.dart`의 enum · `locationOf` · `parseLocation`, `router.dart`의 `routePaths`, `main.dart`의 `switch`를 함께 고칩니다. `test/routes_test.dart`가 빠진 곳을 잡아냅니다.
 - **글꼴**은 모두 앱에 들어 있습니다. 새 굵기·글꼴을 쓰려면 `assets/google_fonts/`에 파일부터 추가해야 합니다 (없으면 실행 중 오류).
-- **브랜드 · 앱 아이콘**: 디자인 시안(`assets/brand/짐비아_*.png`)에서 `python tool/brand/make_brand_assets.py`가 앱 아이콘 원본(`assets/icon/`), 웹 공유 이미지(`web/og-image.jpg`), 탭 아이콘, 시작 화면 아이콘, 온보딩 소개 이미지, 밝은·어두운 배경용 로고(`assets/brand/logo_light.png`·`logo_dark.png`)를 만들고, `dart run flutter_launcher_icons`가 각 플랫폼 아이콘을 만듭니다. 실행 뒤 `ios/Runner.xcodeproj/project.pbxproj` 변경과 `web/manifest.json` 끝 줄바꿈은 되돌립니다(도구 버그).
+- **브랜드 · 앱 아이콘**: 디자인 시안(`assets/brand/짐파인드_*.png`)에서 `python tool/brand/make_brand_assets.py`가 앱 아이콘 원본(`assets/icon/`), 웹 공유 이미지(`web/og-image.jpg`), 탭 아이콘, 시작 화면 아이콘, 온보딩 소개 이미지, 밝은·어두운 배경용 로고(`assets/brand/logo_light.png`·`logo_dark.png`)를 만들고, `dart run flutter_launcher_icons`가 각 플랫폼 아이콘을 만듭니다. 실행 뒤 `ios/Runner.xcodeproj/project.pbxproj` 변경과 `web/manifest.json` 끝 줄바꿈은 되돌립니다(도구 버그).
 - **지도**: Android 앱은 네이버 지도(NCP Maps Client ID)를 씁니다. 웹이 쓰는 OpenStreetMap 공개 타일 서버는 소량 사용만 허용하므로 웹 실서비스 전에는 타일 제공 업체로 바꿔야 합니다 (`GymMap.tileUrl`).
 - **접근성 규칙**(버튼 이름, 터치 영역, 글자 대비, 고정 높이 금지)과 저장 구조 등 더 자세한 내용은 [`CLAUDE.md`](CLAUDE.md)에 있습니다.
 
@@ -122,7 +122,7 @@ assets/
 | `toast()` | `ScaffoldMessenger` SnackBar |
 | CSS `conic-gradient` 링 | `Ring` (CustomPainter `drawArc`) |
 | `@keyframes pulse`, 스캔라인, 분석 로그 지연 | `AnimationController`, `AnimatedOpacity` |
-| 홀로그램 금색 로고(mask-image + 그라데이션) | `HoloWordmark` (`ShaderMask` + GYMVIA 글자) |
+| 홀로그램 금색 로고(mask-image + 그라데이션) | `HoloWordmark` (`ShaderMask` + GYMFIND 글자) |
 | 인라인 SVG(실루엣·머슬맵·기구·접시) | CustomPainter로 좌표 그대로 재현 |
 | 하단 시트(PT 예약·댓글·글쓰기) | `showModalBottomSheet` (`showGoldSheet`) |
 | `setInterval` 타이머 | `Timer.periodic` |

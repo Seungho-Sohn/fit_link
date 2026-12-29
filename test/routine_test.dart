@@ -240,7 +240,7 @@ void main() {
       addTearDown(t.view.reset);
       await t.pumpWidget(const MaterialApp(home: Scaffold(body: OnboardingOverlay())));
       await t.pump();
-      for (final (pick, button) in [(null, '시작하기'), ('체지방 감량', '다음'), ('주 1–2회', '다음'), ('유산소·러닝', '짐비아 시작하기')]) {
+      for (final (pick, button) in [(null, '시작하기'), ('체지방 감량', '다음'), ('주 1–2회', '다음'), ('유산소·러닝', '짐파인드 시작하기')]) {
         if (pick != null) await t.tap(find.text(pick));
         await t.pump(const Duration(milliseconds: 300));
         await t.tap(find.text(button));

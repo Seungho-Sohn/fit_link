@@ -1,4 +1,4 @@
-// 오늘의 헬스 소식 (F-HOME-10) — 짐비아가 직접 쓴 기사. 원본은 data/news.csv (책임자 검토),
+// 오늘의 헬스 소식 (F-HOME-10) — 짐파인드가 직접 쓴 기사. 원본은 data/news.csv (책임자 검토),
 // 앱 코드 news_data.dart 는 dart run tool/data/import_news.dart 로 만든다.
 import 'news_data.dart';
 

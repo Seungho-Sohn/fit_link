@@ -1,4 +1,4 @@
-# 짐비아 앱 아이콘 최종 (2026-12-08 확정): 블랙 + 금박, 위치 핀(덤벨) + GYMVIA, 금빛 테두리
+# 짐파인드 앱 아이콘 (2026-12-08 확정 틀, 2026-12-29 글자 GYMFIND): 블랙 + 금박, 위치 핀(덤벨) + GYMFIND, 금빛 테두리
 # 글꼴: Cinzel Black (OFL, Google Fonts) — rsvg-convert가 찾을 수 있게 시스템에 설치돼 있어야 함
 import math
 D = '''<defs><radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#211C13"/><stop offset=".7" stop-color="#0E0C08"/><stop offset="1" stop-color="#060504"/></radialGradient>
@@ -18,10 +18,10 @@ def pin(cx, cy, r_, h, fill):
 
 
 def mark(fill='url(#foil)', hole='#0E0C08', text=True, cx=512, top=320):
-    """핀(덤벨 뚫림) + GYMVIA. hole=None 이면 마스크로 진짜 구멍"""
+    """핀(덤벨 뚫림) + GYMFIND (2026-12-29 이름 변경). hole=None 이면 마스크로 진짜 구멍"""
     p = pin(cx, top, 150, 245, fill)
     db = dumbbell(cx, top, 118, 0.62, hole or 'black')
-    t = f'<text x="{cx+3}" y="{top+480}" text-anchor="middle" font-family="Cinzel" font-weight="900" font-size="168" letter-spacing="6" fill="{fill}">GYMVIA</text>' if text else ''
+    t = f'<text x="{cx+2}" y="{top+483}" text-anchor="middle" font-family="Cinzel" font-weight="900" font-size="134" letter-spacing="-4" fill="{fill}">GYMFIND</text>' if text else ''
     if hole is None:
         return f'<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="white"/>{db}</mask><g mask="url(#m)">{p}</g>{t}'
     return p + db + t

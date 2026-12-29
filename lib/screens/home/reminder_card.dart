@@ -128,7 +128,7 @@ void editReminders(BuildContext context) {
         return;
       }
       if (r.any && reminderScheduler.supported && !await reminderScheduler.requestPermission()) {
-        setS(() => error = '알림 권한이 꺼져 있어요. 휴대폰 설정 → 애플리케이션 → 짐비아 → 알림에서 켜 주세요');
+        setS(() => error = '알림 권한이 꺼져 있어요. 휴대폰 설정 → 애플리케이션 → 짐파인드 → 알림에서 켜 주세요');
         return;
       }
       try {

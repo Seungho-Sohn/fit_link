@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 앱을 켤 때 Flutter 첫 화면이 그려지기 전까지 보이는 시작 화면: 짐비아 아이콘 배경색 + 가운데 아이콘 -->
+<!-- 앱을 켤 때 Flutter 첫 화면이 그려지기 전까지 보이는 시작 화면: 짐파인드 아이콘 배경색 + 가운데 아이콘 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <color android:color="#12100A" />

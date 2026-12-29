@@ -133,7 +133,7 @@ void main() {
 
     await tester.tap(find.text('로그아웃'));
     await tester.pumpAndSettle();
-    expect(find.text('GYMVIA 관리자'), findsOneWidget);
+    expect(find.text('GYMFIND 관리자'), findsOneWidget);
   });
 
   testWidgets('CSV 가져오기 — 검사 → 미리 보기(dryRun) → 사유 → 적용', (tester) async {

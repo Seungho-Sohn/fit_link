@@ -43,7 +43,7 @@ class _OperatorPtViewState extends State<OperatorPtView> {
     }
     if (!_s.member) {
       return _frame(
-        const [HintCard('카카오 회원 + 승인된 운영자만 쓸 수 있어요.', '로그인한 뒤 보유 기구 등록 화면에서 운영자 신청을 보내 주세요. 짐비아 운영팀이 확인하면 이 화면을 쓸 수 있어요.', top: 0)],
+        const [HintCard('카카오 회원 + 승인된 운영자만 쓸 수 있어요.', '로그인한 뒤 보유 기구 등록 화면에서 운영자 신청을 보내 주세요. 짐파인드 운영팀이 확인하면 이 화면을 쓸 수 있어요.', top: 0)],
         footer: [GoldButton(_s.kakao.available ? '카카오로 로그인' : '카카오 로그인 준비 중', upper: false, onTap: _s.kakao.available ? _s.loginKakao : null)],
       );
     }
@@ -54,7 +54,7 @@ class _OperatorPtViewState extends State<OperatorPtView> {
     final operated = _s.operatedGyms;
     if (operated.isEmpty) {
       return _frame(
-        const [HintCard('승인된 운영자만 쓸 수 있어요.', '보유 기구 등록 화면에서 운영자 신청을 보내 주세요. 짐비아 운영팀이 사업자등록증·전화로 확인한 뒤 승인해 드려요.', top: 0)],
+        const [HintCard('승인된 운영자만 쓸 수 있어요.', '보유 기구 등록 화면에서 운영자 신청을 보내 주세요. 짐파인드 운영팀이 사업자등록증·전화로 확인한 뒤 승인해 드려요.', top: 0)],
         footer: [GoldButton('운영자 신청하러 가기', upper: false, onTap: () => _s.goB2B(B2BPage.gear))],
       );
     }

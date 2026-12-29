@@ -127,7 +127,7 @@ class _FitLinkAppState extends State<FitLinkApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: '짐비아',
+      title: '짐파인드',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       scaffoldMessengerKey: AppState.I.messengerKey,
@@ -169,7 +169,7 @@ class Shell extends StatelessWidget {
                   child: SafeArea(
                     child: Stack(children: [
                       Column(children: [
-                        // 폭을 화면 전체로 — 안 그러면 머리말이 GYMVIA 글자 폭만큼이라 종이 글자 위에 겹쳐 숨는다 (2.24.0)
+                        // 폭을 화면 전체로 — 안 그러면 머리말이 GYMFIND 글자 폭만큼이라 종이 글자 위에 겹쳐 숨는다 (2.24.0)
                         Stack(alignment: Alignment.topCenter, children: [
                           const SizedBox(width: double.infinity, child: _Wordmark()),
                           if (s.member && s.inbox.ready) Positioned(right: 12, top: 0, bottom: 0, child: Center(child: _Bell(unread: s.unreadNotices))),
@@ -213,7 +213,7 @@ class _Wordmark extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 12),
       child: Column(children: [
-        Text('GYMVIA', style: F.serif(size: 15, color: C.goldBright, ls: .42)),
+        Text('GYMFIND', style: F.serif(size: 15, color: C.goldBright, ls: .42)),
         const SizedBox(height: 6),
         Container(width: 36, height: 1, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Colors.transparent, C.gold, Colors.transparent]))),
       ]),

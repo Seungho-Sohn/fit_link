@@ -35,7 +35,7 @@ void main() {
     expect(find.bySemanticsLabel('연속 운동 기록 없음'), findsOneWidget);
     expect(find.text('12'), findsNothing);
     await open(t, const MyScreen());
-    expect(find.text('짐비아 회원'), findsOneWidget);
+    expect(find.text('짐파인드 회원'), findsOneWidget);
   });
 
   testWidgets('3주 이어서 운동하면 홈·마이·코치 모두 3주', (t) async {
@@ -45,7 +45,7 @@ void main() {
     await open(t, HomeScreen(locate: () async => (pos: gangnamStation, real: false)));
     expect(find.bySemanticsLabel('3주 연속 운동'), findsOneWidget);
     await open(t, const MyScreen());
-    expect(find.text('짐비아 회원 · 3주 연속'), findsOneWidget);
+    expect(find.text('짐파인드 회원 · 3주 연속'), findsOneWidget);
     await open(t, CoachScreen(locate: () async => (pos: gangnamStation, real: false)));
     expect(find.textContaining('3주 연속 운동 중이에요'), findsOneWidget);
     expect(find.textContaining('12일 연속'), findsNothing);

@@ -142,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
         gradient: const RadialGradient(center: Alignment(.7, -1), radius: 1.2, colors: [Color(0xFF483D21), Color(0xFF17150F)]),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('GYMVIA SIGNATURE', maxLines: 1, style: F.serif(size: 13, w: FontWeight.w600, color: C.goldBright, ls: .2)),
+        Text('GYMFIND SIGNATURE', maxLines: 1, style: F.serif(size: 13, w: FontWeight.w600, color: C.goldBright, ls: .2)),
         const SizedBox(height: 10),
         Text.rich(
           TextSpan(style: F.kr(size: 21, h: 1.4), children: const [

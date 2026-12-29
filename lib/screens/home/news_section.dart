@@ -6,7 +6,7 @@ import '../../widgets/common.dart';
 
 AppState get _s => AppState.I;
 
-/* ================= 오늘의 헬스 소식 (F-HOME-10) — 짐비아가 직접 쓴 기사, 날짜마다 차례로 ================= */
+/* ================= 오늘의 헬스 소식 (F-HOME-10) — 짐파인드가 직접 쓴 기사, 날짜마다 차례로 ================= */
 class NewsSection extends StatelessWidget {
   const NewsSection({super.key});
 
@@ -106,7 +106,7 @@ void openNews(BuildContext context, NewsItem n) {
           ),
         Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: Text('짐비아가 공개된 지침·연구를 바탕으로 쓴 일반 정보예요. 질환이나 부상이 있다면 의사·전문가와 상의하세요.', style: F.inter(size: 10, color: C.textFaint, h: 1.5)),
+          child: Text('짐파인드가 공개된 지침·연구를 바탕으로 쓴 일반 정보예요. 질환이나 부상이 있다면 의사·전문가와 상의하세요.', style: F.inter(size: 10, color: C.textFaint, h: 1.5)),
         ),
       ]),
     ),
