@@ -22,7 +22,7 @@ ax.set_xlim(0, 160)
 ax.set_ylim(0, 96)
 ax.axis('off')
 
-ax.text(80, 95.5, '짐비아(GYMVIA) 문서 체계 · 5종', fontsize=16, weight='bold', ha='center', va='top', color=INK)
+ax.text(80, 95.5, '짐파인드(GYMFIND) 문서 체계 · 5종', fontsize=16, weight='bold', ha='center', va='top', color=INK)
 
 cols = [
     ('1', '서비스·기능 정의서', '[기준선] 무엇을 만드는가', '#EEF4FB', '범위·기능이 바뀔 때',

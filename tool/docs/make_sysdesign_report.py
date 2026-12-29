@@ -33,11 +33,11 @@ def flow(title, ids, steps):
     R.numbered(steps, size=9.5)
 
 
-R.title('짐비아(GYMVIA) 시스템 설계서', '앱 · 서버 · 데이터베이스 · 인터페이스 · 보안 · 운영')
+R.title('짐파인드(GYMFIND) 시스템 설계서', '앱 · 서버 · 데이터베이스 · 인터페이스 · 보안 · 운영')
 R.meta([
     ['문서 번호 · 판', 'GYMVIA-3 · r2 — 이전 판: FITLINK-3 r1 (docs/_보관/)'],
     ['작성일', '2026-11-25'],
-    ['기준 버전', '짐비아 2.24.0 (2026-12-24 배포) + 출시 전 서버 변경(기구 사진 판단 서버, 2026-12-26) — [현재] 구조와 [목표] 구조(네이버클라우드, D-020~D-038)를 함께 기록'],
+    ['기준 버전', '짐파인드(이전 짐비아) 2.24.0 (2026-12-24 배포) + 출시 전 서버 변경(기구 사진 판단 서버 2026-12-26, 회원 차단·회원 닉네임 찾기 2026-12-29) — [현재] 구조와 [목표] 구조(네이버클라우드, D-020~D-038)를 함께 기록'],
     ['시점 표시', '[현재] = 2.24.0에 있음(서버는 2026-12-28 상태) · [진행 중] = 서버에 만들었지만 앱 출시 전 · [목표] = 앞으로 만들 것 — NCP 단계 N2~N9(4번 4-7) 또는 로드맵 단계 병기 · [보류] = 마켓·배달·포인트 재개 시 (D-010)'],
     ['참조 표기', '"→ 4-2" = 4번 구축 계획서 2장 · "D-004" = 결정 · "Q-01" = 미결정 · "C-2" = 비용 항목 · "F-SIG-6.4" = 기능 ID · "N3" = 4번 4-7의 NCP 단계'],
     ['문서 체계', ['1 서비스·기능 정의서 r2', '2 버전 보고서 v2.24.0', '**3 시스템 설계서 r2 (이 문서)**', '4 구축 계획서 r2', '5 기능 추적표 r2']],
@@ -63,6 +63,9 @@ T(['판', '날짜', '내용'], [
     ['r2 보완', '2026-12-28', ['2.21.0~2.24.0 반영 [현재]: 커뮤니티 공유(D-034)·헬스장 운영자(앱 운영자 전용관, D-035)·PT 예약 요청(D-036)·알림함·FCM 푸시(push 액션, D-037) — 3장 자원·API, 4장 표(migration 005~008), 5장 인터페이스, 6장 권한, 8장 흐름',
                              '기구 사진 판단 서버 [진행 중 — 서버 연결 완료, 앱 출시 전]: 서브넷 gymvia-ai · 서버 gymvia-gear(SigLIP 2 + 종류 분류기, D-038) · /ai/gear → POST /classify · 구성도에 추가',
                              '작은 정리(#133): 관리자 웹 배포 뒤 Global Edge 자동 Purge, 주소 / → /index.html']],
+    ['r2 보완', '2026-12-29', ['이름 변경 짐파인드(GYMFIND, D-039, #137): 화면 문구·아이콘·관리자 웹·AI 코치 이름·OTP 발급자 "GYMFIND 관리자"만 바뀜 — 앱 ID·패키지·API 머리글·NCP 자원·DB 이름은 그대로',
+                             '[진행 중 — 서버 반영, 앱 2.25.0 출시 전] 커뮤니티 회원 차단(#138): migration 009 user_blocks, GET·PUT /community/blocks, 피드·댓글 조회에서 차단한 회원 제외, 댓글 알림 생략',
+                             '웹 계정 삭제 요청(#139): web/account-delete.html, 관리자 웹 회원 찾기에 닉네임(정확히) 추가 · 표 버전 9']],
 ], [1.6, 2.2, 13.2], size=9)
 R.page_break()
 
@@ -176,7 +179,7 @@ T(['위치', '내용'], [
     ['lib/data/', 'equipment.dart(기구·매칭·운동 찾기 규칙), gym_data.dart(헬스장·기구·운동 CSV에서 생성 — 직접 수정 금지), mock_data.dart(원본 목업 데이터·모델)'],
     ['lib/widgets/', 'common.dart(공통 UI·TapArea 등), gym_map.dart(지도)'],
     ['lib/theme.dart', '색(C)·글꼴(F) — 원본 CSS 변수에서 시작, 2.20.0 디자인(디자이너 최종안 + 시안 A 밝은 금: C.gold F5CD62 · goldBright F8D877 · goldDeep D99A2B, 둥근 카드 14)'],
-    ['server/', '[현재] NCP 서버 코드(TypeScript, Node.js 22) — 액션 health · api · admin · migrate · push, db/migrations 001~008, node:test 테스트(PGlite·CI PostgreSQL), esbuild 한 파일 빌드 · server/gear-ai/(Python 기구 판단 서버, 설치 스크립트·확인 스크립트)'],
+    ['server/', '[현재] NCP 서버 코드(TypeScript, Node.js 22) — 액션 health · api · admin · migrate · push, db/migrations 001~009, node:test 테스트(PGlite·CI PostgreSQL), esbuild 한 파일 빌드 · server/gear-ai/(Python 기구 판단 서버, 설치 스크립트·확인 스크립트)'],
     ['admin/', '[현재] 관리자 웹(Flutter 웹, 이 앱 패키지를 함께 씀 — CSV 검사 규칙 공유) — 대시보드·카탈로그·CSV 가져오기·제보·공지·앱 설정·AI 사용량·회원·커뮤니티·운영자·PT 예약·관리자·감사 기록'],
     ['assets/brand/ · tool/brand/', '브랜드 시안과 생성 스크립트 — 앱 아이콘·시작 화면·웹 공유 이미지·온보딩 소개 이미지 (2.0.2)'],
 ], [3.2, 13.8], first_col_bold=True, size=8.5)
@@ -216,7 +219,7 @@ B(['상세 만들기 절차·비용 확인표: 4번 구축 계획서 4-13 · 이
 T(['항목', '내용'], [
     ['계정', '사업자 회원(와일드웨어) · 파트너 회원 — 메인 계정 2차 인증, 서브 계정 gymvia-admin(콘솔, NCP_INFRA_MANAGER)·gymvia-deploy(API 배포 전용) [현재 N1 완료]'],
     ['리전 · 네트워크', '한국 리전 VPC gymvia-vpc 10.10.0.0/16 — 서브넷 gymvia-db 10.10.1.0/24 · gymvia-fn 10.10.2.0/24 (둘 다 KR-2 · Private) [현재 — 2026-12-07 생성] · gymvia-ai 10.10.3.0/24 (KR-2, 기구 판단 서버) [현재 — 2026-12-26]'],
-    ['DB', 'Cloud DB for PostgreSQL gymvia-pg — 최소 사양, 고가용성 끔, 백업 켬, DB gymvia, 사용자 gymvia_app(접근 10.10.2.0/24만) [현재 — 표 버전 8, migration 001~008]'],
+    ['DB', 'Cloud DB for PostgreSQL gymvia-pg — 최소 사양, 고가용성 끔, 백업 켬, DB gymvia, 사용자 gymvia_app(접근 10.10.2.0/24만) [현재 — 표 버전 9, migration 001~009]'],
     ['접근 규칙 (ACG)', 'DB: TCP 5432 — 출처 10.10.2.0/24(함수 서브넷)만, 그 밖은 모두 막음 [현재] · gymvia-gear-acg: TCP 8080 — 출처 10.10.2.0/24만, 22(설치용)는 설치 뒤 삭제 [현재 2026-12-26]'],
     ['서버 코드', 'Cloud Functions 패키지 gymvia (nodejs:22, gymvia-fn 서브넷 연결) — 원본 server/ (TypeScript → esbuild 한 파일) · 액션 health · api(앱) · admin(관리자 웹) · migrate · push(Cron 1분마다, 2.24.0) [현재]'],
     ['기구 판단 서버', 'gymvia-gear — High CPU 2 vCPU · 4GB, Ubuntu 24.04, 사설 IP 10.10.3.10(공인 IP 없음), systemd 서비스(메모리 상한 3.5GB) · SigLIP 2 so400m ONNX(1.7GB) + 종류 분류기(classifier.json) — 모델 파일은 저장소 밖 · 원본 server/gear-ai/ [진행 중 — 연결 완료, 앱 출시 전, D-038]'],
@@ -299,7 +302,7 @@ B(['변환: dart run tool/data/import_gym_data.dart → 검사(오류는 파일�
    '일치 검사: test/gym_data_test.dart — CSV와 생성 파일이 다르면 테스트 실패',
    '매칭 규칙: 동일 모델 100 > 같은 브랜드·종류 85 > 같은 종류 60 (lib/data/equipment.dart, F-SIG-4.1)',
    '덧붙는 데이터: 승인된 운영자의 서버 목록(operator_gyms, 2.22.0)이 해당 헬스장 목록을 대체 — 서버 없는 웹 데모만 기기 안 운영자 등록 · 회원 제보가 "없어요" 제외 (D-006, D-035)'], size=9)
-R.h2('4-4. PostgreSQL 표 ([현재] migration 001~008 · [목표])')
+R.h2('4-4. PostgreSQL 표 ([현재] migration 001~009 · [목표])')
 B(['접근은 모두 API 서버를 거침 — "읽기·쓰기"는 API가 허용하는 대상 · 공통 열: id, created_at, updated_at · 표 정의는 server/db/migrations(SQL, 번호 순서로 적용)',
    '[종료] Firestore gear_reports/{uid__gym__gear} — 2.15.0부터 아래 gear_reports 표 (옛 제보 5건은 옮기지 않음, A안)'], size=9)
 T(['표', '주요 열', '읽기', '쓰기', 'NCP 단계'], [
@@ -316,6 +319,7 @@ T(['표', '주요 열', '읽기', '쓰기', 'NCP 단계'], [
     ['operators · operator_gyms · operator_gear_log', '신청(user_id, gym_id, status, business_no, contact, note, reason, decided_by) / 승인된 운영자의 보유 기구 목록 / 변경 기록(되돌리기용 prev)', '본인 · 관리자', '본인(신청·기구) · 관리자(승인)', 'N7-2 [현재]'],
     ['posts · comments · post_likes · post_reports · comment_reports', 'user_id, tag, body, hidden / 댓글 / 좋아요 / 신고(서로 다른 3명 → 자동 숨김)', '모든 토큰(숨김 제외) / 관리자', '카카오 회원 · 관리자(숨김·삭제)', 'N7-1 [현재]'],
     ['trainers · pt_requests', '헬스장 트레이너(이름·전문 분야·가격·소개, 숨김·지움) / 요청(희망 시간 slots, 목표·메모, 전화번호, status, 확정 시간, 사유)', '모두 / 당사자·그 헬스장 운영자(전화번호는 운영자만)', '운영자 / 회원·운영자', 'N7-3 [현재]'],
+    ['user_blocks', '차단(차단한 회원 → 차단된 회원, 같은 쌍 1번, 자기 자신 불가, 회원 삭제 시 함께 삭제) — 최대 500명', '본인', '서버', '커뮤니티 차단 [진행 중 2026-12-29, 앱 2.25.0]'],
     ['notifications · push_tokens', '알림(kind, 제목 60자·내용 200자, 이동할 곳, 읽은 시각, 보낼 상태·시도 횟수, 90일) / 기기 푸시 토큰 — 전화번호·메모·댓글 내용은 넣지 않음', '본인', '서버 · 본인(토큰)', '알림 [현재 2.24.0]'],
     ['challenges · groups · group_members · rankings', '제목·기간 / 진행도·가입일 / 지역·주차별 점수', '모두', '관리자 · 서버 · 본인(가입)', 'N7 이후 [목표]'],
     ['mate_profiles · mate_requests', 'gym_id, time_slot, goal / from, to, status', '공개 설정 · 당사자', '본인 / 서버', 'N7 이후 [목표]'],
@@ -358,6 +362,7 @@ T(['API', '입력', '출력', '주요 오류'], [
     ['POST /ai/coach', 'question(1~500자), context(숫자·짧은 글 20개까지)', 'answer, remaining', 'ai-limit(429) · ai-off · ai-busy · ai-not-ready(503) · ai-failed(502)'],
     ['POST /ai/gear [진행 중]', 'image(base64 jpg·png, 100만 자 이하 — 앱은 긴 변 1024px로 줄여 보냄), format', 'candidates[{id, confidence}], category(1순위 종류 또는 null=기타), remaining', 'ai-off · ai-limit · ai-failed(502, reason에 원인 코드만)'],
     ['POST /ai/inbody', 'image, format', 'values{weight, muscle, fatPct}, found, remaining', 'ai-limit · ai-failed (못 읽은 칸은 null)'],
+    ['/community/blocks [진행 중]', 'PUT {post|comment} 차단 · {id, remove: true} 풀기', 'GET → blocks[{id, nickname, at}] (사용자 ID는 주지 않음)', 'member-only · not-found · too-many(500)'],
     ['/community/* [현재]', '글(tag, body) · 댓글 · 좋아요 · 신고(reason)', 'posts[{id, nickname, mine, liked, hidden …}] · 댓글 목록', 'member-only · nickname-required · banned · too-many'],
     ['POST /operator/apply · PUT /operator/gyms/{gym}/gear [현재]', '헬스장, 사업자번호, 연락처, 메모 / 기구 id 목록', '신청 상태 / 반영된 목록(카탈로그 판 올림)', 'member-only · already-applied · not-operator · too-many'],
     ['POST /pt/requests [현재]', 'trainerId, slots(1~3, 30분 단위·30일 안), goal·note(선택), phone', 'request(status=pending)', 'member-only · too-many · wrong-status(취소)'],
@@ -447,7 +452,8 @@ T(['항목', '[현재]', '[목표]'], [
     ['AI 전송', 'NAVER Cloud(국내) CLOVA — 자유 질문 + 켜 두면 숫자 기록 요약, 결과지 사진은 처리 후 저장 안 함 (2.16.0)', '기구 사진 → 우리 판단 서버(NCP 국내, 저장 안 함, D-038) · 음식 사진(N8) · 음성은 처리 후 저장 안 함 (D-024)'],
     ['공개 범위', '제보는 누구 것인지 내보내지 않음(mine만) · 글·댓글은 닉네임 (2.21.0) · 관리자 웹도 닉네임만, 사용자 ID 없음', '메이트 프로필은 본인 공개 설정 시'],
     ['삭제 권리', '마이 → 내 기구 제보 지우기, 기록 백업 파일(2.11.0), 기록 보관 동의 철회(서버 기록 삭제)·회원 탈퇴(DELETE /me, 2.17.0), 로그아웃·푸시 끄기 시 푸시 토큰 삭제(2.24.0)', '데이터 내려받기(서버 기록)'],
-    ['처리방침', 'web/privacy.html + 마이 메뉴 — 문의처 짐비아 운영팀 · gymvia.cs@gmail.com (D-009), 위탁 NAVER Cloud(국내), AI 처리, 푸시 Google LLC(FCM) 국외 이전 명시 (개정 2026-12-24) · 커뮤니티 운영 정책 web/community.html', '기구 사진 판단(저장 안 함) 추가 — 기구 사진 AI 출시 때 · 앱 이름 변경 시 표기 변경'],
+    ['처리방침', 'web/privacy.html + 마이 메뉴 — 문의처 짐파인드 운영팀 · gymvia.cs@gmail.com (D-009), 위탁 NAVER Cloud(국내), AI 처리, 푸시 Google LLC(FCM) 국외 이전 명시 (개정 2026-12-24) · 커뮤니티 운영 정책 web/community.html', '기구 사진 판단(저장 안 함) 추가 — 기구 사진 AI 출시 때 · 앱 이름 변경 시 표기 변경'],
+    ['계정 삭제', 'web/account-delete.html (처리방침 6항 링크)', '앱 마이 → 회원 탈퇴 / 앱이 없으면 이메일(닉네임 + 대략의 가입·마지막 사용 시기) → 관리자 웹 회원에서 닉네임으로 찾아 7일 안에 삭제(full 권한, 사유) — Google Play 계정 삭제 정책 (2026-12-29)'],
     ['만 14세 미만', '—', '결제·커뮤니티 제한 또는 법정대리인 동의'],
 ], [2.6, 6.4, 8.0], size=8.5)
 
@@ -458,7 +464,7 @@ R.h2('7-1. 저장소 구성')
 T(['폴더', '내용'], [
     ['lib/ · test/', 'Flutter 앱과 테스트 [현재]'],
     ['data/ · tool/data/', '헬스장·기구 CSV와 검사·생성 도구 [현재] → Cloud DB 가져오기 [N3]'],
-    ['web/', '웹 앱 껍데기, privacy.html [현재]'],
+    ['web/', '웹 앱 껍데기, privacy.html · community.html(운영 정책) · account-delete.html(계정 삭제 요청) [현재]'],
     ['android/ · ios/ · …', '플랫폼 폴더 (flutter create 생성), Android 서명 설정'],
     ['.github/workflows/', 'ci.yml(앱 + server 작업) · release.yml [현재] + NCP 배포(수동 실행) [목표 N2]'],
     ['server/', 'NCP 서버 코드(TypeScript) [현재: health] → API · db/migrations [N3]'],
@@ -559,6 +565,7 @@ flow('8-8. [현재] 커뮤니티 글 (N7-1, 2.21.0)', 'F-COMM-1.1, F-COMM-1.2, F
     '읽기: 모든 앱 토큰 → GET /community/posts (숨긴 글·내가 신고한 글 제외, 내 숨긴 글은 나에게 "숨김"으로)',
     '쓰기: 카카오 회원 → 닉네임(PUT /me/nickname) → POST /community/posts · 댓글 · 좋아요(화면에 먼저 반영) — 하루 글 20·댓글 100',
     '신고: 서로 다른 3명이면 자동 숨김 → 관리자 웹 커뮤니티에서 숨김·복구·삭제(사유)·이용 제한(0~365일), 모두 감사 기록 · 내 글에 남의 댓글 → 알림(2.24.0)',
+    '차단 [진행 중, 앱 2.25.0]: 글·댓글 메뉴 → PUT /community/blocks → 이후 조회에서 그 회원 글·댓글 제외(NOT EXISTS user_blocks), 그 회원이 내 글에 댓글을 달아도 알림 없음 · 상대에게 알리지 않음',
     '[목표] 글 사진: API가 업로드 주소 발급 → Object Storage',
 ])
 flow('8-10. [현재] PT 예약 요청 (N7-3, 2.23.0)', 'F-HOME-16, F-HOME-16.1, F-HOME-16.2 · D-036, D-017', [
