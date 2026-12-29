@@ -184,7 +184,7 @@ void main() {
     final server = FakeServer({
       'GET /admin/members': (r) => {
         'members': [
-          {'id': id, 'providers': ['kakao'], 'createdAt': '2026-12-12T01:00:00Z', 'lastSeen': '2026-12-12T02:00:00Z', 'recordsConsent': true, 'records': 12, 'reports': 3},
+          {'id': id, 'nickname': '스쿼트퀸', 'providers': ['kakao'], 'createdAt': '2026-12-12T01:00:00Z', 'lastSeen': '2026-12-12T02:00:00Z', 'recordsConsent': true, 'records': 12, 'reports': 3},
         ],
       },
       'DELETE /admin/members/$id': (r) => {'ok': true},
@@ -192,13 +192,13 @@ void main() {
     final session = Session(AdminApi('https://api.test/dev', client: server.client))..signIn('session-1', const Admin('a1', 'full@gymvia.kr', 'full'));
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: MembersScreen(session: session))));
     await tester.pumpAndSettle();
-    expect(find.text(id), findsOneWidget);
+    expect(find.text('스쿼트퀸 · $id'), findsOneWidget);
     expect(find.textContaining('기록 보관 동의 · 기록 12줄 · 기구 제보 3건'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), id);
+    await tester.enterText(find.byType(TextField), '스쿼트퀸');
     await tester.tap(find.text('찾기'));
     await tester.pumpAndSettle();
-    expect(server.requests.last.url.queryParameters['q'], id);
+    expect(server.requests.last.url.queryParameters['q'], '스쿼트퀸');
 
     await tester.tap(find.byTooltip('탈퇴 처리'));
     await tester.pumpAndSettle();

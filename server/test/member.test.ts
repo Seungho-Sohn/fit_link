@@ -190,7 +190,12 @@ test('토큰 새로 받기 · 동의 · 기록 동기화 · 철회하면 삭제 
     assert.equal(list[0].records, 1);
     assert.equal(list[0].recordsConsent, true);
     assert.ok(!JSON.stringify(list).includes('1234567890')); // 카카오 회원번호는 내보내지 않음
-    assert.equal((await admin('get', '/admin/members', 'view', { query: { q: 'abc' } })).body.code, 'invalid-argument');
+    assert.equal((await admin('get', '/admin/members', 'view', { query: { q: 'a b' } })).body.code, 'invalid-argument');
+    // 닉네임으로 찾기 (웹 탈퇴 요청) — 대소문자 무시, 정확히 같을 때만
+    assert.equal((await call('put', '/me/nickname', { token: m, body: { nickname: 'SquatQueen' } })).status, 200);
+    const found = (await admin('get', '/admin/members', 'view', { query: { q: 'squatqueen' } })).body.members;
+    assert.deepEqual(found.map((x: { id: string; nickname: string }) => [x.id, x.nickname]), [[list[0].id, 'SquatQueen']]);
+    assert.equal((await admin('get', '/admin/members', 'view', { query: { q: 'squat' } })).body.members.length, 0);
 
     const off = await call('put', '/me/consent', { token: m, body: { records: false } });
     assert.equal(off.body.deleted, 2);

@@ -14,6 +14,7 @@ import {
   verifyPassword,
 } from './auth-crypto.ts';
 import { bumpCatalog, checkId, exerciseIn, gearIn, gearList, gymIn, loadCatalog, setGymGear, upsertExercise, upsertGear, upsertGym } from './catalog.ts';
+import { nicknamePattern } from './community-api.ts';
 import { setOperatorGear } from './operator-api.ts';
 import { notify } from './notify.ts';
 
@@ -559,21 +560,24 @@ const deleteConfig: Handler = async (req, v, deps) => {
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** 회원 찾기 — 회원 ID(UUID) 전체 또는 닉네임 정확히 (웹 탈퇴 요청은 닉네임으로 옴 — 가입·마지막 접속 시기로 본인 확인) */
 const listMembers: Handler = async (req, _v, deps) => {
   await session(req, deps, 'view');
   const q = (req.query.q ?? '').trim().toLowerCase();
-  if (q && !uuidPattern.test(q)) throw bad('회원 ID(UUID) 전체를 넣어 주세요.');
+  const by = !q ? null : uuidPattern.test(q) ? 'u.id = $1' : nicknamePattern.test(q) ? 'lower(u.nickname) = $1' : undefined;
+  if (by === undefined) throw bad('회원 ID(UUID) 전체 또는 닉네임을 정확히 넣어 주세요.');
   const { rows } = await deps.sql.query<Record<string, unknown>>(
-    `SELECT u.id, u.created_at, u.last_seen, u.records_consent_at,
+    `SELECT u.id, u.nickname, u.created_at, u.last_seen, u.records_consent_at,
             (SELECT array_agg(provider ORDER BY provider) FROM user_logins WHERE user_id = u.id) AS providers,
             (SELECT count(*) FROM user_records WHERE user_id = u.id AND data IS NOT NULL)::int AS records,
             (SELECT count(*) FROM gear_reports WHERE user_id = u.id)::int AS reports
-     FROM users u WHERE u.kind = 'member' ${q ? 'AND u.id = $1' : ''} ORDER BY u.created_at DESC LIMIT 100`,
-    q ? [q] : [],
+     FROM users u WHERE u.kind = 'member' ${by ? `AND ${by}` : ''} ORDER BY u.created_at DESC LIMIT 100`,
+    by ? [q] : [],
   );
   return json(200, {
     members: rows.map((r) => ({
       id: r.id,
+      nickname: r.nickname ?? null,
       providers: (r.providers as string[] | null) ?? [],
       createdAt: iso(r.created_at as string),
       lastSeen: iso(r.last_seen as string),
