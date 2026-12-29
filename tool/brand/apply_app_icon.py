@@ -89,7 +89,7 @@ def main():
     # 스토어 등록용
     out = p('assets', 'brand', 'app_icon', 'store')
     os.makedirs(out, exist_ok=True)
-    rgb(icon, 512).save(os.path.join(out, 'play_store_512.png'))   # Google Play 고해상도 아이콘 512×512
+    rgb(icon, 512).convert('RGBA').save(os.path.join(out, 'play_store_512.png'))   # Google Play 고해상도 아이콘 512×512 (32비트 PNG 요구)
     rgb(icon, 1024).save(os.path.join(out, 'app_store_1024.png'))  # App Store 1024×1024 (알파 없음)
     print('앱 아이콘 적용 완료')
 
