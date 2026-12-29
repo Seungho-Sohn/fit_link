@@ -1,4 +1,5 @@
 // 회원 (N5) — 개수만 보여요 (D-022: 개인 기록 내용·카카오 회원번호는 보여 주지 않음), 탈퇴 처리는 full만
+// 웹 탈퇴 요청(web/account-delete.html)은 닉네임으로 와요 — 닉네임으로 찾고 가입·마지막 접속 시기로 본인인지 확인
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -52,7 +53,7 @@ class _MembersScreenState extends State<MembersScreen> {
                     child: TextField(
                       controller: _q,
                       onSubmitted: (_) => _search(),
-                      decoration: const InputDecoration(labelText: '회원 ID로 찾기 (문의에 적힌 ID 전체)', border: OutlineInputBorder(), isDense: true),
+                      decoration: const InputDecoration(labelText: '회원 ID 전체 또는 닉네임(정확히)으로 찾기', border: OutlineInputBorder(), isDense: true),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -64,7 +65,7 @@ class _MembersScreenState extends State<MembersScreen> {
             if (rows.isEmpty) const ListTile(title: Text('회원이 없어요')),
             for (final m in rows)
               ListTile(
-                title: SelectableText(m['id'] as String),
+                title: SelectableText(m['nickname'] is String ? '${m['nickname']} · ${m['id']}' : m['id'] as String),
                 subtitle: Text(
                   '${(m['providers'] as List).map(_provider).join(', ')} · 가입 ${when(m['createdAt'] as String?)} · 마지막 접속 ${when(m['lastSeen'] as String?)}\n'
                   '기록 보관 ${m['recordsConsent'] == true ? '동의' : '안 함'} · 기록 ${m['records']}줄 · 기구 제보 ${m['reports']}건',
