@@ -1,7 +1,10 @@
-# v1.2.3 형태의 태그를 올리면 테스트 → 정식 키로 서명한 APK 빌드 → GitHub Release에 첨부.
+# v1.2.3 형태의 태그를 올리면 테스트 → 정식 키로 서명한 APK · AAB 빌드
+#   - APK(휴대폰용 ARM): GitHub Release에 첨부 — 지금처럼 직접 내려받아 설치
+#   - AAB(Android App Bundle): Google Play 업로드용 — 이 실행의 Artifacts(gymfind-X.Y.Z-aab)에서 받아 Play Console에 올림
+#     Play는 새 앱에 AAB만 받는다. 설치 파일이 아니라서 Release에는 올리지 않음.
 #   git tag v1.0.1 && git push origin v1.0.1
 # 필요한 저장소 Secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-name: Release APK
+name: Release APK · AAB
 
 on:
   push:
@@ -77,10 +80,29 @@ jobs:
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee signer.txt
           grep -q "CN=FIT LINK" signer.txt
-          mv build/app/outputs/flutter-apk/app-release.apk "gymvia-${{ steps.ver.outputs.name }}.apk"
+          mv build/app/outputs/flutter-apk/app-release.apk "gymfind-${{ steps.ver.outputs.name }}.apk"
+
+      - name: AAB 빌드 (Google Play용)
+        # CPU 종류를 따로 지정하지 않음 — Play가 기기마다 필요한 부분만 나눠 보낸다 (로컬 확인: arm · arm64, 약 64MB)
+        run: flutter build appbundle --release --build-name=${{ steps.ver.outputs.name }} --dart-define=APP_VERSION=${{ steps.ver.outputs.name }} --build-number=${{ steps.ver.outputs.code }}
+
+      - name: AAB도 정식 키로 서명됐는지 확인
+        # AAB는 jar 방식 서명 — 개발용 키(CN=Android Debug)면 Play 업로드 키와 달라 거절되므로 여기서 멈춘다
+        run: |
+          aab=build/app/outputs/bundle/release/app-release.aab
+          keytool -printcert -jarfile "$aab" | tee aab-signer.txt
+          grep -q "CN=FIT LINK" aab-signer.txt
+          mv "$aab" "gymfind-${{ steps.ver.outputs.name }}.aab"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gymfind-${{ steps.ver.outputs.name }}-aab
+          path: gymfind-${{ steps.ver.outputs.name }}.aab
+          retention-days: 90
+          if-no-files-found: error
 
       - uses: softprops/action-gh-release@v2
         with:
-          name: 짐비아 GYMVIA ${{ steps.ver.outputs.name }}
-          files: gymvia-${{ steps.ver.outputs.name }}.apk
+          name: 짐파인드 GYMFIND ${{ steps.ver.outputs.name }}
+          files: gymfind-${{ steps.ver.outputs.name }}.apk
           generate_release_notes: true

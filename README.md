@@ -48,7 +48,7 @@ GitHub에 push하거나 PR을 올리면 GitHub Actions가 `analyze`·`test`·웹
 
 ## Android APK 배포
 
-- `v2.0.0` 같은 태그를 올리면 GitHub Actions가 테스트 → 정식 키로 서명한 APK 빌드 → [Releases](https://github.com/Seungho-Sohn/fit_link/releases)에 `gymvia-2.0.0.apk` 같은 파일 첨부까지 자동으로 합니다 (`.github/workflows/release.yml`).
+- `v2.0.0` 같은 태그를 올리면 GitHub Actions가 테스트 → 정식 키로 서명한 APK 빌드 → [Releases](https://github.com/Seungho-Sohn/fit_link/releases)에 `gymfind-2.25.0.apk` 같은 파일 첨부까지 자동으로 합니다. Google Play 업로드용 AAB(`gymfind-X.Y.Z.aab`)도 같은 키로 만들어 그 실행의 Artifacts에 올립니다 (`.github/workflows/release.yml`).
   ```bash
   git tag v1.0.1 && git push origin v1.0.1
   ```
