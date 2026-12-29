@@ -60,9 +60,9 @@ String daysLabel(Set<int> days) {
 typedef ReminderSlot = ({int id, int? weekday, int hour, int minute, String title, String body});
 
 const workoutTitle = '오늘 운동할 시간이에요 💪';
-const workoutBody = '짐비아에서 오늘의 맞춤 루틴을 확인해 보세요';
+const workoutBody = '짐파인드에서 오늘의 맞춤 루틴을 확인해 보세요';
 const waterTitle = '물 한 잔 마실 시간이에요 💧';
-const waterBody = '하루 8잔 목표 — 마시고 짐비아에 기록해요';
+const waterBody = '하루 8잔 목표 — 마시고 짐파인드에 기록해요';
 
 /// 설정 → 예약할 알림 목록. 운동은 요일마다 100+요일, 물은 200+순서.
 List<ReminderSlot> reminderSlots(ReminderSettings s) => [

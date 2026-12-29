@@ -496,7 +496,7 @@ class _B2BViewState extends State<B2BView> {
         header: _gearHeader(desc),
         footer: [GoldButton(_s.kakao.available ? '카카오로 로그인' : '카카오 로그인 준비 중', upper: false, onTap: _s.kakao.available ? _s.loginKakao : null)],
         children: const [
-          HintCard('카카오 회원만 운영자 신청을 할 수 있어요.', '로그인하고 운영자 신청을 보내면 짐비아 운영팀이 사업자등록증이나 전화로 헬스장 운영자인지 확인한 뒤 승인해 드려요.', top: 0),
+          HintCard('카카오 회원만 운영자 신청을 할 수 있어요.', '로그인하고 운영자 신청을 보내면 짐파인드 운영팀이 사업자등록증이나 전화로 헬스장 운영자인지 확인한 뒤 승인해 드려요.', top: 0),
         ],
       );
     }
@@ -592,7 +592,7 @@ class _B2BViewState extends State<B2BView> {
               const SizedBox(height: 4),
               Text(
                 switch (a.status) {
-                  OperatorStatus.pending => '짐비아 운영팀이 사업자등록증·전화로 확인하고 있어요. 승인되면 이 화면에서 기구를 등록할 수 있어요.',
+                  OperatorStatus.pending => '짐파인드 운영팀이 사업자등록증·전화로 확인하고 있어요. 승인되면 이 화면에서 기구를 등록할 수 있어요.',
                   _ => '사유: ${a.reason ?? '-'} · 내용을 고쳐 다시 신청할 수 있어요.',
                 },
                 style: F.inter(size: 10, color: C.textDim, h: 1.45),
@@ -715,7 +715,7 @@ class _B2BViewState extends State<B2BView> {
         Align(
           alignment: Alignment.centerLeft,
           child: TapArea(
-            onTap: () => _s.toast('기구 추가 요청이 짐비아 운영팀에 전달됐어요'),
+            onTap: () => _s.toast('기구 추가 요청이 짐파인드 운영팀에 전달됐어요'),
             label: '목록에 없는 기구 추가 요청',
             minSize: 36,
             alignment: Alignment.centerLeft,

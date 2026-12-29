@@ -617,7 +617,7 @@ class AppState extends ChangeNotifier {
       final a = await operators.apply(gymId: id, businessNo: businessNo, contact: contact, note: note);
       operatorApps = [for (final x in operatorApps) if (x.gymId != a.gymId) x, a];
       notifyListeners();
-      toast('운영자 신청을 보냈어요 · 짐비아 운영팀이 확인한 뒤 알려 드려요');
+      toast('운영자 신청을 보냈어요 · 짐파인드 운영팀이 확인한 뒤 알려 드려요');
       return null;
     } catch (e) {
       return _operatorText(e, '신청하지 못했어요. 잠시 후 다시 시도해 주세요');
@@ -1599,9 +1599,9 @@ class AppState extends ChangeNotifier {
   /// "gymvia-backup-2026-12-04.json"
   String backupFileName() => 'gymvia-backup-${dayKey(now())}.json';
 
-  /// 백업 파일을 읽어 확인용 요약을 만든다. 짐비아 백업이 아니거나 형식이 다르면 error.
+  /// 백업 파일을 읽어 확인용 요약을 만든다. 짐파인드 백업이 아니거나 형식이 다르면 error.
   ({Map<String, dynamic>? data, String? summary, String? error}) readBackup(String text) {
-    const notBackup = '짐비아 백업 파일이 아니에요';
+    const notBackup = '짐파인드 백업 파일이 아니에요';
     try {
       final j = jsonDecode(text);
       if (j is! Map || j['kind'] != backupKind || j['data'] is! Map) return (data: null, summary: null, error: notBackup);

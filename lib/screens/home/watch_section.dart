@@ -59,7 +59,7 @@ class _WatchSectionState extends State<WatchSection> {
     if (!mounted) return;
     setState(() => busy = false);
     if (!ok) {
-      _s.toast('허용된 항목이 없어요. Health Connect에서 짐비아 권한을 켜 주세요');
+      _s.toast('허용된 항목이 없어요. Health Connect에서 짐파인드 권한을 켜 주세요');
       return;
     }
     _s.setHealthLinked(true);
@@ -141,7 +141,7 @@ class _WatchSectionState extends State<WatchSection> {
       ]),
       if (t != null && t.empty) ...[
         const SizedBox(height: 10),
-        _note('Health Connect에 오늘 기록이 없어요. 삼성 헬스 → 설정 → Health Connect에서 동기화를 켰는지, 짐비아에 읽기 권한을 줬는지 확인해 주세요.'),
+        _note('Health Connect에 오늘 기록이 없어요. 삼성 헬스 → 설정 → Health Connect에서 동기화를 켰는지, 짐파인드에 읽기 권한을 줬는지 확인해 주세요.'),
       ],
       if (t != null && t.workouts.isNotEmpty) ...[
         const SizedBox(height: 14),

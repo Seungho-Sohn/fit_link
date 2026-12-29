@@ -1,5 +1,5 @@
 // N7-2 헬스장 운영자 (구축계획서 4-19, D-035) — 우리 서버의 /operator/* 를 부른다.
-// 카카오 회원이 운영자 신청 → 짐비아 운영팀이 서류·전화로 확인해 승인 → 승인된 헬스장의 보유 기구를 등록하면
+// 카카오 회원이 운영자 신청 → 짐파인드 운영팀이 서류·전화로 확인해 승인 → 승인된 헬스장의 보유 기구를 등록하면
 // 서버의 기준 데이터(GET /catalog)에 바로 반영돼 모든 회원의 헬스장 찾기에 쓰인다.
 // 실패하면 OperatorException(code: 서버 코드 또는 network) — 화면은 안내 문구를 보여 준다.
 import 'gear_cloud_ncp.dart' show GymviaApi, GymviaApiException;

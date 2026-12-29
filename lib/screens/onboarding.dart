@@ -16,7 +16,7 @@ class OnboardingOverlay extends StatefulWidget {
 }
 
 class _OnboardingOverlayState extends State<OnboardingOverlay> {
-  bool intro = true; // 맨 처음: 짐비아 대표이미지 소개 화면
+  bool intro = true; // 맨 처음: 짐파인드 대표이미지 소개 화면
   int idx = 0;
   final List<int?> sel = [null, null, null];
 
@@ -34,9 +34,9 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
     }
   }
 
-  /// 소개 화면 (2026-12-11 확정): 금박 핀 + GYMVIA(Cinzel 금박) + 짐비아(Pretendard 금색) + 특허 배지
+  /// 소개 화면 (2026-12-11 확정): 금박 핀 + GYMFIND(Cinzel 금박) + 짐파인드(Pretendard 금색) + 특허 배지
   /// + 굵은 한 줄 소개 + 2×2 기능 칸(기구 찾기·운동 기록·식단 기록·AI 코치) + 큰 시작하기 버튼(스크롤 없이 보임)
-  /// 세리프는 GYMVIA에만, 나머지 한글은 모두 Pretendard(가독성). 화면이 작으면(LayoutBuilder) 조금씩 줄여 버튼이 잘리지 않게.
+  /// 세리프는 GYMFIND에만, 나머지 한글은 모두 Pretendard(가독성). 화면이 작으면(LayoutBuilder) 조금씩 줄여 버튼이 잘리지 않게.
   Widget _intro() {
     const foil = LinearGradient(
       begin: Alignment.topCenter,
@@ -96,14 +96,14 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
             child: Center(
               child: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Image.asset(heroImage, width: small ? 60 : 72, semanticLabel: '짐비아 GYMVIA — 기구 사진 한 장으로 내게 맞는 헬스장을 찾아요'),
+                  Image.asset(heroImage, width: small ? 60 : 72, semanticLabel: '짐파인드 GYMFIND — 기구 사진 한 장으로 내게 맞는 헬스장을 찾아요'),
                   SizedBox(height: small ? 10 : 16),
                   ExcludeSemantics(
                     child: ShaderMask(
                       shaderCallback: (r) => foil.createShader(r),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text('GYMVIA', style: GoogleFonts.cinzel(fontSize: small ? 38 : 44, fontWeight: FontWeight.w900, letterSpacing: 4, height: 1.1, color: Colors.white)),
+                        child: Text('GYMFIND', style: GoogleFonts.cinzel(fontSize: small ? 38 : 44, fontWeight: FontWeight.w900, letterSpacing: 4, height: 1.1, color: Colors.white)),
                       ),
                     ),
                   ),
@@ -113,8 +113,8 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
                       rule(),
                       const SizedBox(width: 12),
                       Padding(
-                        padding: const EdgeInsets.only(left: 12), // 마지막 글자 뒤 자간만큼 왼쪽도 띄워 정가운데
-                        child: Text('짐비아', style: pre(15, FontWeight.w700, const Color(0xFFE6C77F), ls: 12)),
+                        padding: const EdgeInsets.only(left: 8), // 마지막 글자 뒤 자간만큼 왼쪽도 띄워 정가운데
+                        child: Text('짐파인드', style: pre(15, FontWeight.w700, const Color(0xFFE6C77F), ls: 8)),
                       ),
                       Transform.flip(flipX: true, child: rule()),
                     ]),
@@ -221,7 +221,7 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
               child: pick == null
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Text('위에서 하나를 선택하면\n짐비아가 맞춰줄 설정을 미리 보여드려요',
+                      child: Text('위에서 하나를 선택하면\n짐파인드가 맞춰줄 설정을 미리 보여드려요',
                           textAlign: TextAlign.center, style: F.inter(size: 11, color: C.textFaint, w: FontWeight.w300, h: 1.6)),
                     )
                   : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -245,13 +245,13 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
               ),
           ]),
         ),
-        // 1단계에서만 GYMVIA 브랜드 표시
+        // 1단계에서만 GYMFIND 브랜드 표시
         if (idx == 0)
           Center(
             child: Column(children: [
               Container(width: 44, height: 1, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Colors.transparent, C.goldDim, Colors.transparent]))),
               const SizedBox(height: 7),
-              const HoloWordmark('GYMVIA', size: 30),
+              const HoloWordmark('GYMFIND', size: 30),
             ]),
           ),
         const SizedBox(height: 6),
@@ -265,7 +265,7 @@ class _OnboardingOverlayState extends State<OnboardingOverlay> {
             ),
         ]),
         const SizedBox(height: 16),
-        GoldButton(idx < obSteps.length - 1 ? '다음' : '짐비아 시작하기', onTap: next),
+        GoldButton(idx < obSteps.length - 1 ? '다음' : '짐파인드 시작하기', onTap: next),
       ]),
     );
   }

@@ -71,7 +71,7 @@ export function checkTotp(key: Buffer, code: unknown, nowSec: number, lastStep: 
 export const newTotpKey = (): Buffer => randomBytes(20);
 
 export const otpauthUri = (key: Buffer, email: string): string =>
-  `otpauth://totp/${encodeURIComponent(`GYMVIA 관리자:${email}`)}?secret=${base32(key)}&issuer=${encodeURIComponent('GYMVIA 관리자')}&algorithm=SHA1&digits=6&period=30`;
+  `otpauth://totp/${encodeURIComponent(`GYMFIND 관리자:${email}`)}?secret=${base32(key)}&issuer=${encodeURIComponent('GYMFIND 관리자')}&algorithm=SHA1&digits=6&period=30`;
 
 /* ---------- OTP 비밀 암호화 (DB에는 암호문만) ---------- */
 

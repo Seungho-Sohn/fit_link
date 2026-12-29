@@ -1,4 +1,4 @@
-// GYMVIA 관리자 웹 v1 (구축 계획서 4-8 다 · 4-14 마) — Object Storage + Global Edge로 제공, 서버는 admin 액션
+// GYMFIND 관리자 웹 v1 (구축 계획서 4-8 다 · 4-14 마) — Object Storage + Global Edge로 제공, 서버는 admin 액션
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -32,7 +32,7 @@ class AdminApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'GYMVIA 관리자',
+    title: 'GYMFIND 관리자',
     debugShowCheckedModeBanner: false,
     // 한글은 앱과 같은 Pretendard (fit_link 패키지에 들어 있는 글꼴 — 웹이 글꼴을 따로 내려받지 않음)
     theme: ThemeData(colorSchemeSeed: const Color(0xFFB8933F), useMaterial3: true, fontFamily: 'packages/fit_link/Pretendard'),
@@ -104,7 +104,7 @@ class _ShellState extends State<Shell> {
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Column(
                 children: [
-                  Text('GYMVIA', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 2)),
+                  Text('GYMFIND', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 2)),
                   Text('관리자', style: Theme.of(context).textTheme.labelSmall),
                 ],
               ),

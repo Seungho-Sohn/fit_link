@@ -274,7 +274,7 @@ class MyScreen extends StatelessWidget {
 /// 개인정보 처리방침 (web/privacy.html 을 GitHub Pages로 게시)
 final privacyPolicyUrl = Uri.parse('https://seungho-sohn.github.io/fit_link/privacy.html');
 
-/// "짐비아 회원 · N주 연속" (이모티콘 없이) — 저장된 운동 기록으로 계산
+/// "짐파인드 회원 · N주 연속" (이모티콘 없이) — 저장된 운동 기록으로 계산
 Widget _kakaoCard() => Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Semantics(
@@ -306,7 +306,7 @@ Widget _kakaoCard() => Padding(
 
 String _streakLine() {
   final n = streakWeeks(AppState.I.workoutLog, AppState.I.now());
-  return n == 0 ? '짐비아 회원' : '짐비아 회원 · $n주 연속';
+  return n == 0 ? '짐파인드 회원' : '짐파인드 회원 · $n주 연속';
 }
 
 /// 배지 8개와 얻는 조건 · 진행

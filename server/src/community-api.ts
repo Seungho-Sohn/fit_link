@@ -44,7 +44,7 @@ function text(v: unknown, max: number, what: string): string {
 
 export const nicknamePattern = /^[가-힣A-Za-z0-9_]{2,12}$/;
 // 운영자·서비스로 오해할 이름 + 대표적인 욕설 (완전한 목록이 아님 — 나머지는 신고·관리자 웹으로)
-const reservedNames = ['운영자', '관리자', '매니저', '짐비아', 'gymvia', 'admin', 'official', '공식', '시발', '씨발', '개새', '병신', '좆', '섹스', 'fuck', 'shit'];
+const reservedNames = ['운영자', '관리자', '매니저', '짐파인드', 'gymfind', '짐비아', 'gymvia', 'admin', 'official', '공식', '시발', '씨발', '개새', '병신', '좆', '섹스', 'fuck', 'shit'];
 
 export function nicknameError(v: unknown): string | undefined {
   if (typeof v !== 'string') return '닉네임을 보내 주세요.';

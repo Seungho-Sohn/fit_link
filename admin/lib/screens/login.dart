@@ -140,7 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('GYMVIA 관리자', style: t.headlineSmall, textAlign: TextAlign.center),
+                    Text('GYMFIND 관리자', style: t.headlineSmall, textAlign: TextAlign.center),
                     const SizedBox(height: 20),
                     ...children,
                     if (_error != null)

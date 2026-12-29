@@ -59,7 +59,7 @@ void main() {
   test('잘못된 파일은 거절하고 지금 기록을 바꾸지 않음', () {
     final s = filled();
     for (final text in ['', 'hello', '[]', '{"kind":"other","data":{}}', '{"kind":"gymvia-backup"}']) {
-      expect(s.readBackup(text).error, '짐비아 백업 파일이 아니에요', reason: text);
+      expect(s.readBackup(text).error, '짐파인드 백업 파일이 아니에요', reason: text);
     }
     final future = jsonEncode({'kind': 'gymvia-backup', 'data': {'schema': 99}});
     expect(s.readBackup(future).error, contains('업데이트'));
@@ -124,7 +124,7 @@ void main() {
       await open(t);
       await t.tap(find.text('백업 불러오기'));
       await t.pump();
-      expect(find.text('짐비아 백업 파일이 아니에요'), findsOneWidget);
+      expect(find.text('짐파인드 백업 파일이 아니에요'), findsOneWidget);
       expect(find.text('불러오기'), findsNothing);
       await t.pump(const Duration(seconds: 5));
     });

@@ -1,11 +1,11 @@
 {
-    "name": "GYMVIA 관리자",
-    "short_name": "GYMVIA 관리자",
+    "name": "GYMFIND 관리자",
+    "short_name": "GYMFIND 관리자",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "GYMVIA 관리자 웹",
+    "description": "GYMFIND 관리자 웹",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

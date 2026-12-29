@@ -22,7 +22,7 @@ Future<bool> _share(String fileName, String json) async {
   final r = await SharePlus.instance.share(ShareParams(
     files: [XFile.fromData(bytes, mimeType: 'application/json', name: fileName)],
     fileNameOverrides: [fileName],
-    subject: '짐비아 백업 $fileName',
+    subject: '짐파인드 백업 $fileName',
   ));
   return r.status != ShareResultStatus.unavailable || r.raw.isNotEmpty;
 }
@@ -30,7 +30,7 @@ Future<bool> _share(String fileName, String json) async {
 Future<String?> _open() async {
   final f = await fs.openFile(acceptedTypeGroups: const [
     fs.XTypeGroup(
-      label: '짐비아 백업',
+      label: '짐파인드 백업',
       extensions: ['json'],
       mimeTypes: ['application/json', 'text/plain', 'application/octet-stream'],
       uniformTypeIdentifiers: ['public.json'],

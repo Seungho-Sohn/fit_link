@@ -62,7 +62,7 @@ class FcmPush implements PushChannel {
       // 백그라운드 푸시는 시스템이 이 채널로 띄운다 (AndroidManifest의 default_notification_channel_id)
       await FlutterLocalNotificationsPlugin()
           .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-          ?.createNotificationChannel(const AndroidNotificationChannel(pushChannelId, '짐비아 소식', description: 'PT 예약 결과, 운영자 신청 결과, 내 글의 댓글을 알려요', importance: Importance.high));
+          ?.createNotificationChannel(const AndroidNotificationChannel(pushChannelId, '짐파인드 소식', description: 'PT 예약 결과, 운영자 신청 결과, 내 글의 댓글을 알려요', importance: Importance.high));
       final p = FcmPush._();
       FirebaseMessaging.onMessageOpenedApp.listen((m) => p._opened.add(_tap(m)));
       final first = await FirebaseMessaging.instance.getInitialMessage();

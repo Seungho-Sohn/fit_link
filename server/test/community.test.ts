@@ -54,7 +54,8 @@ test('닉네임 규칙', () => {
   assert.ok(nicknameError('a')); // 짧음
   assert.ok(nicknameError('열세글자를넘는아주긴닉네임')); // 김
   assert.ok(nicknameError('공백 있음'));
-  assert.ok(nicknameError('짐비아운영자'));
+  assert.ok(nicknameError('짐파인드운영자'));
+  assert.ok(nicknameError('짐비아운영자')); // 옛 이름도 막음
   assert.ok(nicknameError('GymVia1'));
   assert.ok(nicknameError(3));
 });
