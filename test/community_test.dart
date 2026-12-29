@@ -1,3 +1,4 @@
+import 'dart:async';
 // N7-1 커뮤니티 공유 — AppState(가짜 서버) · ServerCommunity(가짜 HTTP) · 화면(쓰기 자격 → 닉네임 → 글쓰기 · 신고)
 import 'dart:convert';
 
@@ -29,7 +30,7 @@ class FakeCommunity implements CommunityService {
   @override
   Future<PostPage> posts({DateTime? before}) async {
     _check();
-    final all = [...stored]..sort((a, b) => b.at.compareTo(a.at));
+    final all = [for (final p in stored) if (!blocked.any((b) => b.nickname == p.nickname)) p]..sort((a, b) => b.at.compareTo(a.at));
     final from = before == null ? all : all.where((p) => p.at.isBefore(before)).toList();
     final page = from.take(pageSize).toList();
     return (posts: page, next: page.length == pageSize ? page.last.at : null);
@@ -93,6 +94,31 @@ class FakeCommunity implements CommunityService {
   Future<String> setNickname(String nickname) async {
     if (taken.contains(nickname)) throw const CommunityException('nickname-taken', '이미 쓰고 있는 닉네임이에요.');
     return nickname;
+  }
+
+  /// 차단 — 서버처럼 그 회원의 글·댓글을 다음 받기부터 뺌
+  final blocked = <CommunityBlock>[];
+  @override
+  Future<CommunityBlock> block(String kind, String id) async {
+    _check();
+    final name = kind == 'post'
+        ? stored.firstWhere((p) => p.id == id).nickname
+        : replies.values.expand((l) => l).firstWhere((c) => c.id == id).nickname;
+    final b = blocked.where((x) => x.nickname == name).firstOrNull ?? CommunityBlock(id: 'b${seq++}', nickname: name, at: clock);
+    if (!blocked.contains(b)) blocked.add(b);
+    return b;
+  }
+
+  @override
+  Future<void> unblock(String blockId) async {
+    _check();
+    blocked.removeWhere((b) => b.id == blockId);
+  }
+
+  @override
+  Future<List<CommunityBlock>> blocks() async {
+    _check();
+    return [...blocked];
   }
 }
 
@@ -167,6 +193,31 @@ void main() {
       expect(s.communityPosts.first.comments, 1);
     });
 
+    test('차단 — 그 회원의 글이 바로 빠지고, 목록에서 풀면 피드를 다시 받음, 실패하면 그대로', () async {
+      final p = server.add('귀찮은사람', '도배 1');
+      server.add('귀찮은사람', '도배 2');
+      final q = server.add('보통회원', '좋은 글');
+      server.pageSize = 10;
+      await s.loadCommunity();
+      expect(s.communityPosts.length, 3);
+
+      expect(await s.blockCommunity('post', p.id), '귀찮은사람');
+      expect(s.communityPosts.map((x) => x.id), [q.id]);
+      expect(s.communityBlocks!.single.nickname, '귀찮은사람');
+      expect(s.toJson().toString(), isNot(contains('귀찮은사람'))); // 기기에 저장하지 않음
+
+      await s.loadBlocks();
+      expect(s.communityBlocks!.length, 1);
+      expect(await s.unblockCommunity(s.communityBlocks!.single), isTrue);
+      expect(s.communityBlocks, isEmpty);
+      await pumpEventQueue();
+      expect(s.communityPosts.length, 3);
+
+      server.fail = true;
+      expect(await s.blockCommunity('post', p.id), isNull);
+      expect(s.communityPosts.length, 3);
+    });
+
     test('닉네임 — 앱 규칙 먼저, 서버 거절 이유 그대로', () async {
       expect(await s.setNickname('a'), contains('2~12자'));
       expect(await s.setNickname('철봉왕'), '이미 쓰고 있는 닉네임이에요.');
@@ -209,6 +260,20 @@ void main() {
     expect(await c.report('comment', 'c9', 'abuse'), isTrue);
     expect(sent.last.$2, '/community/comments/c9/report');
     expect(sent.last.$3, {'reason': 'abuse'});
+
+    reply = (_) => _json(200, {'block': {'id': 'b1', 'nickname': '귀찮은사람', 'at': '2026-12-29T00:00:00.000Z'}});
+    expect((await c.block('comment', 'c9')).nickname, '귀찮은사람');
+    expect((sent.last.$1, sent.last.$2), ('PUT', '/community/blocks'));
+    expect(sent.last.$3, {'comment': 'c9'});
+    await c.block('post', 'p1');
+    expect(sent.last.$3, {'post': 'p1'});
+    reply = (_) => _json(200, {'removed': true});
+    await c.unblock('b1');
+    expect((sent.last.$1, sent.last.$2), ('PUT', '/community/blocks'));
+    expect(sent.last.$3, {'id': 'b1', 'remove': true});
+    reply = (_) => _json(200, {'blocks': [{'id': 'b1', 'nickname': '귀찮은사람', 'at': '2026-12-29T00:00:00.000Z'}, {'bad': 1}]});
+    expect((await c.blocks()).single.id, 'b1');
+    expect((sent.last.$1, sent.last.$2), ('GET', '/community/blocks'));
 
     reply = (_) => _json(409, {'code': 'nickname-taken', 'message': '이미 쓰고 있는 닉네임이에요.'});
     await expectLater(c.setNickname('철봉왕'), throwsA(isA<CommunityException>().having((e) => e.code, 'code', 'nickname-taken')));
@@ -269,7 +334,7 @@ void main() {
     expect(s.communityPosts.first.text, '오늘 등 운동 완료');
     expect(find.text('오늘 등 운동 완료'), findsOneWidget);
 
-    await t.tap(find.bySemanticsLabel('글 메뉴 (신고)'));
+    await t.tap(find.bySemanticsLabel('글 메뉴 (신고 · 차단)'));
     await t.pumpAndSettle();
     await t.tap(find.text('신고하기'));
     await t.pumpAndSettle();
@@ -277,5 +342,30 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('하체 루틴 공유해요'), findsNothing);
     expect(server.reported.single, startsWith('post:p0:spam'));
+
+    // 차단 — 확인 창 → 그 회원 글이 사라짐 → 마이의 차단 목록과 같은 창에서 풀기
+    server.add('도배왕', '광고 글');
+    await s.loadCommunity();
+    await t.pumpAndSettle();
+    expect(find.text('광고 글'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('글 메뉴 (신고 · 차단)'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('이 회원 차단하기'));
+    await t.pumpAndSettle();
+    expect(find.text('도배왕님을 차단할까요?'), findsOneWidget);
+    await t.tap(find.text('차단하기'));
+    await t.pumpAndSettle();
+    expect(find.text('광고 글'), findsNothing);
+    expect(server.blocked.single.nickname, '도배왕');
+
+    unawaited(openBlockedUsers(t.element(find.byType(CommunityScreen))));
+    await t.pumpAndSettle();
+    expect(find.text('차단한 회원'), findsOneWidget);
+    expect(find.text('도배왕'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('도배왕 차단 풀기'));
+    await t.pumpAndSettle();
+    expect(server.blocked, isEmpty);
+    expect(find.text('차단한 회원이 없어요.'), findsOneWidget);
+    expect(find.text('광고 글'), findsOneWidget); // 피드를 다시 받아 보임
   });
 }

@@ -1,6 +1,7 @@
 // N7-1 커뮤니티 공유 (구축 계획서 4-18) — 글·댓글·좋아요·신고 · 닉네임
 // 보기: 앱 토큰이 있으면 누구나 (익명 포함) · 쓰기·좋아요·신고: 카카오 회원만, 글·댓글은 닉네임이 있어야
 // 신고: 서로 다른 회원 3명이면 자동 숨김 → 관리자 웹에서 되돌리기·지우기·이용 제한 (admin-api.ts)
+// 차단: 차단한 회원의 글·댓글은 내 화면에서 빠지고 그 회원의 댓글 알림도 오지 않음 (009_blocks)
 // 다른 사람의 사용자 ID는 내보내지 않는다 — 닉네임과 내 것인지(mine)만
 import { auth, type Deps } from './app-auth.ts';
 import { errorCode } from './db.ts';
@@ -18,6 +19,7 @@ export const hideAt = 3; // 서로 다른 회원의 신고 수 → 자동 숨김
 export const maxPostChars = 1000, maxCommentChars = 300;
 export const postsPerDay = 20, commentsPerDay = 100; // 하루(24시간) 쓰기 한도 — 도배 방지
 const pageMax = 50;
+export const maxBlocks = 500; // 한 회원이 차단할 수 있는 수
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const bad = (msg: string) => new HttpError(400, 'invalid-argument', msg);
@@ -121,7 +123,7 @@ const postOut = (p: PostRow) => ({
   hidden: p.hidden !== null, // 내 글만 숨김 상태로 보임
 });
 
-// 보이는 글 + 내 글(숨김이어도), 내가 신고한 글은 뺌
+// 보이는 글 + 내 글(숨김이어도), 내가 신고한 글 · 내가 차단한 회원의 글은 뺌
 const postSelect = `
   SELECT p.id, p.tag, p.body, p.created_at, p.hidden, u.nickname, p.user_id = $1 AS mine,
          (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id)::int AS likes,
@@ -129,7 +131,8 @@ const postSelect = `
          EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = $1) AS liked
   FROM posts p JOIN users u ON u.id = p.user_id
   WHERE (p.hidden IS NULL OR p.user_id = $1)
-    AND NOT EXISTS (SELECT 1 FROM post_reports r WHERE r.post_id = p.id AND r.user_id = $1)`;
+    AND NOT EXISTS (SELECT 1 FROM post_reports r WHERE r.post_id = p.id AND r.user_id = $1)
+    AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = $1 AND b.blocked_id = p.user_id)`;
 
 const listPosts: Handler = async (req, _v, deps) => {
   const me = await auth(req, deps);
@@ -201,7 +204,8 @@ const commentSelect = `
   SELECT c.id, c.body, c.created_at, c.hidden, u.nickname, c.user_id = $1 AS mine
   FROM comments c JOIN users u ON u.id = c.user_id
   WHERE (c.hidden IS NULL OR c.user_id = $1)
-    AND NOT EXISTS (SELECT 1 FROM comment_reports r WHERE r.comment_id = c.id AND r.user_id = $1)`;
+    AND NOT EXISTS (SELECT 1 FROM comment_reports r WHERE r.comment_id = c.id AND r.user_id = $1)
+    AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = $1 AND b.blocked_id = c.user_id)`;
 
 const listComments: Handler = async (req, v, deps) => {
   const me = await auth(req, deps);
@@ -224,8 +228,12 @@ const createComment: Handler = async (req, v, deps) => {
     deps.now().toISOString(),
   ]);
   const { rows: made } = await deps.sql.query<CommentRow>(`${commentSelect} AND c.id = $2`, [me.sub, rows[0].id]);
-  // 내 글에 남이 댓글을 달면 글쓴이에게 알림 (D-037)
-  const author = await deps.sql.query<{ user_id: string }>('SELECT user_id FROM posts WHERE id = $1 AND user_id <> $2', [postId, me.sub]);
+  // 내 글에 남이 댓글을 달면 글쓴이에게 알림 (D-037) — 글쓴이가 댓글 단 회원을 차단했으면 보내지 않음
+  const author = await deps.sql.query<{ user_id: string }>(
+    `SELECT p.user_id FROM posts p WHERE p.id = $1 AND p.user_id <> $2
+       AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = p.user_id AND b.blocked_id = $2)`,
+    [postId, me.sub],
+  );
   if (author.rows.length) {
     // 댓글 내용은 넣지 않음 (푸시는 구글을 거침)
     await notify(deps.sql, [author.rows[0].user_id], { kind: 'community.comment', title: '내 글에 댓글이 달렸어요', body: `${made[0].nickname ?? '회원'}님이 댓글을 남겼어요`, target: `comm:${postId}` }, deps.now());
@@ -269,6 +277,56 @@ function reporter(table: 'post_reports' | 'comment_reports'): Handler {
   };
 }
 
+/* ---------- 차단 ---------- */
+
+interface BlockRow {
+  id: string;
+  nickname: string | null;
+  created_at: Date | string;
+}
+
+const blockOut = (b: BlockRow) => ({ id: b.id, nickname: b.nickname ?? '회원', at: iso(b.created_at) });
+const blockSelect = 'SELECT b.id, u.nickname, b.created_at FROM user_blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = $1';
+
+/** 내 차단 목록 (최근 순) — 상대 회원 ID 대신 차단 번호와 지금 닉네임만 */
+const listBlocks: Handler = async (req, _v, deps) => {
+  const me = await member(req, deps);
+  const { rows } = await deps.sql.query<BlockRow>(`${blockSelect} ORDER BY b.created_at DESC, b.id`, [me.sub]);
+  return json(200, { blocks: rows.map(blockOut) });
+};
+
+/**
+ * 차단하기 {post: 글 id} · {comment: 댓글 id} — 그 글·댓글을 쓴 회원을 차단 (이미 차단했으면 그대로)
+ * 차단 풀기 {id: 차단 번호, remove: true} — 게이트웨이가 DELETE 본문을 넘기지 않아 PUT 하나로 (PUT /push/token 과 같은 방식)
+ * 이용 제한 중이어도 차단은 할 수 있음 (자기 보호)
+ */
+const putBlock: Handler = async (req, _v, deps) => {
+  const me = await member(req, deps);
+  if (req.body.remove === true) {
+    if (typeof req.body.id !== 'string') throw bad('풀 차단 번호(id)를 보내 주세요.');
+    const { rows } = await deps.sql.query('DELETE FROM user_blocks WHERE id = $1 AND user_id = $2 RETURNING id', [id(req.body.id, '차단'), me.sub]);
+    if (rows.length === 0) throw notFound('차단');
+    return json(200, { removed: true });
+  }
+  const target =
+    typeof req.body.post === 'string' ? { t: 'posts', what: '글', v: req.body.post } : typeof req.body.comment === 'string' ? { t: 'comments', what: '댓글', v: req.body.comment } : null;
+  if (!target) throw bad('차단할 글(post) 또는 댓글(comment)을 보내 주세요.');
+  const { rows } = await deps.sql.query<{ user_id: string; hidden: string | null }>(`SELECT user_id, hidden FROM ${target.t} WHERE id = $1`, [id(target.v, target.what)]);
+  const row = rows[0];
+  if (!row || row.hidden !== null) throw notFound(target.what);
+  if (row.user_id === me.sub) throw bad('나는 차단할 수 없어요.');
+  const block = await tx(deps.sql, async () => {
+    const { rows: had } = await deps.sql.query<BlockRow>(`${blockSelect} AND b.blocked_id = $2`, [me.sub, row.user_id]);
+    if (had.length) return had[0];
+    const { rows: n } = await deps.sql.query<{ n: number }>('SELECT count(*)::int AS n FROM user_blocks WHERE user_id = $1', [me.sub]);
+    if (n[0].n >= maxBlocks) throw new HttpError(429, 'too-many', `차단은 ${maxBlocks}명까지 할 수 있어요. 차단 목록에서 정리해 주세요.`);
+    await deps.sql.query('INSERT INTO user_blocks (user_id, blocked_id, created_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [me.sub, row.user_id, deps.now().toISOString()]);
+    const { rows: made } = await deps.sql.query<BlockRow>(`${blockSelect} AND b.blocked_id = $2`, [me.sub, row.user_id]);
+    return made[0];
+  });
+  return json(200, { block: blockOut(block) });
+};
+
 // 긴 경로를 먼저 (끝부분으로 맞춤)
 export const communityRoutes: Route<Deps>[] = [
   { method: 'get', path: '/community/posts/:id/comments', handler: listComments },
@@ -280,5 +338,7 @@ export const communityRoutes: Route<Deps>[] = [
   { method: 'delete', path: '/community/posts/:id', handler: deletePost },
   { method: 'get', path: '/community/posts', handler: listPosts },
   { method: 'post', path: '/community/posts', handler: createPost },
+  { method: 'get', path: '/community/blocks', handler: listBlocks },
+  { method: 'put', path: '/community/blocks', handler: putBlock },
   { method: 'put', path: '/me/nickname', handler: putNickname },
 ];

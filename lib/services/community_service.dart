@@ -92,6 +92,22 @@ class CommunityComment {
   }
 }
 
+/// 내가 차단한 회원 — 상대 회원 ID는 받지 않고 차단 번호(id)와 지금 닉네임만
+class CommunityBlock {
+  final String id, nickname;
+  final DateTime at;
+  const CommunityBlock({required this.id, required this.nickname, required this.at});
+
+  static CommunityBlock? fromJson(Object? j) {
+    if (j case {'id': final String id, 'at': final String at}) {
+      final t = DateTime.tryParse(at);
+      if (t == null) return null;
+      return CommunityBlock(id: id, nickname: j['nickname'] is String ? j['nickname'] as String : '회원', at: t.toLocal());
+    }
+    return null;
+  }
+}
+
 typedef PostPage = ({List<CommunityPost> posts, DateTime? next});
 
 abstract class CommunityService {
@@ -106,6 +122,10 @@ abstract class CommunityService {
   /// 신고 — 숨겨졌으면 true
   Future<bool> report(String kind, String id, String reason);
   Future<String> setNickname(String nickname);
+  /// 차단 — kind 'post' · 'comment'의 글쓴이를 차단 (회원만)
+  Future<CommunityBlock> block(String kind, String id);
+  Future<void> unblock(String blockId);
+  Future<List<CommunityBlock>> blocks();
 }
 
 /// 서버 연결 전 · 웹 시험
@@ -132,6 +152,12 @@ class NoCommunity implements CommunityService {
   Future<bool> report(String kind, String id, String reason) => Future.error(_e);
   @override
   Future<String> setNickname(String nickname) => Future.error(_e);
+  @override
+  Future<CommunityBlock> block(String kind, String id) => Future.error(_e);
+  @override
+  Future<void> unblock(String blockId) => Future.error(_e);
+  @override
+  Future<List<CommunityBlock>> blocks() => Future.error(_e);
 }
 
 class ServerCommunity implements CommunityService {
@@ -192,6 +218,18 @@ class ServerCommunity implements CommunityService {
 
   @override
   Future<String> setNickname(String nickname) async => (await _call('PUT', '/me/nickname', body: {'nickname': nickname}))['nickname'] as String? ?? _bad();
+
+  @override
+  Future<CommunityBlock> block(String kind, String id) async =>
+      CommunityBlock.fromJson((await _call('PUT', '/community/blocks', body: {kind == 'comment' ? 'comment' : 'post': id}))['block']) ?? _bad();
+
+  /// 게이트웨이가 DELETE 본문을 넘기지 않아 PUT {id, remove: true}
+  @override
+  Future<void> unblock(String blockId) => _call('PUT', '/community/blocks', body: {'id': blockId, 'remove': true});
+
+  @override
+  Future<List<CommunityBlock>> blocks() async =>
+      [for (final b in (await _call('GET', '/community/blocks'))['blocks'] as List? ?? const []) ?CommunityBlock.fromJson(b)];
 }
 
 /// 닉네임 규칙 (서버 community-api.ts와 같음 — 서버가 최종 확인)

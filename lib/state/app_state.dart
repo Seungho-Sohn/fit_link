@@ -246,6 +246,7 @@ class AppState extends ChangeNotifier {
   String? communityError;
   String? nickname; // 서버 /me (회원만)
   DateTime? bannedUntil;
+  List<CommunityBlock>? communityBlocks; // 내가 차단한 회원 (null = 아직 안 받음) — 저장하지 않음
 
   /// 커뮤니티 이용 제한 중인지
   bool get communityBanned => bannedUntil != null && bannedUntil!.isAfter(now());
@@ -333,6 +334,46 @@ class AppState extends ChangeNotifier {
       return true;
     } catch (e) {
       toast(_communityText(e, '신고하지 못했어요'));
+      return false;
+    }
+  }
+
+  /// 차단 — 성공하면 그 회원(닉네임)의 글을 피드에서 바로 빼고 차단한 닉네임을 돌려줌 (댓글 창도 같은 닉네임을 뺌)
+  /// 닉네임은 서버에서 하나뿐이라 화면에서 빼는 데 쓰고, 다음에 받을 때부터는 서버가 회원 ID로 빼 준다.
+  Future<String?> blockCommunity(String kind, String id) async {
+    try {
+      final b = await community.block(kind, id);
+      communityPosts = [for (final p in communityPosts) if (p.mine || p.nickname != b.nickname) p];
+      communityBlocks = [b, for (final x in communityBlocks ?? const <CommunityBlock>[]) if (x.id != b.id) x];
+      notifyListeners();
+      toast('${b.nickname}님을 차단했어요. 이제 이 회원의 글과 댓글이 보이지 않아요');
+      return b.nickname;
+    } catch (e) {
+      toast(_communityText(e, '차단하지 못했어요'));
+      return null;
+    }
+  }
+
+  Future<void> loadBlocks() async {
+    try {
+      communityBlocks = await community.blocks();
+      notifyListeners();
+    } catch (e) {
+      toast(_communityText(e, '차단 목록을 불러오지 못했어요'));
+    }
+  }
+
+  /// 차단 풀기 — 그 회원의 글이 다시 보이도록 피드를 새로 받음
+  Future<bool> unblockCommunity(CommunityBlock b) async {
+    try {
+      await community.unblock(b.id);
+      communityBlocks = [for (final x in communityBlocks ?? const <CommunityBlock>[]) if (x.id != b.id) x];
+      notifyListeners();
+      toast('${b.nickname}님 차단을 풀었어요');
+      if (communityLoaded) unawaited(loadCommunity());
+      return true;
+    } catch (e) {
+      toast(_communityText(e, '차단을 풀지 못했어요'));
       return false;
     }
   }
@@ -1335,6 +1376,7 @@ class AppState extends ChangeNotifier {
     member = false;
     nickname = null;
     bannedUntil = null;
+    communityBlocks = null;
     communityLoaded = false; // 내 글·좋아요 표시가 바뀌므로 다시 받기
     operatorApps = const [];
     operatorLoaded = false;
