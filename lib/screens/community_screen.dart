@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../data/challenge.dart' show ddayLabel;
@@ -181,7 +182,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _head(p.nickname, agoLabel(p.at, _s.now()), p.tag,
-              trailing: TapArea(onTap: () => _postMenu(p), label: p.mine ? '내 글 메뉴' : '글 메뉴 (신고)', minSize: 36, child: const Icon(Icons.more_vert, size: 20, color: C.textDim))),
+              trailing: TapArea(onTap: () => _postMenu(p), label: p.mine ? '내 글 메뉴' : '글 메뉴 (신고 · 차단)', minSize: 36, child: const Icon(Icons.more_vert, size: 20, color: C.textDim))),
           if (p.hidden)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -275,13 +276,61 @@ class _CommunityScreenState extends State<CommunityScreen> {
               Navigator.pop(ctx);
               await _s.deleteCommunityPost(p);
             })
-          else
+          else ...[
             _menuItem(Icons.flag_outlined, '신고하기', () async {
               Navigator.pop(ctx);
               if (await _canWrite(needNickname: false) && mounted) _report('post', p.id);
             }),
+            _menuItem(Icons.block, '이 회원 차단하기', () async {
+              Navigator.pop(ctx);
+              await _block('post', p.id, p.nickname);
+            }),
+          ],
         ]),
       );
+
+  /// 차단 — 회원만 (이용 제한 중이어도 가능), 확인 후 서버에. 차단했으면 그 닉네임
+  Future<String?> _block(String kind, String id, String name) async {
+    if (!_s.member) {
+      await _askLogin();
+      return null;
+    }
+    final ok = await showGoldSheet<bool>(
+      context,
+      title: '$name님을 차단할까요?',
+      body: (ctx, setS) => const Text(
+        '차단하면 이 회원의 글과 댓글이 내 화면에 보이지 않고, 이 회원이 내 글에 댓글을 달아도 알림이 오지 않아요. 상대에게는 알리지 않아요.\n\n마이 → 차단한 회원에서 언제든 풀 수 있어요.',
+        style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, height: 1.6, color: C.textDim),
+      ),
+      foot: (ctx, setS) => GoldButton('차단하기', upper: false, onTap: () => Navigator.pop(ctx, true)),
+    );
+    if (ok != true || !mounted) return null;
+    return _s.blockCommunity(kind, id);
+  }
+
+  /// 남의 댓글 메뉴 — 신고 · 차단. 신고했으면 drop, 차단했으면 그 닉네임
+  Future<({bool drop, String? blocked})> _commentMenu(CommunityComment c) async {
+    const none = (drop: false, blocked: null);
+    final pick = await showGoldSheet<String>(
+      context,
+      title: '댓글 메뉴',
+      body: (ctx, setS) => Column(children: [
+        _menuItem(Icons.flag_outlined, '신고하기', () => Navigator.pop(ctx, 'report')),
+        _menuItem(Icons.block, '이 회원 차단하기', () => Navigator.pop(ctx, 'block')),
+      ]),
+    );
+    if (!mounted) return none;
+    if (pick == 'report') {
+      if (!await _canWrite(needNickname: false) || !mounted) return none;
+      await _report('comment', c.id);
+      return (drop: true, blocked: null);
+    }
+    if (pick == 'block') {
+      final name = await _block('comment', c.id, c.nickname);
+      return (drop: name != null, blocked: name);
+    }
+    return none;
+  }
 
   Widget _menuItem(IconData icon, String label, VoidCallback onTap) => TapArea(
         onTap: onTap,
@@ -338,15 +387,15 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     onTap: () async {
                       if (c.mine) {
                         if (await _s.deleteCommunityComment(p, c)) list.value = [for (final x in list.value ?? const <CommunityComment>[]) if (x.id != c.id) x];
-                      } else if (await _canWrite(needNickname: false) && mounted) {
-                        final before = list.value;
-                        await _report('comment', c.id);
-                        if (before == list.value) list.value = [for (final x in list.value ?? const <CommunityComment>[]) if (x.id != c.id) x];
+                      } else {
+                        // 신고한 댓글은 바로 빼고, 차단했으면 그 회원의 댓글을 모두 뺌
+                        final r = await _commentMenu(c);
+                        if (r.drop) list.value = [for (final x in list.value ?? const <CommunityComment>[]) if (x.id != c.id && (x.mine || x.nickname != r.blocked)) x];
                       }
                     },
-                    label: c.mine ? '내 댓글 지우기' : '댓글 신고',
+                    label: c.mine ? '내 댓글 지우기' : '댓글 메뉴 (신고 · 차단)',
                     minSize: 32,
-                    child: Icon(c.mine ? Icons.close : Icons.flag_outlined, size: 16, color: C.textFaint),
+                    child: Icon(c.mine ? Icons.close : Icons.more_horiz, size: 16, color: C.textFaint),
                   ),
                 ]),
               ),
@@ -639,6 +688,56 @@ final communityPolicyUrl = Uri.parse('https://seungho-sohn.github.io/fit_link/co
 
 Future<void> openCommunityPolicy() async {
   if (!await launchUrl(communityPolicyUrl, mode: LaunchMode.externalApplication)) _s.toast('페이지를 열지 못했어요');
+}
+
+/// 마이 → 차단한 회원 — 목록을 받아 보여 주고 하나씩 풀기
+Future<void> openBlockedUsers(BuildContext context) async {
+  _s.communityBlocks = null;
+  unawaited(_s.loadBlocks());
+  await showGoldSheet(
+    context,
+    title: '차단한 회원',
+    body: (ctx, setS) => ListenableBuilder(
+      listenable: _s,
+      builder: (ctx, _) {
+        final list = _s.communityBlocks;
+        if (list == null) return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(color: C.gold, strokeWidth: 2)));
+        if (list.isEmpty) {
+          return const SizedBox(
+            height: 120,
+            child: Center(child: Text('차단한 회원이 없어요.', style: TextStyle(fontFamily: 'Pretendard', fontSize: 14, color: C.textDim))),
+          );
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('차단한 회원의 글과 댓글은 보이지 않고, 내 글에 댓글을 달아도 알림이 오지 않아요. 닉네임을 바꿔도 차단은 그대로예요.',
+              style: TextStyle(fontFamily: 'Pretendard', fontSize: 13, height: 1.55, color: C.textDim)),
+          const SizedBox(height: 8),
+          for (final b in list)
+            Divided(
+              child: Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(b.nickname, style: const TextStyle(fontFamily: 'Pretendard', fontSize: 15, color: C.ivory)),
+                    const SizedBox(height: 2),
+                    Text('${agoLabel(b.at, _s.now())} 차단', style: F.inter(size: 11, color: C.textFaint)),
+                  ]),
+                ),
+                TapArea(
+                  onTap: () => _s.unblockCommunity(b),
+                  label: '${b.nickname} 차단 풀기',
+                  minSize: 40,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(border: Border.all(color: C.goldDim), borderRadius: BorderRadius.circular(10)),
+                    child: const Text('차단 풀기', style: TextStyle(fontFamily: 'Pretendard', fontSize: 13, color: C.goldBright)),
+                  ),
+                ),
+              ]),
+            ),
+        ]);
+      },
+    ),
+  );
 }
 
 Future<void> editNickname(BuildContext context) async {

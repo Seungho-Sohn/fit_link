@@ -8,7 +8,7 @@ import '../data/reminders.dart';
 import '../services/backup.dart';
 import 'home/reminder_card.dart';
 import 'home/trainer_section.dart' show openMyPtRequests;
-import 'community_screen.dart' show editNickname, openCommunityPolicy;
+import 'community_screen.dart' show editNickname, openBlockedUsers, openCommunityPolicy;
 import '../data/workout_stats.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/app_state.dart';
@@ -132,6 +132,7 @@ class MyScreen extends StatelessWidget {
         ] else ...[
           menu('카카오 계정', '로그인됨'),
           menu('커뮤니티 닉네임', _s.nickname == null ? '정하기 ›' : '${_s.nickname} ›', gold: _s.nickname == null, onTap: () => editNickname(context)),
+          if (_s.community.ready) menu('차단한 회원', '›', onTap: () => openBlockedUsers(context)),
           menu('기록 서버 보관', _s.recordsConsent ? '켜짐 ›' : '꺼짐 · 켜기 ›', gold: !_s.recordsConsent, onTap: () => _consentSheet(context)),
           if (_s.recordsConsent)
             menu('지금 동기화', _s.syncing ? '동기화 중…' : _syncLabel(), onTap: _s.syncing ? null : () => _s.syncRecords(quiet: false)),

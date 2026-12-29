@@ -238,3 +238,65 @@ test('탈퇴하면 글·댓글·좋아요·신고가 함께 지워짐', async ()
     await db.close();
   }
 });
+
+test('차단 — 회원만, 차단한 회원의 글·댓글이 내 화면에서 빠지고 댓글 알림도 안 옴, 닉네임 바꿔도 유지, 풀면 다시 보임, 상대 ID는 안 보임', async () => {
+  const { db, call, user } = await setup();
+  try {
+    const a = await user('member', '차단하는사람');
+    const b = await user('member', '귀찮은사람');
+    const c = await user('member', '다른사람');
+    const anon = await user('anonymous');
+    const pb = (await call('post', '/community/posts', b, { tag: '꿀팁', text: 'b의 글' })).body.post;
+    const pc = (await call('post', '/community/posts', c, { tag: '꿀팁', text: 'c의 글' })).body.post;
+    const pa = (await call('post', '/community/posts', a, { tag: '꿀팁', text: 'a의 글' })).body.post;
+    const cb = (await call('post', `/community/posts/${pc.id}/comments`, b, { text: 'b의 댓글' })).body.comment;
+
+    // 회원만 · 내 것은 불가 · 대상 필요
+    assert.equal((await call('put', '/community/blocks', anon, { post: pb.id })).body.code, 'member-only');
+    assert.equal((await call('get', '/community/blocks', anon)).body.code, 'member-only');
+    assert.equal((await call('put', '/community/blocks', a, { post: pa.id })).status, 400);
+    assert.equal((await call('put', '/community/blocks', a, {})).status, 400);
+    assert.equal((await call('put', '/community/blocks', a, { post: '00000000-0000-4000-8000-00000000abcd' })).status, 404);
+
+    // 댓글로 차단 → b의 글·댓글이 a에게서 빠짐 (두 번 해도 하나)
+    const r = await call('put', '/community/blocks', a, { comment: cb.id });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.block.nickname, '귀찮은사람');
+    assert.deepEqual(Object.keys(r.body.block).sort(), ['at', 'id', 'nickname']);
+    assert.equal((await call('put', '/community/blocks', a, { post: pb.id })).body.block.id, r.body.block.id);
+    const feedA = (await call('get', '/community/posts', a)).body.posts.map((x: { id: string }) => x.id);
+    assert.deepEqual(feedA.sort(), [pa.id, pc.id].sort()); // 같은 시각이라 순서는 id 순
+    assert.equal((await call('get', `/community/posts/${pc.id}/comments`, a)).body.comments.length, 0);
+    // 다른 사람에게는 그대로
+    assert.equal((await call('get', '/community/posts', c)).body.posts.length, 3);
+    assert.equal((await call('get', `/community/posts/${pc.id}/comments`, c)).body.comments.length, 1);
+
+    // 차단한 회원이 내 글에 댓글을 달아도 알림 없음 (다른 회원은 옴)
+    await call('post', `/community/posts/${pa.id}/comments`, b, { text: '차단된 댓글' });
+    await call('post', `/community/posts/${pa.id}/comments`, c, { text: '보통 댓글' });
+    const { rows: notes } = await db.sql.query<{ body: string }>(
+      "SELECT n.body FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.kind = 'community.comment' AND u.nickname = '차단하는사람' ORDER BY n.id",
+    );
+    assert.deepEqual(notes.map((n) => n.body), ['다른사람님이 댓글을 남겼어요']);
+
+    // 닉네임을 바꿔도 차단 유지, 목록에는 지금 닉네임
+    assert.equal((await call('put', '/me/nickname', b, { nickname: '새이름' })).status, 200);
+    const list = (await call('get', '/community/blocks', a)).body.blocks;
+    assert.deepEqual(list.map((x: { nickname: string }) => x.nickname), ['새이름']);
+    assert.equal((await call('get', '/community/posts', a)).body.posts.length, 2);
+
+    // 다른 회원은 내 차단을 풀 수 없음 · 풀면 다시 보임
+    assert.equal((await call('put', '/community/blocks', c, { id: list[0].id, remove: true })).status, 404);
+    assert.equal((await call('put', '/community/blocks', a, { id: list[0].id, remove: true })).body.removed, true);
+    assert.equal((await call('get', '/community/posts', a)).body.posts.length, 3);
+    assert.equal((await call('get', '/community/blocks', a)).body.blocks.length, 0);
+
+    // 탈퇴하면 차단도 지워짐
+    await call('put', '/community/blocks', a, { post: pb.id });
+    assert.equal((await call('delete', '/me', b)).status, 200);
+    const { rows } = await db.sql.query<{ n: number }>('SELECT count(*)::int AS n FROM user_blocks');
+    assert.equal(rows[0].n, 0);
+  } finally {
+    await db.close();
+  }
+});
